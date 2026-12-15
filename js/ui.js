@@ -20,8 +20,11 @@ addEventListener('signedin', e => {
   $('landing').hidden = $('signin').hidden = true;
   $('logout').hidden = false;
   all('.tile[data-open]').forEach(t => t.hidden = $(t.dataset.open).querySelector('form').hidden);
-  const show = { mine: e.detail !== 'STUDENT', class: ['TEACHER', 'ADMIN'].includes(e.detail), office: e.detail === 'ADMIN' };
+  const show = { mine: !['STUDENT', 'ADMIN'].includes(e.detail), class: ['TEACHER', 'ADMIN'].includes(e.detail), office: e.detail === 'ADMIN' };
   all('[data-tab]').forEach(b => b.hidden = show[b.dataset.tab] === false);
+  $('menu').hidden = false;
+  $('drawerTools').replaceChildren(...($('admin').hidden ? [] : all('#admin .tile:not([hidden])')).map(t =>
+    Object.assign(document.createElement('button'), { type: 'button', textContent: t.querySelector('b').textContent, onclick: () => $(t.dataset.open).showModal() })));
   tab('home');
 });
 $('logout').onclick = () => { localStorage.removeItem('token'); location.reload(); };
@@ -36,3 +39,4 @@ new MutationObserver(() => {
   toast.showPopover();
   if (!text.endsWith('…')) timer = setTimeout(() => toast.hidePopover(), 6000);
 }).observe(toast, { childList: true });
+$('drawer').addEventListener('click', e => { if (e.target.closest('button')) $('drawer').hidePopover(); });

@@ -3,7 +3,8 @@ import './teacher.js';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 const run = fn => async e => { e?.preventDefault(); say('Working…'); try { say(await fn(e) || '');
-  if (['user', 'csv', 'promote', 'pupil'].includes(e?.target?.id)) pickers().catch(() => {}); } catch (err) { say(err.message); } };
+  if (['user', 'csv', 'promote', 'pupil'].includes(e?.target?.id)) pickers().catch(() => {});
+  if (e?.target?.id === 'send') showSent().catch(() => {}); } catch (err) { say(err.message); } };
 const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k in o ? o[k] + ',' + v : v; return o; };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
@@ -22,6 +23,8 @@ async function enter(u) {
   for (const [k, v] of Object.entries(u.config)) if ($('config').elements[k]) $('config').elements[k].value = v;
   $('org').textContent = u.org;
   $('who').textContent = `${u.name}, ${u.branch}`;
+  $('me').hidden = !u.photo;
+  if (u.photo) $('me').src = u.photo;
   $('login').hidden = true;
   $('portal').hidden = false;
   $('staff').hidden = u.role === 'STUDENT';
@@ -32,16 +35,18 @@ async function enter(u) {
   $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
   const today = new Date().toLocaleDateString('en-CA');
   $('override').elements.date.value = today;
-  $('report').elements.month.value = today.slice(0, 7);
+  $('report').elements.month.value = $('emailuser').elements.month.value = today.slice(0, 7);
   if (u.role !== 'STUDENT') await pickers();
+  $('sentbox').hidden = $('send').hidden;
   await showNews();
+  if (!$('sentbox').hidden) await showSent();
 }
 $('in').onclick = run(async () => api('checkin', await gps().catch(err => { if (role === 'ADMIN') return {}; throw err; })));
 $('out').onclick = run(async () => await ask('Check out now?') ? api('checkout') : '');
 $('leave').onsubmit = run(() => api('leave', form($('leave'))));
-for (const id of ['send', 'pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
-  const action = { send: 'send', pupil: 'saveUser', user: 'saveUser', override: 'override', promote: 'promote', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
-  $(id).onsubmit = run(() => api(action, form($(id))));
+for (const id of ['emailuser', 'send', 'pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
+  const action = { emailuser: 'emailUser', send: 'send', pupil: 'saveUser', user: 'saveUser', override: 'override', promote: 'promote', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
+  $(id).onsubmit = run(async () => api(action, await withPhoto($(id))));
 }
 $('promote').onsubmit = run(async () => await ask('Promote this class?') ? api('promote', form($('promote'))) : '');
 $('report').onsubmit = run(async () => {
@@ -152,3 +157,26 @@ async function resume() {
   }
 }
 addEventListener('load', resume);
+
+async function shrink(file) {
+  const img = await createImageBitmap(file), scale = Math.min(1, 320 / Math.max(img.width, img.height));
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.8);
+}
+async function withPhoto(f) {
+  const body = form(f), file = f.elements.photoFile?.files[0];
+  delete body.photoFile;
+  if (file) body.photoData = await shrink(file);
+  return body;
+}
+async function showSent() {
+  const list = await api('sent');
+  $('sent').replaceChildren(...(list.length ? list.map(n => {
+    const box = document.createElement('details'), head = document.createElement('summary'), body = document.createElement('p');
+    head.textContent = `${n.when} | ${n.title} | to ${n.audience} | ${n.channel} (${n.status})`;
+    body.textContent = n.to.length ? 'Received by: ' + n.to.join(', ') : 'No recipient list saved';
+    box.append(head, body);
+    return box;
+  }) : [Object.assign(document.createElement('p'), { textContent: 'Nothing sent yet' })]));
+}

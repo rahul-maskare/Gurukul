@@ -3,8 +3,7 @@
 <title>Gurukul School Devtola</title><link rel="icon" href="assets/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&display=swap">
 <link rel="stylesheet" href="css/styles.css"></head><body>
-<nav class="no-print"><img src="assets/logo.png" alt="School logo"><b>Gurukul School Devtola</b>
-<button type="button" data-open="m-login" id="signin">Log in</button><button type="button" id="logout" class="ghost" hidden>Log out</button></nav>
+<nav class="no-print"><button type="button" id="signin" data-open="m-login">Log in</button><button type="button" id="menu" popovertarget="drawer" hidden>☰ Menu</button><img src="assets/logo.png" alt="School logo"><b>Gurukul School Devtola</b></nav>
 <p id="msg" class="no-print" popover="manual" role="status"></p>
 <div id="landing" class="no-print">
   <header class="hero"><div><h1>Every present, counted at Gurukul.</h1><p>Attendance for staff and students of Gurukul School Devtola, from the school gate to the monthly register.</p>
@@ -12,16 +11,17 @@
     <div class="radar"><img src="assets/logo.png" alt=""></div></header>
   <section class="bento"><article class="wide gold"><h3>Geofenced check-in</h3><p>Staff attendance is recorded at the campus, with time and distance.</p></article><article class=""><h3>Classroom roll call</h3><p>Mark a whole class in a few taps.</p></article><article class=""><h3>Parent alerts</h3><p>An email goes out when a student is marked absent.</p></article><article class="wide"><h3>Monthly A4 sheet</h3><p>Print a signed register for any month.</p></article><article class="wide"><h3>Announcements</h3><p>Reach teachers, staff or one class at once.</p></article></section>
 </div>
+<aside id="drawer" popover class="no-print"><b>Menu</b><p>Sections</p><button data-tab="home">Home</button><button data-tab="mine">My attendance</button><button data-tab="class">Roll call</button><button data-tab="office">Admin</button><button data-tab="reports">Reports</button><p>Admin tools</p><div id="drawerTools"></div><p></p><button id="logout" type="button" class="ghost">Log out</button></aside>
 <main id="portal" hidden>
-  <p class="no-print"><b id="who"></b><span id="org" hidden></span></p>
-  <div class="tabs no-print" role="tablist"><button data-tab="home">Home</button><button data-tab="mine">My attendance</button><button data-tab="class">Roll call</button><button data-tab="office">Admin</button><button data-tab="reports">Reports</button></div>
-  <div data-panel="home" class="no-print"><h2>Announcements</h2><div id="news"></div><div class="bento"><button type="button" class="tile" data-open="m-send"><b>New announcement</b><span>Send to staff or a class</span></button>
+  <p class="no-print"><img id="me" alt="" hidden><b id="who"></b><span id="org" hidden></span></p>
+  
+  <div data-panel="home" class="no-print"><h2>Announcements</h2><div id="news"></div><div id="sentbox" hidden><h3>Sent announcements</h3><div id="sent"></div></div><div class="bento"><button type="button" class="tile" data-open="m-send"><b>New announcement</b><span>Send to staff or a class</span></button>
 </div></div>
   <div data-panel="mine" class="no-print"><section id="staff" class="bento"><button id="in" class="tile gold"><b>Check in</b><span>Uses your location</span></button><button id="out" class="tile"><b>Check out</b><span>End your day</span></button><button type="button" class="tile" data-open="m-leave"><b>Mark leave</b><span>Absent, comp-off or half-day</span></button>
 </section></div>
   <div data-panel="class" class="no-print"><section id="teacher"><div class="bento"><button type="button" class="tile" data-open="m-pupil"><b>Add student</b><span>For your own classes</span></button>
 </div><h2>Roll call for today</h2><form id="load"><select name="cls" data-pick="classes" data-blank="Choose class" required></select><button>Load students</button></form><form id="roll" hidden><button type="button" id="all">Mark all present</button><div id="list"></div><button>Submit attendance</button></form></section></div>
-  <div data-panel="office" class="no-print"><section id="admin" class="bento"><button type="button" class="tile" data-open="m-user"><b>Users</b><span>Add or update an account</span></button>
+  <div data-panel="office" class="no-print"><section id="admin" class="bento"><button type="button" class="tile" data-open="m-emailuser"><b>Email a user</b><span>Send login details or attendance</span></button><button type="button" class="tile" data-open="m-user"><b>Users</b><span>Add or update an account</span></button>
 <button type="button" class="tile" data-open="m-perms"><b>Permissions</b><span>Choose what each person can do</span></button>
 <button type="button" class="tile" data-open="m-csv"><b>Bulk register</b><span>Paste or upload students and staff</span></button>
 <button type="button" class="tile" data-open="m-override"><b>Correct attendance</b><span>Fix a day’s record</span></button>
@@ -34,7 +34,7 @@
 </main>
 <dialog id="m-user" class="no-print"><h3>Users</h3><form id="user"><input name="userId" placeholder="User ID" required><input name="name" placeholder="Full name" required>
       <select name="role"><option>EMPLOYEE</option><option>TEACHER</option><option>STUDENT</option><option>ADMIN</option></select>
-      <input name="email" type="email" placeholder="Email (parent, for students)"><select name="classes" data-pick="classes" multiple size="4" title="Students: one class. Teachers: hold Ctrl to pick several"></select><input name="photo" type="url" placeholder="Photo URL"><input name="password" type="password" placeholder="Password (8+)" autocomplete="new-password"><select name="active"><option value="">Keep status</option><option value="TRUE">Active</option><option value="FALSE">Deactivated</option></select><button>Save user</button></form></dialog>
+      <input name="email" type="email" placeholder="Email (parent, for students)"><select name="classes" data-pick="classes" multiple size="4" title="Students: one class. Teachers: hold Ctrl to pick several"></select><label>Photo<input name="photoFile" type="file" accept="image/*"></label><input name="password" type="password" placeholder="Password (8+)" autocomplete="new-password"><select name="active"><option value="">Keep status</option><option value="TRUE">Active</option><option value="FALSE">Deactivated</option></select><button>Save user</button></form></dialog>
 <dialog id="m-perms" class="no-print"><h3>Permissions</h3><form id="perms"><select name="userId" data-pick="users" data-blank="Choose a person" required></select><label><input type="checkbox" name="can_mark_student_attendance"> Roll call</label><label><input type="checkbox" name="can_edit_student_profiles"> Edit students</label><label><input type="checkbox" name="can_send_notifications"> Send announcements</label><label><input type="checkbox" name="can_print_all_reports"> View all reports</label><label><input type="checkbox" name="MANUAL_REMOTE"> Remote check-in</label><button>Save permissions</button></form></dialog>
 <dialog id="m-csv" class="no-print"><h3>Bulk register</h3><p>Upload an Excel or CSV file, or paste rows copied from Excel. Columns: UserID, FullName, Role (Student, Teacher, Employee), Class, Email, Phone, PhotoUrl, Password. Classes are 1 to 8. New users without a password get one generated.</p>
     <form id="csv"><select name="role"><option value="STUDENT">Rows are students</option><option value="TEACHER">Rows are teachers</option><option value="EMPLOYEE">Rows are employees</option></select>
@@ -48,9 +48,9 @@
 <dialog id="m-holiday" class="no-print"><h3>Holidays</h3><form id="holiday"><input name="date" type="date" required><select name="type"><option>Holiday</option><option>Week Off</option></select><input name="note" placeholder="Note"><button>Save day</button></form></dialog>
 <dialog id="m-config" class="no-print"><h3>Settings</h3><form id="config"><label>School name<input name="ORG_TITLE" type="text"  required></label><label>Branch<input name="BRANCH_NAME" type="text"  required></label><label>Latitude<input name="TARGET_LAT" type="number" step="any" required></label><label>Longitude<input name="TARGET_LNG" type="number" step="any" required></label><label>Radius (metres)<input name="RADIUS_METERS" type="number" min="1" required></label><label>Shift starts<input name="SHIFT_START" type="time"  required></label><label>Shift ends<input name="SHIFT_END" type="time"  required></label><label>Late after (minutes)<input name="GRACE_MINS" type="number" min="0" required></label><button type="button" class="ghost" id="here">Use my current location</button><button>Save settings</button></form></dialog>
 <dialog id="m-send" class="no-print"><h3>New announcement</h3><form id="send" hidden><select name="audience"><option>ALL</option><option>TEACHER</option><option>EMPLOYEE</option><option>CLASS</option><option>USER</option></select>
-      <select name="value" data-pick="targets" data-blank="Class or person (if needed)"></select><input name="title" placeholder="Title" required maxlength="100"><input name="message" placeholder="Message" required maxlength="300"><button>Send</button></form></dialog>
+      <select name="value" data-pick="targets" data-blank="Class or person (if needed)"></select><input name="title" placeholder="Title" required maxlength="100"><input name="message" placeholder="Message" required maxlength="300"><label><input type="checkbox" name="app" checked> In app</label><label><input type="checkbox" name="email"> Email</label><button>Send</button></form></dialog>
 <dialog id="m-pupil" class="no-print"><h3>Add or update student</h3><form id="pupil" hidden><input type="hidden" name="role" value="STUDENT"><input name="userId" placeholder="Student ID" required><input name="name" placeholder="Full name" required><select name="classes" data-pick="classes" data-blank="Choose class" required></select>
-      <input name="email" type="email" placeholder="Parent email"><input name="photo" type="url" placeholder="Photo URL"><input name="password" type="password" placeholder="Password (new students)" autocomplete="new-password"><button>Save student</button></form></dialog>
+      <input name="email" type="email" placeholder="Parent email"><label>Photo<input name="photoFile" type="file" accept="image/*"></label><input name="password" type="password" placeholder="Password (new students)" autocomplete="new-password"><button>Save student</button></form></dialog>
 <dialog id="m-leave" class="no-print"><h3>Mark absence or leave</h3><form id="leave"><select name="type"><option>Absent</option><option>Comp-off</option><option>Half-Day</option></select>
       <input name="reason" placeholder="Reason" required><button>Mark leave</button></form></dialog>
 <dialog id="m-login" class="no-print"><h3>Log in</h3><form id="login" class="no-print">
@@ -58,6 +58,7 @@
   <input name="password" type="password" placeholder="Password" required autocomplete="current-password">
   <button>Log in</button>
 </form></dialog>
+<dialog id="m-emailuser" class="no-print"><h3>Email a user</h3><form id="emailuser"><select name="userId" data-pick="users" data-blank="Choose a person" required></select><label><input type="checkbox" name="info"> Login details (sets a new password)</label><label><input type="checkbox" name="attendance"> Attendance for month</label><input name="month" type="month"><button>Send email</button></form></dialog>
 <dialog id="m-created" class="no-print"><h3>New passwords</h3><p>Shown once. Copy them and share each one privately.</p><textarea id="created" rows="8" readonly></textarea></dialog>
 <dialog id="ask" class="no-print"><h3 id="question"></h3><form method="dialog"><button value="yes">Yes, continue</button><button value="no" class="ghost">Cancel</button></form></dialog>
 <script type="module" src="js/app.js"></script><script type="module" src="js/ui.js"></script>
