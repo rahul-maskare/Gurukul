@@ -47,8 +47,13 @@ async function enter(u) {
   $('staff').hidden = ['STUDENT','PARENT'].includes(u.role);
   $('admin').hidden = u.role !== 'ADMIN';
   $('send').hidden = !(u.role === 'ADMIN' || u.perms.can_send_notifications);
-  $('pupil').hidden = !(u.role === 'TEACHER' && u.perms.can_edit_student_profiles);
+  $('pupil').hidden = !(u.role === 'ADMIN' || (u.perms.can_admit_students && !u.perms.deny_admitStudent));
+  $('admissionTile').hidden = $('pupil').hidden;
+  $('subjectTile').hidden=!(role==='ADMIN'||u.perms.can_manage_class_subjects); $('teacherManageTile').hidden=!(role==='ADMIN'||u.perms.can_manage_teachers); $('className').disabled=role!=='ADMIN'; $('classManager').querySelector('button').hidden=role!=='ADMIN'; $('classDelete').hidden=role!=='ADMIN';
+  $('marksTile').hidden=!(role==='ADMIN'||(u.perms.can_update_student_marks&&!u.perms.deny_marksAssignments&&!u.perms.deny_marksList&&!u.perms.deny_marksSave));
+  $('marksPanel').hidden=$('marksTile').hidden;
   dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
+  $('marksTile').hidden=$('marksPanel').hidden;
   $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
   const today = new Date().toLocaleDateString('en-CA');
   $('override').elements.date.value = today;
@@ -65,7 +70,7 @@ $('in').onclick = run(async () => { const msg=await api('checkin', await gps().c
 $('out').onclick = run(async () => await ask('Check out now?') ? api('checkout').then(async m=>{await refreshAttendance();return m;}) : '');
 $('leave').onsubmit = run(() => api('leave', form($('leave'))));
 for (const id of ['emailuser', 'send', 'pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
-  const action = { emailuser: 'emailUser', send: 'send', pupil: 'saveUser', user: 'saveUser', override: 'override', promote: 'promote', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
+  const action = { emailuser: 'emailUser', send: 'send', pupil: 'admitStudent', user: 'saveUser', override: 'override', promote: 'promote', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
   $(id).onsubmit = run(async () => api(action, await withPhoto($(id))));
 }
 $('promote').onsubmit = run(async () => await ask('Promote this class?') ? api('promote', form($('promote'))) : '');
@@ -135,11 +140,11 @@ let directoryUsers = [], directoryClasses = [];
 async function pickers() {
   const { users, classes } = await api('people');
   reportUsers=users||[]; reportClasses=classes||[]; renderReportUsers();
-  if(role === 'ADMIN'){ directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); }
+  if(role === 'ADMIN'){ if(!$('pupil').hidden) await loadAdmissionClasses(); directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); }
   const opt = (value, text) => new Option(text, value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value;
-    const people = users.map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
+    const people = users.filter(x=>!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT').map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
     const items = kind === 'users' ? people : kind === 'classes' ? classes.map(c => opt(c, c)) : [...classes.map(c => opt(c, c)), ...people];
     sel.replaceChildren(...(sel.dataset.blank && !sel.multiple ? [opt('', sel.dataset.blank)] : []), ...items);
     if (!sel.multiple) sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
@@ -263,7 +268,7 @@ function renderDirectory(){
  const q=$('directorySearch').value.trim().toLowerCase();
  const list=directoryUsers.filter(u=>(!select.value||String(u.role).toUpperCase()===select.value)&&[u.id,u.name,u.role,u.classes,u.cls,u.email,u.phone].join(' ').toLowerCase().includes(q));
  $('directoryCount').textContent=`${list.length} records`;
- $('directoryRows').replaceChildren(...list.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=()=>{const f=$('user');f.reset();for(const [k,v] of Object.entries({userId:u.id,name:u.name,role:u.role,email:u.email,phone:u.phone}))if(f.elements[k])f.elements[k].value=v??'';const assigned=String(u.classes||u.cls||'').split(',').map(x=>x.trim());for(const o of f.elements.classes.options)o.selected=assigned.includes(o.value);$('m-directory').close();$('m-user').showModal();};td.append(b);tr.append(td);return tr;}));
+ $('directoryRows').replaceChildren(...list.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=async()=>{try{const record=u.role==='STUDENT'?await api('admissionGet',{userId:u.id}):null;const f=$(u.role==='STUDENT'?'pupil':'user');f.reset();for(const [k,v] of Object.entries({userId:u.id,name:u.name,role:u.role,email:u.email,phone:u.phone}))if(f.elements[k])f.elements[k].value=v??'';const assigned=String(u.classes||u.cls||'').split(',').map(x=>x.trim());for(const o of f.elements.classes.options)o.selected=assigned.includes(o.value);if(record){await loadAdmissionClasses();f.elements.classes.value=record.classes;const map={father:'Father',mother:'Mother',phone:'Phone',dob:'DOB',sssm:'Samagra',ifsc:'IFSC',bank:'BankAccount',enrollment:'Enrollment',enrollmentDate:'EnrollmentDate',roll:'Roll',pen:'PEN',apaar:'APAAR',address:'Address',caste:'Caste'};for(const [k,v] of Object.entries(map))if(f.elements[k])f.elements[k].value=record.profile[v]|| (k==='phone'?record.phone:'')||'';} $('m-directory').close();$(u.role==='STUDENT'?'m-pupil':'m-user').showModal();}catch(e){say(e.message);}};td.append(b);tr.append(td);return tr;}));
 }
 $('directoryRole').onchange=renderDirectory;$('directorySearch').oninput=renderDirectory;$('directoryFilter').onsubmit=e=>e.preventDefault();$('directoryRefresh').onclick=run(async()=>{await pickers();return 'Directory refreshed';});$('m-directory').addEventListener('toggle',e=>{if(e.newState==='open'&&role==='ADMIN')pickers().catch(err=>say(err.message));});
 function refreshClassManager(){const s=$('classExisting'),keep=s.value;s.replaceChildren(new Option('New class',''),...directoryClasses.map(c=>new Option(c,c)));s.value=directoryClasses.includes(keep)?keep:'';$('className').value=s.value;$('classDelete').disabled=!s.value;}
@@ -271,3 +276,23 @@ $('classExisting').onchange=()=>{$('className').value=$('classExisting').value;$
 async function changeClass(operation){if(role!=='ADMIN')throw Error('Admin only');const oldName=$('classExisting').value,name=$('className').value.trim();if(operation!=='delete'&&!name)throw Error('Enter class name');if(operation!=='delete'&&directoryClasses.some(c=>c.toLowerCase()===name.toLowerCase()&&c!==oldName))throw Error('Class already exists');await api('classManage',{operation,oldName,name});await pickers();$('classMessage').textContent='Class list updated.';}
 $('classManager').onsubmit=run(()=>changeClass($('classExisting').value?'update':'add'));
 $('classDelete').onclick=run(async()=>{if($('classExisting').value&&await ask('Delete this class?'))await changeClass('delete');});
+
+async function loadAdmissionClasses(){const sel=$('admissionClass'),keep=sel.value;const list=await api('admissionClasses');sel.replaceChildren(new Option('Choose class',''),...list.map(c=>new Option(c,c)));sel.value=list.includes(keep)?keep:'';}
+$('admissionTile').addEventListener('click',()=>loadAdmissionClasses().catch(e=>say(e.message)));
+
+let managedSubjects=[];
+function renderManagedSubjects(list){managedSubjects=list; $('subjectExisting').replaceChildren(new Option('New subject',''),...list.filter(s=>s.ClassID).map(s=>new Option(s.SubjectNameEnglish,s.SubjectID)));$('subjectHindi').value='';$('subjectEnglish').value='';$('subjectRows').replaceChildren(...list.map(s=>{const tr=document.createElement('tr');for(const v of [s.SubjectNameHindi,s.SubjectNameEnglish,s.ClassID?'Additional':'Standard',s.Active==='TRUE'?'Active':'Inactive'])tr.insertCell().textContent=v;return tr;}));}
+async function loadManagedSubjects(){const cls=$('classExisting').value;if(!cls)throw Error('Save or select a class first');const list=await api('classSubjects',{cls});if(cls===$('classExisting').value)renderManagedSubjects(list);}
+$('subjectLoad').onclick=run(loadManagedSubjects);
+$('classExisting').addEventListener('change',()=>{renderManagedSubjects([]);if($('classExisting').value)loadManagedSubjects().catch(e=>say(e.message));});
+$('subjectExisting').onchange=()=>{const s=managedSubjects.find(s=>s.SubjectID===$('subjectExisting').value);$('subjectHindi').value=s?.SubjectNameHindi||'';$('subjectEnglish').value=s?.SubjectNameEnglish||'';};
+async function saveManagedSubject(operation){const cls=$('classExisting').value;if(!cls)throw Error('Select class');const list=await api('subjectManage',{cls,operation,id:$('subjectExisting').value,hindi:$('subjectHindi').value,english:$('subjectEnglish').value});if(cls===$('classExisting').value)renderManagedSubjects(list);$('subjectMessage').textContent='Subject configuration saved.';}
+$('subjectForm').onsubmit=run(()=>saveManagedSubject($('subjectExisting').value?'update':'add'));
+$('subjectToggle').onclick=run(async()=>{const s=managedSubjects.find(s=>s.SubjectID===$('subjectExisting').value);if(!s)throw Error('Select an additional subject');await saveManagedSubject(s.Active==='TRUE'?'disable':'enable');});
+
+let tmData;
+const tm=$('tmForm');
+function tmSubjects(){const list=tmData?.subjects.find(x=>x.cls===tm.elements.cls.value)?.subjects||[];tm.elements.subject.replaceChildren(new Option('Choose subject',''),...list.filter(s=>s.Active==='TRUE').map(s=>new Option(s.SubjectNameEnglish,s.SubjectID)));tm.elements.subject.disabled=tm.elements.role.value==='Class Teacher';tm.elements.subject.required=!tm.elements.subject.disabled;}
+async function tmRefresh(){tmData=await api('teacherManagement');tm.elements.cls.replaceChildren(...tmData.classes.map(c=>new Option(c,c)));tm.elements.teacherId.replaceChildren(...tmData.teachers.map(t=>new Option(t.name,t.id)));tmSubjects();$('tmRows').replaceChildren(...tmData.assignments.map(a=>{const div=document.createElement('div');div.textContent=[a.Class,a.TeacherName,a.Role,a.Subject,a.StartDate?a.StartDate+' to '+a.EndDate:'Permanent',a.Active==='TRUE'?'Enabled':'Revoked'].filter(Boolean).join(' | ');if(a.AssignmentID&&a.Active==='TRUE'){const b=document.createElement('button');b.type='button';b.textContent='Revoke';b.onclick=run(async()=>{if(await ask('Revoke temporary assignment?')){await api('temporaryRevoke',{id:a.AssignmentID});await tmRefresh();}});div.append(b);}return div;}));}
+$('tmLoad').onclick=run(tmRefresh);tm.elements.cls.onchange=tmSubjects;tm.elements.role.onchange=tmSubjects;tm.elements.type.onchange=()=>{$('tmDates').hidden=tm.elements.type.value!=='Temporary';for(const k of ['start','end','reason'])tm.elements[k].required=!$('tmDates').hidden;};tm.onsubmit=run(async()=>{const q=Object.fromEntries(new FormData(tm));await api(q.type==='Temporary'?'temporaryAssign':'allot',q);await tmRefresh();return 'Assignment saved';});
+$('teacherManageTile').addEventListener('click',()=>tmRefresh().catch(e=>say(e.message)));$('subjectTile').addEventListener('click',async()=>{try{const d=await api('teacherManagement');directoryClasses=d.classes;refreshClassManager();}catch(e){say(e.message);}});
