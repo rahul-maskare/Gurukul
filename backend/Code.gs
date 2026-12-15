@@ -155,6 +155,7 @@ function route(q) {
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   enforceAction(u,q);
   switch (q.action) {
+    case 'adminMarksOverview': admin(); return adminMarksOverview(q);
     case 'marksAssignments': initializeExaminations(); return xcontexts(u);
     case 'resultClasses': return xresultClasses(u);
     case 'resultStudents': return xresultStudents(u,q);

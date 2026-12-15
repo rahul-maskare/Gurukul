@@ -72,4 +72,28 @@ rf.onsubmit=async e=>{e.preventDefault();try{const a=ra();if(!loadedResult||JSON
 for(const [id,action] of [['resultView','resultClassPreview'],['resultOfficial','resultClassPrint']])$(id).onclick=async()=>{const w=window.open('','_blank');try{if(!w)throw Error('Allow popups');w.opener=null;const d=await api(action,ra());if(action==='resultClassPreview'&&d.workflowStatus!=='Published')d.previewOnly=true;await renderResult(w,d);}catch(e){w?.close();rm(e.message);}};
 for(const [id,step] of [['classReview','review'],['classApprove','approve'],['classPublish','publish']])$(id).onclick=async()=>{try{if(!confirm('Confirm '+step+'?'))return;await api('resultClassWorkflow',{...ra(),step});await loadResult();}catch(e){rm(e.message);}};
 $('marksTile').addEventListener('click',()=>{$('marksRefresh').click();});
-addEventListener('signedin',e=>{$('classPublish').hidden=e.detail!=='ADMIN';$('resultPublish').hidden=e.detail!=='ADMIN';if(['ADMIN','TEACHER'].includes(e.detail)){$('resultLoadClasses').click();}});
+addEventListener('signedin',e=>{$('classPublish').hidden=e.detail!=='ADMIN';$('resultPublish').hidden=e.detail!=='ADMIN';if(e.detail==='TEACHER'){$('resultLoadClasses').click();}});
+
+// Admin overview: filters run locally on a single class payload.
+let amData=null, amRole='', amVersion=0;
+const am=id=>document.getElementById(id);
+const amSay=t=>am('amStatus').textContent=t;
+function amRender(){
+ const d=amData;am('amTable').replaceChildren();am('amPrint').disabled=!d||!am('amStudent').value;if(!d)return;
+ const sid=am('amStudent').value, sub=am('amSubject').value;
+ const students=d.students.filter(s=>!sid||s.id===sid), subjects=d.subjects.filter(s=>!sub||s.id===sub);
+ const lookup=new Map(d.marks.map(m=>[JSON.stringify([m.student,m.subject,m.exam]),m]));
+ const get=(s,t,e)=>lookup.get(JSON.stringify([s,t,e]));
+ const valid=m=>m&&m.status==='Submitted'&&!m.absent&&m.marks!==''&&m.marks!=null&&Number.isFinite(Number(m.marks));
+ const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse';
+ const row=(values,head=false)=>{const tr=table.insertRow();for(const v of values){const c=document.createElement(head?'th':'td');c.textContent=v;c.style.cssText='padding:8px;border-bottom:1px solid #ccc;text-align:left;white-space:nowrap';tr.append(c);}};
+ row(['Student','Subject',...d.exams.map(e=>e.name),'Combined Q+H+A'],true);
+ for(const s of students){for(const t of subjects){const ms=['Q','H','A'].map(e=>get(s.id,t.id,e));row([s.name+' ('+s.id+')',t.name,...d.exams.map(e=>{const m=get(s.id,t.id,e.id);return !m?'Pending':(m.absent?'AB':m.marks+' / '+m.max)+(m.status==='Draft'?' (Draft)':'');}),ms.every(valid)?ms.reduce((a,m)=>a+Number(m.marks),0)+' / '+ms.reduce((a,m)=>a+m.max,0):'Pending']);}
+ if(!sub){const main=subjects.filter(t=>t.main);const ms=main.flatMap(t=>['Q','H','A'].map(e=>get(s.id,t.id,e)));row([s.name,'Main subjects total',...d.exams.map(e=>{const a=main.map(t=>get(s.id,t.id,e.id));return a.length&&a.every(valid)?a.reduce((n,m)=>n+Number(m.marks),0)+' / '+a.reduce((n,m)=>n+m.max,0):'Pending';}),ms.length&&ms.every(valid)?ms.reduce((n,m)=>n+Number(m.marks),0)+' / '+ms.reduce((n,m)=>n+m.max,0):'Pending']);}}
+ am('amTable').append(table);amSay(d.session+' · '+students.length+' students · Drafts excluded from totals');
+}
+async function amLoad(){const v=++amVersion,cls=am('amClass').value;amData=null;amRender();options(am('amStudent'),[],'All students');options(am('amSubject'),[],'All subjects / full total');if(!cls)return;try{const d=await api('adminMarksOverview',{cls});if(v!==amVersion)return;amData=d;am('amStudent').replaceChildren(new Option('All students',''),...d.students.map(s=>new Option(s.name+' ('+s.id+')',s.id)));am('amSubject').replaceChildren(new Option('All subjects / full total',''),...d.subjects.map(s=>new Option(s.name,s.id)));amRender();}catch(e){amSay(e.message);}}
+async function amClasses(){try{const classes=await api('resultClasses');options(am('amClass'),classes,'Choose class');options(am('resultClass'),classes,'Choose class');}catch(e){amSay(e.message);}}
+am('amTile').onclick=()=>{if(amRole==='ADMIN'&&!am('amClass').value)amClasses();};am('amClass').onchange=amLoad;am('amRefresh').onclick=()=>am('amClass').value?amLoad():amClasses();am('amStudent').onchange=amRender;am('amSubject').onchange=amRender;
+am('amPrint').onclick=async()=>{const w=window.open('','_blank');try{if(!w)throw Error('Allow popups');w.opener=null;const d=await api('resultClassPreview',{cls:am('amClass').value,studentId:am('amStudent').value});d.previewOnly=d.workflowStatus!=='Published';await renderResult(w,d);}catch(e){w?.close();amSay(e.message);}};
+addEventListener('signedin',e=>{amRole=e.detail;amVersion++;amData=null;am('amTile').hidden=am('adminMarksOverview').hidden=amRole!=='ADMIN';options(am('amClass'),[],'Choose class');amRender();});

@@ -57,3 +57,15 @@ function manageSubject(u,q){requireGrant(u,'can_manage_class_subjects');const li
  if(op==='disable'||op==='update'){if(xr('Student_Marks').some(r=>r.SubjectID===old.SubjectID)||effectiveAllotments().concat(temporaryRows().filter(r=>r.Active==='TRUE'&&r.EndDate>=fmt('yyyy-MM-dd'))).some(r=>r.Class===q.cls&&r.Active==='TRUE'&&[old.SubjectID,old.SubjectNameHindi,old.SubjectNameEnglish].some(v=>String(v).toLowerCase()===String(r.Subject).toLowerCase())))throw Error('Subject has linked marks or assignments');}
  if(op==='disable'||op==='enable'){old.Active=op==='enable'?'TRUE':'FALSE';xw('Subjects',old);}else{const hi=String(q.hindi||'').trim(),en=String(q.english||'').trim();if(!hi||!en||hi.length>80||en.length>80||safe(hi)!==hi||safe(en)!==en)throw Error('Invalid subject names');if(list.some(s=>s!==old&&[s.SubjectNameHindi,s.SubjectNameEnglish].some(v=>[hi,en].some(n=>n.toLowerCase()===String(v).toLowerCase()))))throw Error('Duplicate subject');xw('Subjects',Object.assign({},old,{SubjectID:old?.SubjectID||Utilities.getUuid(),ClassID:q.cls,SubjectNameHindi:hi,SubjectNameEnglish:en,SubjectCategory:'Additional',IncludeInTotal:'FALSE',DisplayOrder:old?.DisplayOrder||100+list.length,Active:old?.Active||'TRUE'}));}
  audit(u,'SUBJECT_'+op.toUpperCase(),q.cls+' '+(q.id||q.english));return classSubjects(q.cls);}
+
+// Read-only class overview: one roster and marks read, no per-student API calls.
+function adminMarksOverview(q){
+ const cls=String(q.cls||''), session=currentSession();
+ if(!activeClasses().includes(cls))throw Error('Unknown class');
+ const subjects=classSubjects(cls).filter(s=>s.Active==='TRUE').map(s=>({id:s.SubjectID,name:s.SubjectNameHindi,main:s.IncludeInTotal==='TRUE'}));
+ const exams=xr('Examinations').filter(e=>e.AcademicSession===session&&e.Active==='TRUE').map(e=>({id:e.ExamID,name:e.ExamName,max:Number(e.MaximumMarks)}));
+ const students=users().filter(s=>s.Role==='STUDENT'&&s.Active==='TRUE'&&s.Class_Or_Dept===cls).map(s=>({id:s.UserID,name:s.FullName}));
+ const ids=new Set(students.map(s=>s.id));
+ const marks=xr('Student_Marks').filter(r=>r.AcademicSession===session&&r.ClassID===cls&&ids.has(r.StudentID)).map(r=>({student:r.StudentID,subject:r.SubjectID,exam:r.ExamID,marks:r.ObtainedMarks,absent:r.AttendanceStatus==='Absent',status:r.SubmissionStatus,max:Number(r.MaximumMarks)}));
+ return {session,subjects,exams,students,marks};
+}
