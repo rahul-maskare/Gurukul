@@ -150,6 +150,13 @@ function route(q) {
   if (!u || Number(exp) < Date.now() || sig !== sign(exp + '.' + id, u)) throw Error('Session expired. Log in again.');
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   switch (q.action) {
+    case 'marksAssignments': return xcontexts(u);
+    case 'marksList': return xlist(u,q);
+    case 'marksSave': return xsave(u,q);
+    case 'resultPreview': return xpreview(u,q);
+    case 'resultWorkflow': return xworkflow(u,q);
+    case 'resultPrint': return xprint(u,q);
+    case 'resultDetailsSave': return xdetailsSave(u,q);
     case 'import': admin(); return importUsers(u, q);
     case 'people': return people(u);
     case 'allot': admin(); return allot(u, q);
@@ -755,6 +762,7 @@ function erpMeta(u) {
 }
 function erpList(u, q) {
   const e = ent(q.entity);
+  if (e.key === 'Marks' && u.Role !== 'ADMIN') throw Error('Use dedicated examination module');
   gate(u, e);
   if (q.deleted && u.Role !== 'ADMIN') throw Error('Admin only');
   const session = q.session || currentSession();
@@ -788,12 +796,14 @@ function upsert(u, e, rec) {
 }
 function erpSave(u, q) {
   const e = ent(q.entity);
+  if (e.key === 'Marks' && u.Role !== 'ADMIN') throw Error('Use dedicated examination module');
   gate(u, e);
   const o = upsert(u, e, q.row || {});
   return { id: o.ID, status: o.Status, receipt: e.seq ? o[e.seq] : undefined };
 }
 function erpDelete(u, q, restore) {
   const e = ent(q.entity);
+  if (e.key === 'Marks' && u.Role !== 'ADMIN') throw Error('Use dedicated examination module');
   gate(u, e);
   if (!can(u, e.m, 'w') || (restore && u.Role !== 'ADMIN')) throw Error('Not allowed');
   const r = entRows(e).find(x => x.ID === q.id);
@@ -812,6 +822,7 @@ const HOOKS = { LeaveApplications: r => {
 const SCOPE = { LeaveApplications: (u, r) => { const w = users().find(x => x.UserID === r.UserID); return !!w && w.Role === 'STUDENT' && classes(u).includes(w.Class_Or_Dept); } };
 function erpDecide(u, q) {
   const e = ent(q.entity);
+  if (e.key === 'Marks' && u.Role !== 'ADMIN') throw Error('Use dedicated examination module');
   gate(u, e);
   const r = e.flow && entRows(e).find(x => x.ID === q.id && x.Deleted !== 'TRUE');
   if (!r) throw Error('Record not found');
@@ -827,6 +838,7 @@ function erpDecide(u, q) {
 }
 function erpImport(u, q) {
   const e = ent(q.entity);
+  if (e.key === 'Marks' && u.Role !== 'ADMIN') throw Error('Use dedicated examination module');
   gate(u, e);
   if (!can(u, e.m, 'w')) throw Error('Not allowed');
   let saved = 0;

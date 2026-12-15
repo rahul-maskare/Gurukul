@@ -1,3 +1,4 @@
+import { renderResult } from './result.js';
 import { api } from './api.js';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
@@ -33,3 +34,27 @@ $('roll').onsubmit = async e => {
   say('Saving…');
   try { say(await api('mark', { cls, marks })); } catch (err) { say(err.message); }
 };
+
+// Server must enforce assignments and atomic insert-only submission.
+let assignments=[], context=null, students=[], busy=false, revision=0;
+const form=$('marksContext'), field=n=>form.elements.namedItem(n), status=t=>$('marksStatus').textContent=t;
+const options=(node,values,label)=>node.replaceChildren(new Option(label,''),...values.map(v=>new Option(v,v)));
+const unique=a=>[...new Set(a)];
+function reset(){revision++;context=null;$('marksWorkspace').hidden=true;}
+function subjects(){reset();options(field('subject'),unique(assignments.filter(a=>a.cls===field('cls').value).map(a=>a.subject)),'Choose subject');exams();}
+function exams(){reset();options(field('exam'),unique(assignments.filter(a=>a.cls===field('cls').value&&a.subject===field('subject').value).map(a=>a.exam)),'Choose exam');}
+$('marksRefresh').onclick=async()=>{reset();assignments=[];options(field('cls'),[],'Choose class');subjects();try{const d=await api('marksAssignments');if(!Array.isArray(d))throw Error('Invalid assignments');assignments=d;options(field('cls'),unique(d.map(a=>a.cls)),'Choose assigned class');say('Assignments loaded');}catch(e){say(e.message);}};
+field('cls').onchange=subjects;field('subject').onchange=exams;field('exam').onchange=reset;
+form.onsubmit=async e=>{e.preventDefault();reset();const v=revision;const a=assignments.find(a=>a.cls===field('cls').value&&a.subject===field('subject').value&&a.exam===field('exam').value);if(!a)return;try{const d=await api('marksList',{assignmentId:a.id});if(v!==revision)return;if(!Array.isArray(d.students)||!Array.isArray(d.records))throw Error('Invalid marks response');context={assignmentId:a.id,maximum:Number(d.maximum),canSubmit:d.canSubmit===true};students=d.students;if(!Number.isFinite(context.maximum)||context.maximum<=0)throw Error('Invalid maximum marks');$('marksStudent').replaceChildren(new Option('Choose student',''),...students.map(s=>new Option(s.name+' ('+s.id+')',s.id)));$('marksRows').replaceChildren(...d.records.map(r=>{const tr=document.createElement('tr');for(const x of [r.name,r.subject,r.absent?'Absent':r.marks,r.status])tr.insertCell().textContent=x??'';return tr;}));$('marksWorkspace').hidden=false;pick();status('Submitted marks cannot be edited or deleted.');}catch(e){say(e.message);}};
+function pick(){const s=students.find(s=>String(s.id)===$('marksStudent').value);const allowed=!!s&&s.submitted===false&&context?.canSubmit===true&&!busy;$('marksDetails').textContent=s?(s.submitted?'Locked: '+(s.absent?'Absent':s.marks):'Maximum marks: '+context.maximum):'Select student';$('marksValue').value=s?.draft&&!s.absent?s.marks??'':'';$('marksAbsent').checked=!!s?.draft&&s.absent;$('marksValue').max=context?.maximum??0;$('marksValue').disabled=$('marksAbsent').disabled=$('marksSave').disabled=!allowed;$('marksDraft').disabled=!allowed;$('marksValue').required=allowed;}
+$('marksStudent').onchange=pick;$('marksAbsent').onchange=()=>{$('marksValue').disabled=$('marksAbsent').checked;$('marksValue').required=!$('marksAbsent').checked;};
+$('marksForm').onsubmit=async e=>{e.preventDefault();const s=students.find(s=>String(s.id)===$('marksStudent').value);if(busy||!context?.canSubmit||!s||s.submitted!==false)return;const absent=$('marksAbsent').checked,raw=$('marksValue').value,n=Number(raw);if(!absent&&(!raw||!Number.isFinite(n)||n<0||n>context.maximum))return status('Invalid marks');const draft=e.submitter?.id==='marksDraft';if(!draft&&!confirm('Submit permanently? You cannot edit or delete these marks afterward.'))return;const v=revision;busy=true;$('marksSave').disabled=true;try{await api('marksSave',{assignmentId:context.assignmentId,draft,marks:[{id:s.id,marks:absent?null:n,absent}]});if(v===revision){s.submitted=!draft;s.draft=draft;s.marks=n;s.absent=absent;pick();status(draft?'Draft saved. Verify and submit permanently.':'Submitted and locked.');}}catch(e){if(v===revision){s.submitted=true;pick();status(e.message+' — reload students to verify before retrying.');}}finally{busy=false;if(v===revision)pick();}};
+
+const detailKeys=['serial','admission','date','sssm','ifsc','bank','roll','mother','father','dob','dobWords','caste','address','address2','address3','special','supplementary1','supplementary2','totalWords','annualDivision','result','schoolDays','attendance','promotedClass','rank',...Array.from({length:10},(_,i)=>'personalGrade'+(i+1)),...Array.from({length:5},(_,i)=>'activityGrade'+(i+1))];
+const df=$('resultDetailsForm');for(const key of detailKeys){const label=el('label',{textContent:key+' '});label.append(el('input',{name:key}));df.append(label);}df.append(el('button',{textContent:'Save result details'}));
+const printArgs=()=>{if(!context||!$('marksStudent').value)throw Error('Select a student first');return {assignmentId:context.assignmentId,studentId:$('marksStudent').value};};
+$('resultDetails').ontoggle=async()=>{if(!$('resultDetails').open)return;try{const d=await api('resultPreview',printArgs());for(const k of detailKeys)df.elements.namedItem(k).value=d[k]??'';}catch(e){status(e.message);$('resultDetails').open=false;}};
+df.onsubmit=async e=>{e.preventDefault();try{await api('resultDetailsSave',{...printArgs(),details:Object.fromEntries(new FormData(df))});status('Result details saved');}catch(e){status(e.message);}};
+$('marksStudent').addEventListener('change',()=>{$('resultDetails').open=false;df.reset();});
+$('resultPrint').onclick=async()=>{const w=window.open('','_blank');try{if(!w)throw Error('Allow popups');w.opener=null;const report=await api('resultPrint',printArgs());renderResult(w,report);}catch(e){w?.close();status(e.message);}};
+for(const [id,step] of [['resultReview','review'],['resultPublish','publish']])$(id).onclick=async()=>{try{if(!confirm('Confirm '+step+'?'))return;status(await api('resultWorkflow',{...printArgs(),step}));}catch(e){status(e.message);}};
