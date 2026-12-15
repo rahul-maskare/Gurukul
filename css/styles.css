@@ -59,3 +59,4 @@ nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0}
 #drawer [aria-selected=true]{background:var(--gold);color:#1b2150}
 #drawer p{opacity:.6;margin:16px 0 4px}
 details{margin:6px 0}
+.erp-scroll{overflow:auto;max-width:100%}.erp-scroll td{white-space:normal;min-width:100px}.erp-scroll button,#erpModules button{margin:4px}#erpEditor{padding:16px;border:1px solid var(--line);border-radius:12px;margin:12px 0}.absent-remark{color:#c51d29!important;font-weight:700}.report-metrics article{padding:10px}.report-metrics h2{margin:5px 0}#sheet td{font-size:12px}@media print{#sheet td{font-size:9pt}.report-metrics{display:grid;grid-template-columns:repeat(3,1fr)}.absent-remark{print-color-adjust:exact}}

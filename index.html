@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gurukul School Devtola</title><link rel="icon" href="assets/logo.png">
+<title>Gurukul School Devtola</title><link rel="icon" href="assets/logo.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&display=swap">
 <link rel="stylesheet" href="css/styles.css"></head><body>
-<nav class="no-print"><button type="button" id="signin" data-open="m-login">Log in</button><button type="button" id="menu" popovertarget="drawer" hidden>☰ Menu</button><img src="assets/logo.png" alt="School logo"><b>Gurukul School Devtola</b></nav>
+<nav class="no-print"><button type="button" id="signin" data-open="m-login">Log in</button><button type="button" id="menu" popovertarget="drawer" hidden>☰ Menu</button><img src="assets/logo.svg" alt="School logo"><b>Gurukul School Devtola</b></nav>
 <p id="msg" class="no-print" popover="manual" role="status"></p>
 <div id="landing" class="no-print">
   <header class="hero"><div><h1>Every present, counted at Gurukul.</h1><p>Attendance for staff and students of Gurukul School Devtola, from the school gate to the monthly register.</p>
     <button type="button" data-open="m-login">Open my portal</button></div>
-    <div class="radar"><img src="assets/logo.png" alt=""></div></header>
+    <div class="radar"><img src="assets/logo.svg" alt=""></div></header>
   <section class="bento"><article class="wide gold"><h3>Geofenced check-in</h3><p>Staff attendance is recorded at the campus, with time and distance.</p></article><article class=""><h3>Classroom roll call</h3><p>Mark a whole class in a few taps.</p></article><article class=""><h3>Parent alerts</h3><p>An email goes out when a student is marked absent.</p></article><article class="wide"><h3>Monthly A4 sheet</h3><p>Print a signed register for any month.</p></article><article class="wide"><h3>Announcements</h3><p>Reach teachers, staff or one class at once.</p></article></section>
 </div>
-<aside id="drawer" popover class="no-print"><b>Menu</b><p>Sections</p><button data-tab="home">Home</button><button data-tab="mine">My attendance</button><button data-tab="class">Roll call</button><button data-tab="office">Admin</button><button data-tab="reports">Reports</button><p>Admin tools</p><div id="drawerTools"></div><p></p><button id="logout" type="button" class="ghost">Log out</button></aside>
+<aside id="drawer" popover class="no-print"><b>Menu</b><p>Sections</p><button data-tab="home">Home</button><button data-tab="mine">My attendance</button><button data-tab="class">Roll call</button><button data-tab="office">Admin</button><button data-tab="erp">ERP modules</button><button data-tab="reports">Reports</button><p>Admin tools</p><div id="drawerTools"></div><p></p><button id="logout" type="button" class="ghost">Log out</button></aside>
 <main id="portal" hidden>
   <p class="no-print"><img id="me" alt="" hidden><b id="who"></b><span id="org" hidden></span></p>
   
@@ -30,7 +30,7 @@
 <button type="button" class="tile" data-open="m-holiday"><b>Holidays</b><span>Add a holiday or week off</span></button>
 <button type="button" class="tile" data-open="m-config"><b>Settings</b><span>Location, radius and shift</span></button>
 </section></div>
-  <div data-panel="reports"><form id="report" class="no-print"><input name="month" type="month" required><select name="userId" data-pick="users" data-blank="My own sheet"></select><button>Show month</button></form><button id="print" class="no-print" hidden>Print monthly sheet</button><div id="sheet"></div></div>
+  <div data-panel="erp" class="no-print" hidden><h2>School ERP</h2><div id="erpModules" class="bento"></div><section id="erpWorkspace" hidden><h3 id="erpTitle"></h3><p id="erpStatus" role="status"></p><form id="erpFilters"><input id="erpSearch" placeholder="Search loaded records"><button type="button" id="erpReload">Refresh</button><button type="button" id="erpExport">Export CSV</button><button type="button" id="erpNew">New record</button></form><form id="erpEditor" hidden></form><div id="erpTable" class="erp-scroll"></div></section></div><div data-panel="reports"><form id="report" class="no-print"><select name="type" id="reportType"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><input name="month" type="month" required><select name="userId" data-pick="users" data-blank="My own sheet"></select><button>Show report</button></form><button id="print" class="no-print" hidden>Print / Save PDF</button><div id="sheet"></div></div>
 </main>
 <dialog id="m-user" class="no-print"><h3>Users</h3><form id="user"><input name="userId" placeholder="User ID" required><input name="name" placeholder="Full name" required>
       <select name="role"><option>EMPLOYEE</option><option>TEACHER</option><option>STUDENT</option><option>ADMIN</option></select>
@@ -52,7 +52,7 @@
 <dialog id="m-pupil" class="no-print"><h3>Add or update student</h3><form id="pupil" hidden><input type="hidden" name="role" value="STUDENT"><input name="userId" placeholder="Student ID" required><input name="name" placeholder="Full name" required><select name="classes" data-pick="classes" data-blank="Choose class" required></select>
       <input name="email" type="email" placeholder="Parent email"><label>Photo<input name="photoFile" type="file" accept="image/*"></label><input name="password" type="password" placeholder="Password (new students)" autocomplete="new-password"><button>Save student</button></form></dialog>
 <dialog id="m-leave" class="no-print"><h3>Mark absence or leave</h3><form id="leave"><select name="type"><option>Absent</option><option>Comp-off</option><option>Half-Day</option></select>
-      <input name="reason" placeholder="Reason" required><button>Mark leave</button></form></dialog>
+      <input name="reason" placeholder="Reason" required><button type="button" id="voiceLeave">Dictate reason</button><button>Mark leave</button></form></dialog>
 <dialog id="m-login" class="no-print"><h3>Log in</h3><form id="login" class="no-print">
   <input name="userId" placeholder="User ID" required autocomplete="username">
   <input name="password" type="password" placeholder="Password" required autocomplete="current-password">
@@ -62,4 +62,4 @@
 <dialog id="m-created" class="no-print"><h3>New passwords</h3><p>Shown once. Copy them and share each one privately.</p><textarea id="created" rows="8" readonly></textarea></dialog>
 <dialog id="ask" class="no-print"><h3 id="question"></h3><form method="dialog"><button value="yes">Yes, continue</button><button value="no" class="ghost">Cancel</button></form></dialog>
 <script type="module" src="js/app.js"></script><script type="module" src="js/ui.js"></script>
-</body></html>
+<script type="module" src="js/erp.js"></script></body></html>

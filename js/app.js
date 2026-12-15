@@ -27,7 +27,7 @@ async function enter(u) {
   if (u.photo) $('me').src = u.photo;
   $('login').hidden = true;
   $('portal').hidden = false;
-  $('staff').hidden = u.role === 'STUDENT';
+  $('staff').hidden = ['STUDENT','PARENT'].includes(u.role);
   $('admin').hidden = u.role !== 'ADMIN';
   $('send').hidden = !(u.role === 'ADMIN' || u.perms.can_send_notifications);
   $('pupil').hidden = !(u.role === 'TEACHER' && u.perms.can_edit_student_profiles);
@@ -37,24 +37,28 @@ async function enter(u) {
   $('override').elements.date.value = today;
   $('report').elements.month.value = $('emailuser').elements.month.value = today.slice(0, 7);
   if (u.role !== 'STUDENT') await pickers();
+  await refreshAttendance().catch(()=>{});
   $('sentbox').hidden = $('send').hidden;
   await showNews();
   if (!$('sentbox').hidden) await showSent();
 }
-$('in').onclick = run(async () => api('checkin', await gps().catch(err => { if (role === 'ADMIN') return {}; throw err; })));
-$('out').onclick = run(async () => await ask('Check out now?') ? api('checkout') : '');
+async function refreshAttendance(){ if(['STUDENT','PARENT'].includes(role)) return; const r=await api('status'); $('in').hidden=!!r['In Time']; $('out').hidden=!r['In Time']||!!r['Out Time']; }
+$('in').onclick = run(async () => { const msg=await api('checkin', await gps().catch(err => { if (role === 'ADMIN') return {}; throw err; })); await refreshAttendance(); return msg; });
+$('out').onclick = run(async () => await ask('Check out now?') ? api('checkout').then(async m=>{await refreshAttendance();return m;}) : '');
 $('leave').onsubmit = run(() => api('leave', form($('leave'))));
 for (const id of ['emailuser', 'send', 'pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
   const action = { emailuser: 'emailUser', send: 'send', pupil: 'saveUser', user: 'saveUser', override: 'override', promote: 'promote', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
   $(id).onsubmit = run(async () => api(action, await withPhoto($(id))));
 }
 $('promote').onsubmit = run(async () => await ask('Promote this class?') ? api('promote', form($('promote'))) : '');
+$('reportType').onchange=()=>{const f=$('report').elements.month;const year=$('reportType').value==='yearly';f.type=year?'number':'month';f.value=new Date().toISOString().slice(0,year?4:7);f.min=year?'2020':'';f.max=year?'2100':'';};
+$('voiceLeave').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return say('Voice recognition unavailable; type your reason.');const r=new SR();r.lang='en-IN';r.onresult=e=>$('leave').elements.reason.value=e.results[0][0].transcript;r.onerror=()=>say('Voice recognition failed.');r.start();};
 $('report').onsubmit = run(async () => {
   const r = await api('report', form($('report'))), s = r.sum;
-  $('sheet').innerHTML = `<img class="plogo" src="assets/logo.png" alt=""><h2>${esc(r.org)}</h2>
-  <p class="range"><b>${esc(r.branch)}</b><b>${r.days[0].date} TO ${r.days.at(-1).date}</b></p>
-  <table><tr>${['DATE','DAY','NAME','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h => `<th>${h}</th>`).join('')}</tr>
-  ${r.days.map(d => `<tr>${[d.date, d.day, r.name, d.in, d.out, '', d.remarks].map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>
+  $('sheet').innerHTML = `<img class="plogo" src="assets/logo.svg" alt=""><h2>${esc(r.org)}</h2>
+  <p class="range"><b>${esc(r.branch)}</b><b>${esc(r.days[0]?.date||'')} TO ${esc(r.days.at(-1)?.date||'')}</b></p>
+  <div class="bento report-metrics">${[["Total Days",s.total],["Present",s.Present],["Absent",s.Absent],["Holiday",s.Holiday],["Week Off",s["Week Off"]],["Attendance %",r.percent==null?"—":r.percent+"%"]].map(([k,v])=>`<article><b>${esc(k)}</b><h2>${esc(v)}</h2></article>`).join("")}</div><table><tr>${['DATE','DAY','NAME','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h => `<th>${h}</th>`).join('')}</tr>
+  ${r.days.map(d => `<tr>${[d.date, d.day, r.name, d.in, d.out, '', d.remarks].map((v,i) => `<td${i===6 && (d.status==='Absent'||/^Absent\b/i.test(v)) ? ' class="absent-remark"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>
   <div class="foot"><p>Total Working days = ${s.total}<br>${['Present','Absent','Holiday','Week Off', r.student ? 'Leave' : 'Comp-off'].map(k => `${k} = ${s[k]}`).join('<br>')}${r.student && r.percent !== null ? `<br>Attendance = ${r.percent}%` : ''}</p>
   <p class="stamp">Official Stamp &amp; Signatory</p></div>`;
   $('print').hidden = false;
