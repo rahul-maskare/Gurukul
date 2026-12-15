@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attendance</title><link rel="stylesheet" href="css/styles.css"></head><body>
+<header class="no-print"><h1 id="org">Attendance</h1><p id="who"></p></header>
+<p id="msg" class="no-print" role="status"></p>
+<form id="login" class="no-print">
+  <input name="userId" placeholder="User ID" required autocomplete="username">
+  <input name="password" type="password" placeholder="Password" required autocomplete="current-password">
+  <button>Log in</button>
+</form>
+<main id="portal" hidden>
+  <section class="no-print"><h3>Announcements</h3><div id="news"></div>
+    <form id="send" hidden><select name="audience"><option>ALL</option><option>TEACHER</option><option>EMPLOYEE</option><option>CLASS</option><option>USER</option></select>
+      <input name="value" placeholder="Class or User ID"><input name="title" placeholder="Title" required maxlength="100"><input name="message" placeholder="Message" required maxlength="300"><button>Send</button></form>
+  </section>
+  <section id="staff" class="no-print">
+    <button id="in">Check in</button> <button id="out">Check out</button>
+    <form id="leave"><select name="type"><option>Absent</option><option>Comp-off</option><option>Half-Day</option></select>
+      <input name="reason" placeholder="Reason" required><button>Mark leave</button></form>
+  </section>
+  <section id="admin" class="no-print">
+    <h3>Add or update user</h3>
+    <form id="user"><input name="userId" placeholder="User ID" required><input name="name" placeholder="Full name" required>
+      <select name="role"><option>EMPLOYEE</option><option>TEACHER</option><option>STUDENT</option><option>ADMIN</option></select>
+      <input name="email" type="email" placeholder="Email (parent, for students)"><input name="classes" placeholder="Class (teachers: 9A,10B)"><input name="photo" type="url" placeholder="Photo URL"><input name="password" type="password" placeholder="Password (8+)" autocomplete="new-password"><button>Save user</button></form>
+    <h3>Permissions</h3>
+    <form id="perms"><input name="userId" placeholder="User ID, then Tab to load" required><label><input type="checkbox" name="can_mark_student_attendance"> Roll call</label><label><input type="checkbox" name="can_edit_student_profiles"> Edit students</label><label><input type="checkbox" name="can_send_notifications"> Send announcements</label><label><input type="checkbox" name="can_print_all_reports"> View all reports</label><label><input type="checkbox" name="MANUAL_REMOTE"> Remote check-in</label><button>Save permissions</button></form>
+    <h3>Import students from CSV</h3>
+    <p>Columns: StudentID, FullName, Class, ParentEmail, ParentPhone, PhotoUrl, Password (optional)</p>
+    <form id="csv"><input name="file" type="file" accept=".csv" required><button>Import</button></form>
+    <h3>Correct attendance</h3>
+    <form id="override"><input name="userId" placeholder="User ID" required><input name="date" type="date" required>
+      <label>In <input name="in" type="time"></label><label>Out <input name="out" type="time"></label>
+      <select name="status"><option value="">Use times</option><option>Present</option><option>Absent</option><option>Leave</option><option>Comp-off</option><option>Half-Day</option></select>
+      <input name="remarks" placeholder="Remarks"><button>Save correction</button></form>
+    <h3>Promote a class</h3>
+    <form id="promote"><input name="from" placeholder="From class" required><input name="to" placeholder="To class" required><button>Promote</button></form>
+    <h3>Reset device lock</h3>
+    <form id="reset"><input name="userId" placeholder="User ID" required><button>Reset device</button></form>
+    <h3>Holiday or week off</h3>
+    <form id="holiday"><input name="date" type="date" required><select name="type"><option>Holiday</option><option>Week Off</option></select><input name="note" placeholder="Note"><button>Save day</button></form>
+    <h3>Settings</h3>
+    <form id="config"><select name="key"><option>ORG_TITLE</option><option>BRANCH_NAME</option><option>TARGET_LAT</option><option>TARGET_LNG</option><option>RADIUS_METERS</option><option>SHIFT_START</option><option>SHIFT_END</option><option>GRACE_MINS</option></select>
+      <input name="value" placeholder="New value" required><button>Save setting</button></form>
+  </section>
+  <section id="teacher" class="no-print">
+    <form id="pupil" hidden><input type="hidden" name="role" value="STUDENT"><input name="userId" placeholder="Student ID" required><input name="name" placeholder="Full name" required><input name="classes" placeholder="Class" required>
+      <input name="email" type="email" placeholder="Parent email"><input name="photo" type="url" placeholder="Photo URL"><input name="password" type="password" placeholder="Password (new students)" autocomplete="new-password"><button>Save student</button></form>
+    <h3>Roll call for today</h3>
+    <form id="load"><input name="cls" placeholder="Class" required><button>Load students</button></form>
+    <form id="roll" hidden><button type="button" id="all">Mark all present</button><div id="list"></div><button>Submit attendance</button></form>
+  </section>
+  <form id="report" class="no-print"><input name="month" type="month" required><input name="userId" placeholder="User ID (blank for your own)"><button>Show month</button></form>
+  <button id="print" class="no-print" hidden>Print monthly sheet</button>
+  <div id="sheet"></div>
+</main>
+<script type="module" src="js/app.js"></script>
+</body></html>
