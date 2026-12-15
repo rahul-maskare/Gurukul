@@ -12,7 +12,13 @@ const gps = () => new Promise((ok, no) => navigator.geolocation.getCurrentPositi
 $('login').onsubmit = run(async () => {
   const deviceId = localStorage.deviceId ||= crypto.randomUUID();
   const u = await api('login', { ...form($('login')), deviceId });
-  sessionStorage.token = u.token;
+  localStorage.token = u.token;
+  await enter(u);
+});
+let role = '';
+async function enter(u) {
+  role = u.role;
+  for (const [k, v] of Object.entries(u.config)) if ($('config').elements[k]) $('config').elements[k].value = v;
   $('org').textContent = u.org;
   $('who').textContent = `${u.name}, ${u.branch}`;
   $('login').hidden = true;
@@ -22,10 +28,10 @@ $('login').onsubmit = run(async () => {
   $('send').hidden = !(u.role === 'ADMIN' || u.perms.can_send_notifications);
   $('pupil').hidden = !(u.role === 'TEACHER' && u.perms.can_edit_student_profiles);
   dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
-  await showNews();
   $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
-});
-$('in').onclick = run(async () => api('checkin', await gps()));
+  await showNews();
+}
+$('in').onclick = run(async () => api('checkin', await gps().catch(err => { if (role === 'ADMIN') return {}; throw err; })));
 $('out').onclick = run(async () => await ask('Check out now?') ? api('checkout') : '');
 $('leave').onsubmit = run(() => api('leave', form($('leave'))));
 for (const id of ['send', 'pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
@@ -90,3 +96,24 @@ function ask(text) {
   box.showModal();
   return new Promise(ok => box.addEventListener('close', () => ok(box.returnValue === 'yes'), { once: true }));
 }
+
+$('here').onclick = run(async () => {
+  const p = await gps();
+  $('config').elements.TARGET_LAT.value = p.lat.toFixed(7);
+  $('config').elements.TARGET_LNG.value = p.lng.toFixed(7);
+  return `Location filled (accuracy ${Math.round(p.accuracy)} m). Press Save settings.`;
+});
+async function resume() {
+  if (!localStorage.token) return $('m-login').showModal();
+  say('Signing you in…');
+  try {
+    const u = await api('session');
+    localStorage.token = u.token;
+    await enter(u);
+    say('');
+  } catch (err) {
+    if (err.message.startsWith('Session expired')) { localStorage.removeItem('token'); $('m-login').showModal(); }
+    say(err.message);
+  }
+}
+addEventListener('load', resume);

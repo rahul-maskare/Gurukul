@@ -49,3 +49,4 @@ td:last-child{white-space:normal}
   .range,.foot p{margin:4px 0}
   td:last-child{max-width:45mm;overflow:hidden;white-space:nowrap}
 }
+form label{flex:1 1 180px}form label input{display:block;width:100%}

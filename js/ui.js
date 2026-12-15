@@ -24,7 +24,7 @@ addEventListener('signedin', e => {
   all('[data-tab]').forEach(b => b.hidden = show[b.dataset.tab] === false);
   tab('home');
 });
-$('logout').onclick = () => { sessionStorage.clear(); location.reload(); };
+$('logout').onclick = () => { localStorage.removeItem('token'); location.reload(); };
 
 let timer;
 const toast = $('msg');
