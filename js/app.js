@@ -2,8 +2,9 @@ import { api } from './api.js';
 import './teacher.js';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-const run = fn => async e => { e?.preventDefault(); say('Working…'); try { say(await fn(e) || ''); } catch (err) { say(err.message); } };
-const form = f => Object.fromEntries(new FormData(f));
+const run = fn => async e => { e?.preventDefault(); say('Working…'); try { say(await fn(e) || '');
+  if (['user', 'csv', 'promote', 'pupil'].includes(e?.target?.id)) pickers().catch(() => {}); } catch (err) { say(err.message); } };
+const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k in o ? o[k] + ',' + v : v; return o; };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
   p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
@@ -29,6 +30,10 @@ async function enter(u) {
   $('pupil').hidden = !(u.role === 'TEACHER' && u.perms.can_edit_student_profiles);
   dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
   $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
+  const today = new Date().toLocaleDateString('en-CA');
+  $('override').elements.date.value = today;
+  $('report').elements.month.value = today.slice(0, 7);
+  if (u.role !== 'STUDENT') await pickers();
   await showNews();
 }
 $('in').onclick = run(async () => api('checkin', await gps().catch(err => { if (role === 'ADMIN') return {}; throw err; })));
@@ -51,26 +56,54 @@ $('report').onsubmit = run(async () => {
 });
 $('print').onclick = () => window.print();
 
-function parseCsv(text) {
+async function pickers() {
+  const { users, classes } = await api('people');
+  const opt = (value, text) => new Option(text, value);
+  document.querySelectorAll('[data-pick]').forEach(sel => {
+    const kind = sel.dataset.pick, keep = sel.value;
+    const people = users.map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
+    const items = kind === 'users' ? people : kind === 'classes' ? classes.map(c => opt(c, c)) : [...classes.map(c => opt(c, c)), ...people];
+    sel.replaceChildren(...(sel.dataset.blank && !sel.multiple ? [opt('', sel.dataset.blank)] : []), ...items);
+    if (!sel.multiple) sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';
+  });
+}
+const norm = r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase().replace(/[^a-z]/g, ''), String(v).trim()]).filter(([, v]) => v !== ''));
+function parseRows(raw) {
+  const text = raw.replace(/^\uFEFF/, '').trim(), sep = text.split('\n')[0].includes('\t') ? '\t' : ',';
   const out = [[]];
-  for (const [, quoted, plain, sep] of text.replace(/^\uFEFF/, '').trim().concat('\n').matchAll(/(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r?\n)/g)) {
+  for (const [, quoted, plain, end] of (text + '\n').matchAll(new RegExp(`(?:"((?:[^"]|"")*)"|([^${sep}\\r\\n]*))(${sep}|\\r?\\n)`, 'g'))) {
     out.at(-1).push((quoted?.replace(/""/g, '"') ?? plain).trim());
-    if (sep !== ',') out.push([]);
+    if (end !== sep) out.push([]);
   }
-  const head = out.shift().map(h => h.toLowerCase());
+  const head = out.shift();
   return out.filter(r => r.some(Boolean)).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
 }
+const loadXlsx = () => window.XLSX ? 0 : new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'),
+  { src: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', onload: ok, onerror: () => no(new Error('Could not load the Excel reader. Use CSV or paste instead.')) })));
 $('csv').onsubmit = run(async () => {
-  const list = parseCsv(await $('csv').elements.file.files[0].text());
+  const f = $('csv').elements, file = f.file.files[0];
+  let rows;
+  if (file && /\.xlsx?$/i.test(file.name)) {
+    await loadXlsx();
+    const book = XLSX.read(await file.arrayBuffer());
+    rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { defval: '' });
+  } else rows = parseRows(file ? await file.text() : f.paste.value);
+  rows = rows.map(norm);
+  if (!rows.length) return 'Choose a file or paste rows first';
   let saved = 0;
-  const skipped = [];
-  for (let i = 0; i < list.length; i += 25) {
-    say(`Importing ${i} of ${list.length}…`);
-    const r = await api('import', { students: list.slice(i, i + 25) });
+  const skipped = [], created = [];
+  for (let i = 0; i < rows.length; i += 25) {
+    say(`Importing ${i} of ${rows.length}…`);
+    const r = await api('import', { rows: rows.slice(i, i + 25).map(x => ({ role: f.role.value, ...x })) });
     saved += r.saved;
     skipped.push(...r.skipped);
+    created.push(...r.created);
   }
-  return `${saved} students imported` + (skipped.length ? `. Skipped: ${skipped.join(', ')}` : '');
+  if (created.length) {
+    $('created').value = 'UserID, Name, Password\n' + created.map(c => `${c.id}, ${c.name}, ${c.password}`).join('\n');
+    $('m-created').showModal();
+  }
+  return `${saved} imported` + (skipped.length ? `. Skipped (check ID, role, class 1-8): ${skipped.join(', ')}` : '');
 });
 
 async function showNews() {
@@ -83,7 +116,9 @@ const lockPerms = locked => $('perms').querySelector('button').disabled = locked
 lockPerms(true);
 $('perms').elements.userId.oninput = () => { lockPerms(true); boxes().forEach(b => b.checked = false); };
 $('perms').elements.userId.onchange = run(async () => {
-  const p = await api('perms', { userId: $('perms').elements.userId.value, load: true });
+  const id = $('perms').elements.userId.value;
+  if (!id) return '';
+  const p = await api('perms', { userId: id, load: true });
   boxes().forEach(b => b.checked = b.name === 'can_mark_student_attendance' ? p[b.name] !== false : p[b.name] === true);
   lockPerms(false);
 });
