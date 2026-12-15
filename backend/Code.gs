@@ -150,7 +150,13 @@ function route(q) {
   if (!u || Number(exp) < Date.now() || sig !== sign(exp + '.' + id, u)) throw Error('Session expired. Log in again.');
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   switch (q.action) {
-    case 'marksAssignments': return xcontexts(u);
+    case 'marksAssignments': initializeExaminations(); return xcontexts(u);
+    case 'resultClasses': return xresultClasses(u);
+    case 'resultStudents': return xresultStudents(u,q);
+    case 'resultClassPreview': return xclassPreview(u,q);
+    case 'resultClassSave': return xdetailsSave(u,xresultArgs(u,q));
+    case 'resultClassWorkflow': return xworkflow(u,xresultArgs(u,q));
+    case 'resultClassPrint': return xprint(u,xresultArgs(u,q));
     case 'marksList': return xlist(u,q);
     case 'marksSave': return xsave(u,q);
     case 'resultPreview': return xpreview(u,q);
@@ -307,7 +313,7 @@ function saveUser(a, q) {
   if (q.role === 'STUDENT' && (cl.length > 1 || (!cl.length && !exists))) throw Error('Choose one class for a student');
   const u = exists || { UserID: q.userId, Permissions_JSON: '{}' };
   if (!u._row && String(q.password || '').length < 8) throw Error('Password needs 8+ characters');
-  Object.assign(u, { FullName: q.name, Role: q.role, Email: q.email || u.Email, Class_Or_Dept: String(q.classes || '').trim() || u.Class_Or_Dept, PhotoUrl: q.photo || u.PhotoUrl, Active: q.userId === a.UserID ? 'TRUE' : q.active || u.Active || 'TRUE' });
+  Object.assign(u, { FullName: q.name, Role: q.role, Email: q.email === undefined ? u.Email : q.email, Phone: q.phone === undefined ? u.Phone : q.phone, Class_Or_Dept: String(q.classes || '').trim() || u.Class_Or_Dept, PhotoUrl: q.photo || u.PhotoUrl, Active: q.userId === a.UserID ? 'TRUE' : q.active || u.Active || 'TRUE' });
   if (q.password) u.PasswordHash = hash(q.password);
   if (q.photoData) u.PhotoUrl = savePhoto(q.userId, q.photoData);
   save('Users_&_Roles', HEAD['Users_&_Roles'], u);
@@ -381,7 +387,7 @@ const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : S
 function people(u) {
   const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports;
   const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
-  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, on: x.Active === 'TRUE' })), classes: admin ? CLASSES : own };
+  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? CLASSES : own };
 }
 function importUsers(a, q) {
   const all = users(), skipped = [], created = [];

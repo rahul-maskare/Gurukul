@@ -52,5 +52,5 @@ const subjects=['hindi','english','sanskrit','math','science','social','total','
 subjects.forEach((s,i)=>exams.forEach((exam,j)=>{const max=[50,50,100,200,100][j]*(s==='total'?6:1);const c=cols[j];['marks','percent','grade'].forEach((type,k)=>{const ro=(type==='marks'&&(s==='total'||j===3))||type==='percent';field('marks',`${s}.${exam}.${type}`,c[k],ys[i],c[k+1]-c[k],17,{readonly:ro,max:type==='marks'?max:undefined})})}));
 for(let i=0;i<10;i++)m('personalGrade'+(i+1),695,208+i*11.1,55,11);for(let i=0;i<5;i++)m('activityGrade'+(i+1),695,343+i*11.1,55,11);
 
-for(const [key,items] of fields)for(const item of items)item.value=data[key]??""; if(typeof data.photo==="string"&&/^https:\/\//.test(data.photo))photo.src=data.photo; $("printReport").onclick=()=>w.print();
+for(const [key,items] of fields)for(const item of items)item.value=data[key]??""; if(typeof data.photo==="string"&&/^https:\/\//.test(data.photo))photo.src=data.photo; if(data.previewOnly){for(const page of document.querySelectorAll('.page')){const mark=document.createElement('div');mark.textContent='PREVIEW — NOT PUBLISHED';Object.assign(mark.style,{position:'absolute',top:'45%',left:'10%',width:'80%',textAlign:'center',fontSize:'4cqw',color:'#a00000',opacity:'.35',transform:'rotate(-20deg)',pointerEvents:'none'});page.append(mark);}} $("printReport").onclick=()=>w.print();
 }

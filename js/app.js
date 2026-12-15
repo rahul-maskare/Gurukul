@@ -17,9 +17,26 @@ $('login').onsubmit = run(async () => {
   localStorage.token = u.token;
   await enter(u);
 });
-let role = '';
+let role = '', signedInUser = null;
+let reportUsers = [], reportClasses = [];
+function renderReportUsers(){
+ const category=$('reportCategory'), cls=$('reportClass'), user=$('reportUser'), keep=user.value, previous=category.value, oldClass=cls.value;
+ const allowed=role==='ADMIN'||!!signedInUser?.perms?.can_print_all_reports;
+ const roles=[...new Set(reportUsers.map(u=>String(u.role||'').toUpperCase()).filter(Boolean))];
+ category.replaceChildren(new Option('All users',''),...roles.map(r=>new Option(r.replaceAll('_',' '),r)),new Option('Other staff','OTHER_STAFF'));
+ category.value=[...category.options].some(o=>o.value===previous)?previous:'';
+ cls.replaceChildren(new Option('All classes',''),...reportClasses.map(c=>new Option(c,c))); cls.value=reportClasses.includes(oldClass)?oldClass:'';
+ category.hidden=$('reportSearch').hidden=!allowed; cls.hidden=!allowed||category.value!=='STUDENT';
+ const q=$('reportSearch').value.trim().toLowerCase();
+ const list=allowed?reportUsers.filter(u=>{const r=String(u.role||'').toUpperCase(); const classes=String(u.classes||u.cls||u.classOrDept||u.Class_Or_Dept||'').split(',').map(x=>x.trim()); return (!category.value||(category.value==='OTHER_STAFF'?!['TEACHER','EMPLOYEE','STUDENT','ADMIN','PARENT'].includes(r):r===category.value))&&(cls.hidden||!cls.value||classes.includes(cls.value))&&[u.name,u.id].join(' ').toLowerCase().includes(q); }):[];
+ const filtered=allowed&&!!(category.value||q);
+ user.replaceChildren(new Option(filtered?'Select a user':'My own sheet',''),...list.map(u=>new Option(`${u.name} (${u.id}, ${u.role})`,u.id))); user.value=list.some(u=>String(u.id)===keep)?keep:''; user.required=filtered; $('reportCount').textContent=allowed?`${list.length} users`:'';
+}
+$('reportCategory').onchange=()=>{$('reportClass').value='';renderReportUsers();}; $('reportClass').onchange=renderReportUsers; $('reportSearch').oninput=renderReportUsers;
+
 async function enter(u) {
   role = u.role;
+  signedInUser = u;
   for (const [k, v] of Object.entries(u.config)) if ($('config').elements[k]) $('config').elements[k].value = v;
   $('org').textContent = u.org;
   $('who').textContent = `${u.name}, ${u.branch}`;
@@ -36,6 +53,7 @@ async function enter(u) {
   const today = new Date().toLocaleDateString('en-CA');
   $('override').elements.date.value = today;
   $('report').elements.month.value = $('emailuser').elements.month.value = today.slice(0, 7);
+  renderReportUsers();
   if (u.role !== 'STUDENT') await pickers();
   await refreshAttendance().catch(()=>{});
   $('sentbox').hidden = $('send').hidden;
@@ -54,7 +72,8 @@ $('promote').onsubmit = run(async () => await ask('Promote this class?') ? api('
 $('reportType').onchange=()=>{const f=$('report').elements.month;const year=$('reportType').value==='yearly';f.type=year?'number':'month';f.value=new Date().toISOString().slice(0,year?4:7);f.min=year?'2020':'';f.max=year?'2100':'';};
 $('voiceLeave').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return say('Voice recognition unavailable; type your reason.');const r=new SR();r.lang='en-IN';r.onresult=e=>$('leave').elements.reason.value=e.results[0][0].transcript;r.onerror=()=>say('Voice recognition failed.');r.start();};
 $('report').onsubmit = run(async () => {
-  const r = await api('report', form($('report')));
+  const request = form($('report'));
+  const r = await api('report', request);
   const groups = new Map();
   for (const d of r.days) {
     const raw = String(d.date), m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/), n = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
@@ -65,24 +84,58 @@ $('report').onsubmit = run(async () => {
   if (!groups.size) throw Error('No report records returned');
   const status = d => String(d.status || d.remarks || '').trim();
   const labels = ['Present','Absent','Holiday','Week Off',r.student?'Leave':'Comp-off'];
-  const photo = String(r.photoUrl || r.photo || '');
-  const validPhoto = /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(photo);
+  const ownReport = signedInUser && (!request.userId || request.userId === (signedInUser.userId || signedInUser.id));
+  const profile = r.profile || r.employee || {};
+  let directoryUser = {};
+  try {
+    const targetId = request.userId || r.userId || signedInUser?.userId || signedInUser?.id;
+    if (targetId) {
+      const directory = await api('people');
+      directoryUser = (directory.users || []).find(u => String(u.id || u.userId) === String(targetId)) || {};
+    }
+  } catch (_) { /* Directory access may be restricted. */ }
+  const sources = [r, profile, directoryUser, ownReport ? signedInUser : {}];
+  const field = (...keys) => sources.flatMap(o => keys.map(k => o?.[k])).find(v => v != null && String(v).trim()) || 'Not available';
+  const email = field('email', 'Email');
+  const phone = field('phone', 'Phone', 'mobile', 'Mobile', 'mobileNumber', 'MobileNumber', 'phoneNumber', 'PhoneNumber', 'moNumber');
+  const post = field('designation', 'Designation', 'post', 'Post', 'jobTitle', 'role', 'Role');
+  const photoCandidates = sources.flatMap(u => [u?.photoUrl, u?.PhotoUrl, u?.photo])
+    .map(v => String(v || '').trim()).filter(v => /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(v));
+  const photos = [...new Set(photoCandidates)];
+  const initials = String(r.name || '').trim().split(/\s+/).map(x => x[0] || '').slice(0, 2).join('').toUpperCase();
   $('sheet').innerHTML = [...groups].map(([key,days]) => {
     const title = key ? new Date(key+'-01T12:00:00').toLocaleString('en-GB',{month:'long',year:'numeric'}).toUpperCase() : 'ATTENDANCE';
     const counts = labels.map(k => [k,days.filter(d=>status(d).toLowerCase()===k.toLowerCase()).length]);
     return `<section class="attendance-page"><header><img src="assets/report-logo.jpg" alt="School logo"><h1>${esc(r.org)}</h1><div>${esc(r.branch)} / ${r.student?'STUDENT':'STAFF'} RECORDS</div></header>
     <div class="report-line"><h2>Monthly attendance statement</h2><b>${esc(title)}</b></div>
-    <div class="report-profile"><div><strong>${esc(r.name)}</strong><div>${esc(r.email||'')}</div></div><div class="report-avatar">${validPhoto?`<img src="${esc(photo)}" alt="Profile">`:esc(String(r.name||'').split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</div></div>
+    <div class="report-profile" style="height:auto;min-height:18mm;gap:3mm"><div style="min-width:0;overflow-wrap:anywhere"><strong>${esc(r.name)}</strong><div style="font-size:12px;line-height:1.3"><div>Email: ${esc(email)}</div><div>Mobile: ${esc(phone)}</div><div>Post: ${esc(post)}</div></div></div><div class="report-avatar" style="flex-shrink:0">${esc(initials)}</div></div>
     <div class="attendance-metrics">${[['Total days',days.length],...counts].map(([k,v])=>`<div><small>${esc(k)}</small><b>${v}</b></div>`).join('')}</div>
     <table><colgroup>${[15,15,12,12,26,20].map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${['DATE','DAY','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${days.map(d=>`<tr class="${['Holiday','Week Off'].includes(status(d))?'off':''}">${[d.date,d.day,d.in,d.out,'',d.remarks||d.status||''].map((v,i)=>`<td${i===5&&/^Absent\b/i.test(status(d))?' class="absent-remark"':''}>${esc(v??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="report-verify"><div><b>ATTENDANCE VERIFICATION</b><p>Reporting period: ${esc(days[0].date)} – ${esc(days.at(-1).date)}</p><p>Unrecorded dates are left blank.</p>${r.student&&r.percent!=null&&groups.size===1?`<p>Attendance: ${esc(r.percent)}%</p>`:''}</div><div class="report-stamp">Official stamp &amp; authorized signatory</div></div><footer>This is a computer-generated attendance report based on system records.<br>Subject to verification and approval by the school administration.</footer></section>`;
   }).join('');
+  await Promise.all([...$('sheet').querySelectorAll('.report-avatar')].map(async avatar => {
+    for (const url of photos) {
+      const img = new Image();
+      img.alt = 'Profile photo of ' + (r.name || 'user');
+      img.referrerPolicy = 'no-referrer';
+      const loaded = await new Promise(resolve => {
+        const timer = setTimeout(() => resolve(false), 8000);
+        img.onload = () => { clearTimeout(timer); resolve(true); };
+        img.onerror = () => { clearTimeout(timer); resolve(false); };
+        img.src = url;
+      });
+      if (loaded) { avatar.replaceChildren(img); break; }
+    }
+  }));
   $('print').hidden = false;
 });
 $('print').onclick = () => window.print();
 
+let directoryUsers = [], directoryClasses = [];
 async function pickers() {
   const { users, classes } = await api('people');
+  reportUsers=users||[]; reportClasses=classes||[]; renderReportUsers();
+  if(role === 'ADMIN'){ directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); }
   const opt = (value, text) => new Option(text, value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value;
@@ -128,7 +181,7 @@ $('csv').onsubmit = run(async () => {
     $('created').value = 'UserID, Name, Password\n' + created.map(c => `${c.id}, ${c.name}, ${c.password}`).join('\n');
     $('m-created').showModal();
   }
-  return `${saved} imported` + (skipped.length ? `. Skipped (check ID, role, class 1-8): ${skipped.join(', ')}` : '');
+  return `${saved} imported` + (skipped.length ? `. Skipped (check ID, role and class): ${skipped.join(', ')}` : '');
 });
 
 async function showNews() {
@@ -200,3 +253,21 @@ async function showSent() {
     return box;
   }) : [Object.assign(document.createElement('p'), { textContent: 'Nothing sent yet' })]));
 }
+
+const directoryRoles=['TEACHER','EMPLOYEE','STUDENT','ADMIN','PARENT','PRINCIPAL','VICE_PRINCIPAL','HR','ACCOUNTANT','LIBRARIAN','TRANSPORT','SECURITY','RECEPTIONIST','AUDITOR'];
+function renderDirectory(){
+ if(role!=='ADMIN')return;
+ const select=$('directoryRole'), previous=select.value;
+ select.replaceChildren(new Option('All users',''),...[...new Set([...directoryRoles,...directoryUsers.map(u=>String(u.role).toUpperCase())])].map(r=>new Option(r.replaceAll('_',' '),r)));
+ select.value=previous;
+ const q=$('directorySearch').value.trim().toLowerCase();
+ const list=directoryUsers.filter(u=>(!select.value||String(u.role).toUpperCase()===select.value)&&[u.id,u.name,u.role,u.classes,u.cls,u.email,u.phone].join(' ').toLowerCase().includes(q));
+ $('directoryCount').textContent=`${list.length} records`;
+ $('directoryRows').replaceChildren(...list.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=()=>{const f=$('user');f.reset();for(const [k,v] of Object.entries({userId:u.id,name:u.name,role:u.role,email:u.email,phone:u.phone}))if(f.elements[k])f.elements[k].value=v??'';const assigned=String(u.classes||u.cls||'').split(',').map(x=>x.trim());for(const o of f.elements.classes.options)o.selected=assigned.includes(o.value);$('m-directory').close();$('m-user').showModal();};td.append(b);tr.append(td);return tr;}));
+}
+$('directoryRole').onchange=renderDirectory;$('directorySearch').oninput=renderDirectory;$('directoryFilter').onsubmit=e=>e.preventDefault();$('directoryRefresh').onclick=run(pickers);
+function refreshClassManager(){const s=$('classExisting'),keep=s.value;s.replaceChildren(new Option('New class',''),...directoryClasses.map(c=>new Option(c,c)));s.value=directoryClasses.includes(keep)?keep:'';$('className').value=s.value;$('classDelete').disabled=!s.value;}
+$('classExisting').onchange=()=>{$('className').value=$('classExisting').value;$('classDelete').disabled=!$('classExisting').value;};
+async function changeClass(operation){if(role!=='ADMIN')throw Error('Admin only');const oldName=$('classExisting').value,name=$('className').value.trim();if(operation!=='delete'&&!name)throw Error('Enter class name');if(operation!=='delete'&&directoryClasses.some(c=>c.toLowerCase()===name.toLowerCase()&&c!==oldName))throw Error('Class already exists');await api('classManage',{operation,oldName,name});await pickers();$('classMessage').textContent='Class list updated.';}
+$('classManager').onsubmit=run(()=>changeClass($('classExisting').value?'update':'add'));
+$('classDelete').onclick=run(async()=>{if($('classExisting').value&&await ask('Delete this class?'))await changeClass('delete');});
