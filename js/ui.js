@@ -1,0 +1,38 @@
+const $ = id => document.getElementById(id);
+const all = q => [...document.querySelectorAll(q)];
+
+all('dialog:not(#ask)').forEach(d => {
+  const close = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', className: 'close', ariaLabel: 'Close' });
+  close.onclick = () => d.close();
+  d.prepend(close);
+});
+all('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).showModal());
+
+function tab(name) {
+  all('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  all('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== name);
+}
+all('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
+
+addEventListener('signedin', e => {
+  $('m-login').close();
+  $('login').reset();
+  $('landing').hidden = $('signin').hidden = true;
+  $('logout').hidden = false;
+  all('.tile[data-open]').forEach(t => t.hidden = $(t.dataset.open).querySelector('form').hidden);
+  const show = { mine: e.detail !== 'STUDENT', class: ['TEACHER', 'ADMIN'].includes(e.detail), office: e.detail === 'ADMIN' };
+  all('[data-tab]').forEach(b => b.hidden = show[b.dataset.tab] === false);
+  tab('home');
+});
+$('logout').onclick = () => { sessionStorage.clear(); location.reload(); };
+
+let timer;
+const toast = $('msg');
+new MutationObserver(() => {
+  clearTimeout(timer);
+  if (toast.matches(':popover-open')) toast.hidePopover();
+  const text = toast.textContent;
+  if (!text) return;
+  toast.showPopover();
+  if (!text.endsWith('…')) timer = setTimeout(() => toast.hidePopover(), 6000);
+}).observe(toast, { childList: true });

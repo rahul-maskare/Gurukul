@@ -21,19 +21,21 @@ $('login').onsubmit = run(async () => {
   $('admin').hidden = u.role !== 'ADMIN';
   $('send').hidden = !(u.role === 'ADMIN' || u.perms.can_send_notifications);
   $('pupil').hidden = !(u.role === 'TEACHER' && u.perms.can_edit_student_profiles);
+  dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
   await showNews();
   $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
 });
 $('in').onclick = run(async () => api('checkin', await gps()));
-$('out').onclick = run(() => api('checkout'));
+$('out').onclick = run(async () => await ask('Check out now?') ? api('checkout') : '');
 $('leave').onsubmit = run(() => api('leave', form($('leave'))));
-for (const id of ['send', 'pupil', 'user', 'override', 'promote', 'reset', 'holiday', 'config']) {
+for (const id of ['send', 'pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
   const action = { send: 'send', pupil: 'saveUser', user: 'saveUser', override: 'override', promote: 'promote', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
   $(id).onsubmit = run(() => api(action, form($(id))));
 }
+$('promote').onsubmit = run(async () => await ask('Promote this class?') ? api('promote', form($('promote'))) : '');
 $('report').onsubmit = run(async () => {
   const r = await api('report', form($('report'))), s = r.sum;
-  $('sheet').innerHTML = `<h2>${esc(r.org)}</h2>
+  $('sheet').innerHTML = `<img class="plogo" src="assets/logo.png" alt=""><h2>${esc(r.org)}</h2>
   <p class="range"><b>${esc(r.branch)}</b><b>${r.days[0].date} TO ${r.days.at(-1).date}</b></p>
   <table><tr>${['DATE','DAY','NAME','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h => `<th>${h}</th>`).join('')}</tr>
   ${r.days.map(d => `<tr>${[d.date, d.day, r.name, d.in, d.out, '', d.remarks].map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>
@@ -80,3 +82,11 @@ $('perms').elements.userId.onchange = run(async () => {
   lockPerms(false);
 });
 $('perms').onsubmit = run(() => api('perms', form($('perms'))));
+
+function ask(text) {
+  const box = $('ask');
+  $('question').textContent = text;
+  box.returnValue = 'no';
+  box.showModal();
+  return new Promise(ok => box.addEventListener('close', () => ok(box.returnValue === 'yes'), { once: true }));
+}
