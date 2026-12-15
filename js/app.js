@@ -54,13 +54,29 @@ $('promote').onsubmit = run(async () => await ask('Promote this class?') ? api('
 $('reportType').onchange=()=>{const f=$('report').elements.month;const year=$('reportType').value==='yearly';f.type=year?'number':'month';f.value=new Date().toISOString().slice(0,year?4:7);f.min=year?'2020':'';f.max=year?'2100':'';};
 $('voiceLeave').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return say('Voice recognition unavailable; type your reason.');const r=new SR();r.lang='en-IN';r.onresult=e=>$('leave').elements.reason.value=e.results[0][0].transcript;r.onerror=()=>say('Voice recognition failed.');r.start();};
 $('report').onsubmit = run(async () => {
-  const r = await api('report', form($('report'))), s = r.sum;
-  $('sheet').innerHTML = `<img class="plogo" src="assets/logo.svg" alt=""><h2>${esc(r.org)}</h2>
-  <p class="range"><b>${esc(r.branch)}</b><b>${esc(r.days[0]?.date||'')} TO ${esc(r.days.at(-1)?.date||'')}</b></p>
-  <div class="bento report-metrics">${[["Total Days",s.total],["Present",s.Present],["Absent",s.Absent],["Holiday",s.Holiday],["Week Off",s["Week Off"]],["Attendance %",r.percent==null?"—":r.percent+"%"]].map(([k,v])=>`<article><b>${esc(k)}</b><h2>${esc(v)}</h2></article>`).join("")}</div><table><tr>${['DATE','DAY','NAME','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h => `<th>${h}</th>`).join('')}</tr>
-  ${r.days.map(d => `<tr>${[d.date, d.day, r.name, d.in, d.out, '', d.remarks].map((v,i) => `<td${i===6 && (d.status==='Absent'||/^Absent\b/i.test(v)) ? ' class="absent-remark"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>
-  <div class="foot"><p>Total Working days = ${s.total}<br>${['Present','Absent','Holiday','Week Off', r.student ? 'Leave' : 'Comp-off'].map(k => `${k} = ${s[k]}`).join('<br>')}${r.student && r.percent !== null ? `<br>Attendance = ${r.percent}%` : ''}</p>
-  <p class="stamp">Official Stamp &amp; Signatory</p></div>`;
+  const r = await api('report', form($('report')));
+  const groups = new Map();
+  for (const d of r.days) {
+    const raw = String(d.date), m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/), n = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    const key = m ? m[1]+'-'+m[2] : n ? n[3]+'-'+n[2] : '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(d);
+  }
+  if (!groups.size) throw Error('No report records returned');
+  const status = d => String(d.status || d.remarks || '').trim();
+  const labels = ['Present','Absent','Holiday','Week Off',r.student?'Leave':'Comp-off'];
+  const photo = String(r.photoUrl || r.photo || '');
+  const validPhoto = /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(photo);
+  $('sheet').innerHTML = [...groups].map(([key,days]) => {
+    const title = key ? new Date(key+'-01T12:00:00').toLocaleString('en-GB',{month:'long',year:'numeric'}).toUpperCase() : 'ATTENDANCE';
+    const counts = labels.map(k => [k,days.filter(d=>status(d).toLowerCase()===k.toLowerCase()).length]);
+    return `<section class="attendance-page"><header><img src="assets/report-logo.jpg" alt="School logo"><h1>${esc(r.org)}</h1><div>${esc(r.branch)} / ${r.student?'STUDENT':'STAFF'} RECORDS</div></header>
+    <div class="report-line"><h2>Monthly attendance statement</h2><b>${esc(title)}</b></div>
+    <div class="report-profile"><div><strong>${esc(r.name)}</strong><div>${esc(r.email||'')}</div></div><div class="report-avatar">${validPhoto?`<img src="${esc(photo)}" alt="Profile">`:esc(String(r.name||'').split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</div></div>
+    <div class="attendance-metrics">${[['Total days',days.length],...counts].map(([k,v])=>`<div><small>${esc(k)}</small><b>${v}</b></div>`).join('')}</div>
+    <table><colgroup>${[15,15,12,12,26,20].map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${['DATE','DAY','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${days.map(d=>`<tr class="${['Holiday','Week Off'].includes(status(d))?'off':''}">${[d.date,d.day,d.in,d.out,'',d.remarks||d.status||''].map((v,i)=>`<td${i===5&&/^Absent\b/i.test(status(d))?' class="absent-remark"':''}>${esc(v??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="report-verify"><div><b>ATTENDANCE VERIFICATION</b><p>Reporting period: ${esc(days[0].date)} – ${esc(days.at(-1).date)}</p><p>Unrecorded dates are left blank.</p>${r.student&&r.percent!=null&&groups.size===1?`<p>Attendance: ${esc(r.percent)}%</p>`:''}</div><div class="report-stamp">Official stamp &amp; authorized signatory</div></div><footer>This is a computer-generated attendance report based on system records.<br>Subject to verification and approval by the school administration.</footer></section>`;
+  }).join('');
   $('print').hidden = false;
 });
 $('print').onclick = () => window.print();
