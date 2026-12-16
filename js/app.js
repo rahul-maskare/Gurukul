@@ -2,7 +2,7 @@ import { api } from './api.js';
 import './teacher.js';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-const run = fn => async e => { e?.preventDefault(); say('Working…'); try { say(await fn(e) || '');
+const run = fn => async e => { e?.preventDefault(); say(''); try { say(await fn(e) || '');
   if (['user', 'csv', 'promote', 'pupil'].includes(e?.target?.id)) await pickers();
 } catch (err) { say(err.message); } };
 const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k in o ? o[k] + ',' + v : v; return o; };
@@ -130,7 +130,7 @@ let directoryUsers = [], directoryClasses = [];
 async function pickers() {
   const { users, classes } = await api('people');
   reportUsers=(users||[]).filter(u=>u.role!=='ADMIN'); reportClasses=classes||[]; renderReportUsers();
-  if(role === 'ADMIN'){ if(!$('pupil').hidden) await loadAdmissionClasses(); directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); renderManagedUsers(); }
+  if(role === 'ADMIN'){ if(!$('pupil').hidden){const sel=$('admissionClass'),keep=sel.value;sel.replaceChildren(new Option('Choose class',''),...classes.map(c=>new Option(c,c)));sel.value=classes.includes(keep)?keep:'';} directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); renderManagedUsers(); }
   const opt = (value, text) => new Option(text, value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value;
@@ -166,7 +166,7 @@ $('csv').onsubmit = run(async () => {
   let saved = 0;
   const skipped = [], created = [];
   for (let i = 0; i < rows.length; i += 25) {
-    say(`Importing ${i} of ${rows.length}…`);
+    
     const r = await api('import', { rows: rows.slice(i, i + 25).map(x => ({ role: f.role.value, ...x })) });
     saved += r.saved;
     skipped.push(...r.skipped);
@@ -180,18 +180,34 @@ $('csv').onsubmit = run(async () => {
 });
 
 
-const boxes = () => $('perms').querySelectorAll('[type=checkbox]');
-const lockPerms = locked => $('perms').querySelector('button').disabled = locked;
-lockPerms(true);
-$('perms').elements.userId.oninput = () => { lockPerms(true); boxes().forEach(b => b.checked = false); };
-$('perms').elements.userId.onchange = run(async () => {
-  const id = $('perms').elements.userId.value;
-  if (!id) return '';
-  const p = await api('perms', { userId: id, load: true });
-  boxes().forEach(b => b.checked = b.name === 'can_mark_student_attendance' ? p[b.name] !== false : p[b.name] === true);
-  lockPerms(false);
-});
-$('perms').onsubmit = run(() => api('perms', form($('perms'))));
+const boxes = () => [...$('perms').querySelectorAll('[type=checkbox]')];
+let permBaseline=null, permLoadedId='';
+function updatePermUI(){
+ const f=$('perms'), u=directoryUsers.find(x=>x.id===f.elements.userId.value), ready=!!u&&permLoadedId===u.id&&!!permBaseline&&u.role!=='ADMIN';
+ $('permEditor').hidden=!ready; $('permProfile').hidden=!u;
+ $('permProfile').textContent=u?`${u.name} • ${u.id} • ${u.role} • ${u.on?'Active':'Inactive'}${u.role==='ADMIN'?' — protected administrator':''}`:'';
+ if(!ready){$('permSave').disabled=true;return;}
+ const p=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));
+ const changed=boxes().filter(b=>b.checked!==permBaseline[b.name]).length;
+ $('permGrants').textContent=boxes().filter(b=>!b.name.startsWith('deny_')&&b.checked).length;
+ $('permDenials').textContent=boxes().filter(b=>b.name.startsWith('deny_')&&b.checked).length;
+ $('permChanges').textContent=changed; $('permSave').disabled=!changed; $('permReset').disabled=!changed;
+ const notes=[];
+ if(p.can_admit_students&&(p.deny_admitStudent||p.deny_admissionClasses))notes.push('Student registration is granted but blocked by a restriction.');
+ if(p.can_mark_student_attendance&&(p.deny_roster||p.deny_mark))notes.push('Class roll call is granted but blocked by a restriction.');
+ if(p.can_print_all_reports&&p.deny_report)notes.push('Report access is granted but reports are blocked.');
+ if(p.MANUAL_REMOTE&&p.deny_checkin)notes.push('Remote check-in is granted but check-in is blocked.');
+ if(p.can_edit_student_profiles&&(!p.can_admit_students||p.deny_admissionGet||p.deny_admitStudent))notes.push('Student profile editing also requires working admission access.');
+ if(p.can_mark_student_attendance&&u.role!=='TEACHER')notes.push('Roll call still requires the teacher role and assigned class.');
+ if(p.deny_session)notes.push('Session refresh will be blocked; this can interrupt sign-in recovery.');
+ $('permAdvice').textContent=notes.join(' ')||'No conflicting settings detected. Role and class rules still apply.';
+ $('permAdvice').classList.toggle('perm-warning',notes.length>0);
+}
+$('permSearch').oninput=()=>{const sel=$('perms').elements.userId, keep=sel.value,q=$('permSearch').value.trim().toLowerCase();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.name,u.id,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(new Option('Choose a person',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';updatePermUI();};
+$('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name==='can_mark_student_attendance'?p[b.name]!==false:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
+boxes().forEach(b=>b.onchange=updatePermUI);
+$('permReset').onclick=()=>{if(permBaseline)boxes().forEach(b=>b.checked=permBaseline[b.name]);updatePermUI();};
+$('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').elements.userId.value||$('permSave').disabled)return;const result=await api('perms',form($('perms')));permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));updatePermUI();return result;});
 
 function ask(text) {
   const box = $('ask');
@@ -209,7 +225,7 @@ $('here').onclick = run(async () => {
 });
 async function resume() {
   if (!localStorage.token) return $('m-login').showModal();
-  say('Signing you in…');
+  say('');
   try {
     const u = await api('session');
     localStorage.token = u.token;
@@ -259,10 +275,10 @@ $('admissionTile').addEventListener('click',async()=>{
  const f=$('pupil');f.reset();f.elements.userId.readOnly=false;delete f.dataset.editId;
  $('registrationTitle').textContent='Student Registration';$('registerStudentButton').textContent='Register student';$('registrationMessage').textContent='';
  $('registerStudentButton').disabled=true;
- try{await loadAdmissionClasses();$('registerStudentButton').disabled=false;}catch(e){$('registrationMessage').textContent=e.message;}
+ try{if(role!=='ADMIN')await loadAdmissionClasses();$('registerStudentButton').disabled=false;}catch(e){$('registrationMessage').textContent=e.message;}
 });
 $('pupil').onsubmit=async e=>{
- e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='Saving…';
+ e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='';
  try{const data=await withPhoto(f);data.edit=!!f.dataset.editId;const result=await api('admitStudent',data);m.textContent=result;say(result);f.reset();delete f.dataset.editId;f.elements.userId.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';$('roll').hidden=true;try{await pickers();}catch(err){m.textContent=result+' — refresh attendance list manually.';}}catch(err){m.textContent=err.message;}finally{b.disabled=false;}
 };
 
@@ -271,6 +287,6 @@ function renderManagedUsers(preferred){const sel=$('manageSelect'),keep=preferre
 function showManagedUser(){const u=directoryUsers.find(x=>x.id===$('manageSelect').value);$('manageActions').hidden=!u;$('manageUserForm').hidden=true;managedTask='';$('manageSummary').textContent=u?`${u.name} • ${u.role} • ${u.on?'Active':'Inactive'} • ${u.phone||''}`:'';const img=$('managePhoto');img.hidden=!u?.photo;if(u?.photo)img.src=u.photo;else img.removeAttribute('src');$('manageMessage').textContent='';}
 function openManagedUser(id){$('manageSearch').value='';renderManagedUsers(id);$('m-manage-users').showModal();}
 $('manageSearch').oninput=()=>renderManagedUsers();$('manageSelect').onchange=showManagedUser;
-$('user').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('userCreateMessage');if(b.disabled)return;b.disabled=true;m.textContent='Saving…';try{const data=await withPhoto(f);const result=await api('saveUser',{...data,mode:'create'});f.reset();m.textContent=result;try{await pickers();}catch(err){m.textContent=result+' — refresh directory manually.';}}catch(err){m.textContent=err.message;}finally{b.disabled=false;}};
-for(const b of document.querySelectorAll('[data-user-task]'))b.onclick=async()=>{const u=directoryUsers.find(x=>x.id===$('manageSelect').value);if(!u)return;const task=b.dataset.userTask;const m=$('manageMessage');m.textContent='';if(task==='permissions'||task==='device'){const f=$(task==='permissions'?'perms':'reset');f.elements.userId.value=u.id;$('m-manage-users').close();$(task==='permissions'?'m-perms':'m-reset').showModal();if(task==='permissions')f.elements.userId.dispatchEvent(new Event('change'));return;}managedTask=task;const f=$('manageUserForm');f.reset();for(const field of f.querySelectorAll('[data-user-fields]')){field.hidden=field.dataset.userFields!==task;field.disabled=field.hidden;}for(const [k,v] of Object.entries({name:u.name,email:u.email,phone:u.phone,role:u.role,active:u.on?'TRUE':'FALSE'}))f.elements[k].value=v??'';f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c,false,String(u.classes||'').split(',').map(x=>x.trim()).includes(c))));$('manageTaskTitle').textContent=b.textContent;f.hidden=false;};
-$('manageUserForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('manageMessage'),id=$('manageSelect').value,task=managedTask;if(b.disabled||!id||!task)return;b.disabled=true;m.textContent='Saving…';try{const data=await withPhoto(f);if(task==='password'&&data.password!==data.confirmPassword)throw Error('Passwords do not match');delete data.confirmPassword;const result=await api('saveUser',{...data,userId:id,mode:'update',task});f.reset();f.hidden=true;try{await pickers();renderManagedUsers(id);}catch(err){m.textContent=result+' — refresh directory manually.';return;}m.textContent=result;}catch(err){m.textContent=err.message;}finally{b.disabled=false;}};
+$('user').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('userCreateMessage');if(b.disabled)return;b.disabled=true;m.textContent='';try{const data=await withPhoto(f);const result=await api('saveUser',{...data,mode:'create'});f.reset();m.textContent=result;try{await pickers();}catch(err){m.textContent=result+' — refresh directory manually.';}}catch(err){m.textContent=err.message;}finally{b.disabled=false;}};
+for(const b of document.querySelectorAll('[data-user-task]'))b.onclick=async()=>{const u=directoryUsers.find(x=>x.id===$('manageSelect').value);if(!u)return;const task=b.dataset.userTask;const m=$('manageMessage');m.textContent='';if(task==='permissions'||task==='device'){const f=$(task==='permissions'?'perms':'reset');if(task==='permissions'){$('permSearch').value='';$('permSearch').oninput();}f.elements.userId.value=u.id;$('m-manage-users').close();$(task==='permissions'?'m-perms':'m-reset').showModal();if(task==='permissions')f.elements.userId.dispatchEvent(new Event('change'));return;}managedTask=task;const f=$('manageUserForm');f.reset();for(const field of f.querySelectorAll('[data-user-fields]')){field.hidden=field.dataset.userFields!==task;field.disabled=field.hidden;}for(const [k,v] of Object.entries({name:u.name,email:u.email,phone:u.phone,role:u.role,active:u.on?'TRUE':'FALSE'}))f.elements[k].value=v??'';f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c,false,String(u.classes||'').split(',').map(x=>x.trim()).includes(c))));$('manageTaskTitle').textContent=b.textContent;f.hidden=false;};
+$('manageUserForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('manageMessage'),id=$('manageSelect').value,task=managedTask;if(b.disabled||!id||!task)return;b.disabled=true;m.textContent='';try{const data=await withPhoto(f);if(task==='password'&&data.password!==data.confirmPassword)throw Error('Passwords do not match');delete data.confirmPassword;const result=await api('saveUser',{...data,userId:id,mode:'update',task});f.reset();f.hidden=true;try{await pickers();renderManagedUsers(id);}catch(err){m.textContent=result+' — refresh directory manually.';return;}m.textContent=result;}catch(err){m.textContent=err.message;}finally{b.disabled=false;}};

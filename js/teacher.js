@@ -1,4 +1,3 @@
-const renderResult = async (w,d) => (await import('./result.js')).renderResult(w,d);
 import { api } from './api.js';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
@@ -9,7 +8,7 @@ $('load').onsubmit = async e => {
   e.preventDefault();
   cls = new FormData($('load')).get('cls').trim();
   $('roll').hidden = true;
-  say('Loading…');
+  say('');
   try {
     const list = await api('roster', { cls });
     $('list').replaceChildren(...list.map(s => {
@@ -31,7 +30,7 @@ $('load').oninput = () => $('roll').hidden = true;
 $('roll').onsubmit = async e => {
   e.preventDefault();
   const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value }));
-  say('Saving…');
+  say('');
   try { say(await api('mark', { cls, marks })); } catch (err) { say(err.message); }
 };
 
