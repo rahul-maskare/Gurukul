@@ -140,8 +140,12 @@ function doPost(e) {
     lock.waitLock(20000);
     requestRows = new Map();
     const q = JSON.parse(e.postData.contents);
-    return json({ ok: true, data: route(q) });
+    const started = Date.now();
+    const result = route(q);
+    console.log(JSON.stringify({action:String(q.action).slice(0,40),ms:Date.now()-started,ok:true}));
+    return json({ ok: true, data: result });
   } catch (err) {
+    console.warn("Request rejected: " + (err.name || "Error"));
     return json({ ok: false, error: err.message });
   } finally { requestRows=null; lock.releaseLock(); }
 }
@@ -202,7 +206,7 @@ const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
 function session(u) {
   const body = (Date.now() + 30 * 86400000) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
   const c = config();
-  return { token: body + '.' + sign(body, u), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: perms(u), photo: u.PhotoUrl, academicSession: currentSession() };
+  return { token: body + '.' + sign(body, u), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: perms(u), photo: u.PhotoUrl, academicSession: currentSession(), attendance: ['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row };
 }
 
 function today(u) {
@@ -229,7 +233,7 @@ function checkin(u, q) {
   const late = Number(fmt('H')) * 60 + Number(fmt('m')) > h * 60 + m + Number(c.GRACE_MINS);
   Object.assign(t.row, { 'In Time': fmt('hh:mm a'), Mode: remote ? 'Remote' : 'Geofence', Remarks: late ? 'Present (Late)' : 'Present', 'Verified Distance (m)': located ? Math.round(d) : '' });
   save(t.tab, STAFF, t.row);
-  return 'Checked in at ' + t.row['In Time'];
+  audit(u,'CHECK_IN',t.row.Date); return {message:'Checked in at '+t.row['In Time'],attendance:t.row};
 }
 const mins = s => { const [, h, m, p] = s.match(/(\d+):(\d+) (\w+)/); return (h % 12 + (p === 'PM' ? 12 : 0)) * 60 + Number(m); };
 function checkout(u) {
@@ -239,7 +243,7 @@ function checkout(u) {
   r['Out Time'] = fmt('hh:mm a');
   r['Total Hours'] = ((mins(r['Out Time']) - mins(r['In Time'])) / 60).toFixed(2);
   save(t.tab, STAFF, r);
-  return 'Checked out at ' + r['Out Time'];
+  audit(u,'CHECK_OUT',r.Date); return {message:'Checked out at '+r['Out Time'],attendance:r};
 }
 function leave(u, q) {
   if (u.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
@@ -251,7 +255,7 @@ function leave(u, q) {
   Object.assign(t.row, { Mode: q.type, Remarks: q.type + ': ' + q.reason });
   save(t.tab, STAFF, t.row);
   users().filter(x => x.Role === 'ADMIN' && x.Email).forEach(a => {try{MailApp.sendEmail(a.Email, 'Leave: ' + u.FullName, q.type + ' - ' + q.reason);}catch(e){logError('leave email',e);}});
-  return 'Leave recorded';
+  audit(u,'LEAVE',t.row.Date); return {message:'Leave recorded',attendance:t.row};
 }
 function report(u, q) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) throw Error('Choose a month');
@@ -290,7 +294,19 @@ function requireAdmission(u) {
 }
 const ADMISSION_FIELDS = ['ID','AcademicSession','SchoolName','DISE','Class','StudentName','Father','Mother','Phone','DOB','Samagra','IFSC','BankAccount','Enrollment','EnrollmentDate','Roll','PEN','APAAR','Address','Caste','UpdatedBy','UpdatedAt'];
 function studentAdmission(id,session){const list=rows('Directory|Student_Admission',ADMISSION_FIELDS);return list.find(r=>r.ID===JSON.stringify([session,id]))||list.filter(r=>{try{return JSON.parse(r.ID)[1]===id;}catch(e){return false;}}).sort((a,b)=>String(b.AcademicSession).localeCompare(String(a.AcademicSession)))[0]||{};}
-function admissionGet(u,q){requireAdmission(u);if(u.Role!=='ADMIN'&&perms(u).can_edit_student_profiles!==true)throw Error('Student edit permission required');const s=users().find(r=>r.UserID===q.userId&&r.Role==='STUDENT');if(!s)throw Error('Student not found');return {profile:{},id:s.UserID,name:s.FullName,classes:s.Class_Or_Dept,email:s.Email,phone:s.Phone};}
+function admissionGet(u,q){requireAdmission(u);if(u.Role!=='ADMIN'&&perms(u).can_edit_student_profiles!==true)throw Error('Student edit permission required');const s=users().find(r=>r.UserID===q.userId&&r.Role==='STUDENT');if(!s)throw Error('Student not found');if(u.Role!=='ADMIN'&&!classes(u).includes(s.Class_Or_Dept))throw Error('Not assigned to this class');return {profile:studentAdmission(s.UserID,currentSession()),id:s.UserID,name:s.FullName,classes:s.Class_Or_Dept,email:s.Email,phone:s.Phone};}
+const ADMISSION_MAP={father:'Father',mother:'Mother',dob:'DOB',sssm:'Samagra',ifsc:'IFSC',bank:'BankAccount',enrollment:'Enrollment',enrollmentDate:'EnrollmentDate',roll:'Roll',pen:'PEN',apaar:'APAAR',address:'Address',caste:'Caste'};
+function admissionValues(q,old,now){
+ const out={...old};
+ for(const [k,v] of Object.entries(ADMISSION_MAP)) if(q[k]!==undefined){const x=String(q[k]).trim();if(x.length>300)throw Error('Field too long: '+k);out[v]=x;}
+ for(const k of ['Father','Mother','DOB'])if(!out[k])throw Error(k+' required');
+ for(const k of ['DOB','EnrollmentDate'])if(out[k]){const d=new Date(out[k]+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(out[k])||!Number.isFinite(+d)||d.toISOString().slice(0,10)!==out[k]||out[k]>now)throw Error('Invalid '+k);}
+ if(out.EnrollmentDate&&out.EnrollmentDate<out.DOB)throw Error('Admission date precedes birth');
+ if(!/^\d{10}$/.test(String(q.phone||'').trim()))throw Error('Enter a 10-digit parent mobile number');
+ if(out.IFSC&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(out.IFSC.toUpperCase()))throw Error('Invalid IFSC');
+ if(out.IFSC)out.IFSC=out.IFSC.toUpperCase();
+ return out;
+}
 function admitStudent(a,q) {
   requireAdmission(a);
   const id=String(q.userId||'').trim(), name=String(q.name||'').trim(), cl=String(q.classes||'').trim();
@@ -300,11 +316,16 @@ function admitStudent(a,q) {
   if(old && q.edit!==true) throw Error('Student ID already registered');
   if(!old && q.edit===true) throw Error('Student not found');
   if(!String(q.phone||'').trim()) throw Error('Parent mobile number required');
-  if(old && a.Role!=='ADMIN' && perms(a).can_edit_student_profiles!==true) throw Error('Student edit permission required');
+  if(old && a.Role!=='ADMIN' && (!classes(a).includes(old.Class_Or_Dept)||!classes(a).includes(cl)||perms(a).can_edit_student_profiles!==true)) throw Error('Student edit permission required');
 
+  const session=currentSession(), prior=studentAdmission(id,session), key=JSON.stringify([session,id]);
+  const profile=admissionValues(q,prior,fmt('yyyy-MM-dd'));
+  const records=rows('Directory|Student_Admission',ADMISSION_FIELDS);
+  for(const k of ['Samagra','PEN','APAAR','Enrollment'])if(profile[k]&&records.some(r=>r[k]===profile[k]&&r.ID!==key&&(()=>{try{return JSON.parse(r.ID)[1]!==id;}catch(e){return true;}})()))throw Error(k+' already registered to another student');
   const u=old||{UserID:id};
   Object.assign(u,{FullName:name,Role:'STUDENT',Class_Or_Dept:cl,Email:q.email===undefined?u.Email:q.email,Phone:q.phone===undefined?u.Phone:q.phone,Active:u.Active||'TRUE',PasswordHash:'',DeviceID:'',Permissions_JSON:'{}'});
-  if(q.photoData) u.PhotoUrl=savePhoto(id,q.photoData);
+  if(q.photoData) throw Error('Student photo uploads are disabled until private photo storage is configured');
+  save('Directory|Student_Admission',ADMISSION_FIELDS,{...profile,_row:prior.ID===key?prior._row:undefined,ID:key,AcademicSession:session,SchoolName:'GURUKUL PRIMARY SCHOOL DEVTOLA',DISE:'23450120615',Class:cl,StudentName:name,Phone:q.phone,UpdatedBy:a.UserID,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss')});
   save(USERS,HEAD[USERS],u); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated':'Student admitted';
 }
 function saveUser(a, q) {
@@ -371,6 +392,7 @@ function mark(u, q) {
     const s = list.find(x => x.UserID === m.id);
     if (!s || !['Present','Absent','Leave'].includes(m.status)) return;
     const old = done.find(x => x.StudentID === m.id) || {};
+    if(old.Status===m.status && String(old.Remarks||'')===String(m.remarks||''))return;
     const alert = m.status === 'Absent' && old.Status !== 'Absent' && s.Email;
     save(tab, STUDENT, { _row: old._row, Date: date, Day: fmt('EEEE'), Class: q.cls, StudentID: m.id, StudentName: '', Status: m.status, MarkedBy_Teacher: u.UserID, Remarks: m.remarks });
     saved++;

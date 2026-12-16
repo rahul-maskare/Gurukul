@@ -1,0 +1,8 @@
+PASS valid admission and leading zero identifiers
+PASS invalid dates rejected
+PASS invalid phone and IFSC rejected
+PASS existing fields preserved
+PASS leave after check-in rejected
+PASS duplicate leave rejected
+PASS admin personal attendance rejected
+7 targeted tests passed

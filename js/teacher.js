@@ -13,7 +13,7 @@ $('load').onsubmit = async e => {
     const list = await api('roster', { cls });
     $('list').replaceChildren(...list.map(s => {
       const row = el('div', { className: 'pupil' });
-      row.dataset.id = s.id;
+      row.dataset.id = s.id; row.dataset.original=JSON.stringify([s.status,s.remarks]);
       if (s.photo) row.append(el('img', { src: s.photo, alt: '' }));
       const pick = el('select', { required: true });
       pick.append(...['', 'Present', 'Absent', 'Leave'].map(v => new Option(v || 'Choose', v)));
@@ -21,16 +21,19 @@ $('load').onsubmit = async e => {
       row.append(el('b', { textContent: `${s.name} (${s.id})` }), pick, el('input', { placeholder: 'Remarks', value: s.remarks }));
       return row;
     }));
-    $('roll').hidden = !list.length;
+    $('roll').hidden = !list.length; updateRoll();
     say(list.length ? '' : 'No students in this class');
   } catch (err) { say(err.message); }
 };
-$('all').onclick = () => $('list').querySelectorAll('select').forEach(s => s.value = 'Present');
+$('all').onclick = () => { $('list').querySelectorAll('select').forEach(s => {if(!s.value)s.value='Present';});updateRoll(); };
 $('load').oninput = () => $('roll').hidden = true;
 $('roll').onsubmit = async e => {
   e.preventDefault();
   const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value }));
   say('');
-  try { say(await api('mark', { cls, marks })); } catch (err) { say(err.message); }
+  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length)return; say(await api('mark', { cls, marks:changed })); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
 };
 
+
+function updateRoll(){const rows=[...$('list').children], pending=rows.filter(r=>!r.querySelector('select').value).length, changed=rows.some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));$('rollSummary').textContent=`${rows.length-pending}/${rows.length} marked · ${pending} pending`; $('roll').lastElementChild.disabled=!!pending||!changed; $('all').hidden=!pending;}
+$('list').addEventListener('input',updateRoll);
