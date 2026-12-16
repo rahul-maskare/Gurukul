@@ -9,3 +9,5 @@ PASS Aadhaar optional and validated
 PASS bulk restricted to admin
 PASS profile scope requires explicit grant
 10 targeted tests passed
+PASS: legacy lookup, stable ID, canonical priority, cross-session retrieval
+PASS: six print permission and class scope checks

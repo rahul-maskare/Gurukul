@@ -66,3 +66,21 @@ details{margin:6px 0}
 #m-perms{width:min(94vw,880px);max-height:88dvh;overflow:auto}#perms{display:block} .perm-muted{opacity:.75;font-size:.9rem}.perm-picker,.perm-grid,.perm-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.perm-picker label{min-width:0}.perm-picker select{width:100%}.perm-profile,.perm-advice{padding:12px;border:1px solid var(--line);border-radius:14px;margin:12px 0}.perm-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.perm-metrics>div{border:1px solid var(--line);background:var(--bg);padding:12px;border-radius:16px}.perm-metrics b{display:block;font-size:1.6rem}.perm-warning{border-color:var(--gold)}.perm-group{border:1px solid var(--line);border-radius:16px;margin:14px 0;padding:12px;min-width:0}.perm-group legend{font-weight:700}.perm-option{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--bg)}#perms .perm-option input{width:20px;height:20px;flex:none;accent-color:#168477;margin:0}.perm-option:has(input:checked){border-color:#168477}.perm-footer{display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--card);padding:12px 0}.perm-footer button{flex:1}@media(max-width:540px){.perm-picker,.perm-grid{grid-template-columns:1fr}.perm-metrics>div{padding:8px}.perm-metrics small{font-size:.75rem}#m-perms{padding:16px}}
 
 .admission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.admission-grid label{display:grid;gap:5px}.admission-grid input,.admission-grid select{width:100%;min-width:0;box-sizing:border-box}#m-pupil{width:min(780px,94vw)}
+
+/* Unified responsive controls and module layout (screen only). */
+@media screen {
+ body{width:100%;max-width:1180px;padding:clamp(12px,2.5vw,28px)}
+ .bento{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+ .tile{min-width:0;min-height:110px;padding:18px;overflow-wrap:anywhere}
+ dialog{max-height:90dvh;overflow:auto;width:min(760px,94vw);padding:clamp(16px,3vw,26px)}
+ dialog h3{margin:0 0 16px;padding-right:44px}dialog .close{min-width:40px;min-height:40px}
+ dialog form{gap:12px}dialog fieldset{min-width:0;width:100%;border:1px solid var(--line);border-radius:14px;padding:14px}
+ dialog label{min-width:0;overflow-wrap:anywhere}dialog input:not([type=checkbox]),dialog select,dialog textarea{max-width:100%;min-height:44px}
+ #studentPatchFields,#studentManageActions{width:100%}#studentPatchFields label{display:grid;gap:6px}
+ #m-student-manage>label{display:grid;gap:5px;margin:10px 0}#m-student-manage>label select,#m-student-manage>label input{width:100%}
+ .choice-source{display:none!important}.class-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%;margin:6px 0 12px}
+ .class-choices label{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer}
+ .class-choices input{width:18px;height:18px;accent-color:#168477;margin:0}.class-choices label:has(input:checked){border-color:#168477}
+ [data-panel=home]> .tile{display:inline-flex;vertical-align:top;width:calc(33.333% - 8px);margin:4px 4px 4px 0}
+ @media(max-width:600px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{padding:12px;min-height:95px}.bento .wide{grid-column:span 2}[data-panel=home]> .tile{width:100%;margin:5px 0}nav b{font-size:.85rem}dialog form>label{flex-basis:100%}}
+}
