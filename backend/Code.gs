@@ -305,20 +305,24 @@ function admitStudent(a,q) {
   save(USERS,HEAD[USERS],u); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated':'Student admitted';
 }
 function saveUser(a, q) {
-  if(q.role==='STUDENT'||users().some(x=>x.UserID===q.userId&&x.Role==='STUDENT')) throw Error('Use Student Admission');
-  if (!q.userId || !q.name || !ROLES.includes(q.role)) throw Error('ID, name and role are required');
-  if (safe(q.userId) !== q.userId) throw Error('Invalid ID');
-  const cl = String(q.classes || '').split(',').map(x => x.trim()).filter(Boolean), exists = users().find(x => x.UserID === q.userId);
-  if (['STUDENT','TEACHER'].includes(q.role) && cl.some(c => !activeClasses().includes(c))) throw Error('Choose a configured class');
-  if (q.role === 'STUDENT' && (cl.length > 1 || (!cl.length && !exists))) throw Error('Choose one class for a student');
-  const u = exists || { UserID: q.userId, Permissions_JSON: '{}' };
-  if (!u._row && String(q.password || '').length < 8) throw Error('Password needs 8+ characters');
-  Object.assign(u, { FullName: q.name, Role: q.role, Email: q.email === undefined ? u.Email : q.email, Phone: q.phone === undefined ? u.Phone : q.phone, Class_Or_Dept: String(q.classes || '').trim() || u.Class_Or_Dept, PhotoUrl: q.photo || u.PhotoUrl, Active: q.userId === a.UserID ? 'TRUE' : q.active || u.Active || 'TRUE' });
-  if (q.password) { if(String(q.password).length<8)throw Error('Password needs 8+ characters'); u.PasswordHash = hash(q.password); }
-  if (q.photoData) u.PhotoUrl = savePhoto(q.userId, q.photoData);
-  save('Users_&_Roles', HEAD['Users_&_Roles'], u);
-  audit(a, 'SAVE_USER', q.userId);
-  return 'User saved';
+  const id=String(q.userId||'').trim(), mode=q.mode, existing=users().find(x=>x.UserID===id);
+  if(!id||safe(id)!==id) throw Error('Invalid user ID');
+  if(existing&&existing.Role==='STUDENT') throw Error('Use Student Registration');
+  if(mode==='create') {
+    if(existing) throw Error('User ID already registered');
+    if(!String(q.name||'').trim()||!ROLES.includes(q.role)||q.role==='STUDENT') throw Error('Name and valid staff role required');
+    if(String(q.password||'').length<8) throw Error('Password needs 8+ characters');
+  } else if(mode!=='update'||!existing) throw Error('Select an existing user or register a new one');
+  const u=existing||{UserID:id,Permissions_JSON:'{}',Active:'TRUE'};
+  const task=mode==='create'?'create':q.task;
+  if(!['create','details','password','photo','assignment','active'].includes(task)) throw Error('Invalid update option');
+  if(task==='create'||task==='details') {if(!String(q.name||'').trim())throw Error('Name required');u.FullName=String(q.name).trim();u.Email=String(q.email||'');u.Phone=String(q.phone||'');}
+  if(task==='create'||task==='assignment') {if(!ROLES.includes(q.role)||q.role==='STUDENT')throw Error('Invalid role');if(id===a.UserID&&q.role!=='ADMIN')throw Error('Cannot remove your own admin role');const cl=String(q.classes||'').split(',').map(x=>x.trim()).filter(Boolean);if(cl.some(c=>!activeClasses().includes(c)))throw Error('Choose configured classes');u.Role=q.role;u.Class_Or_Dept=cl.join(',');}
+  if(task==='create'||task==='password'){if(String(q.password||'').length<8)throw Error('Password needs 8+ characters');u.PasswordHash=hash(q.password);}
+  if(task==='photo'&&!q.photoData)throw Error('Choose a photograph');
+  if((task==='create'||task==='photo')&&q.photoData)u.PhotoUrl=savePhoto(id,q.photoData);
+  if(task==='active'){if(!['TRUE','FALSE'].includes(q.active))throw Error('Invalid status');if(id===a.UserID&&q.active==='FALSE')throw Error('Cannot deactivate your own account');u.Active=q.active;}
+  save('Users_&_Roles',HEAD['Users_&_Roles'],u);audit(a,'SAVE_USER',id+' '+task);return mode==='create'?'User registered':'User updated';
 }
 function resetDevice(a, q) {
   const u = users().find(x => x.UserID === q.userId);
