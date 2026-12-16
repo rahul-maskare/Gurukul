@@ -1,5 +1,4 @@
-Gurukul Final Attendance and Student Management
-Deploy backend/Code.gs as a new Apps Script version. Replace website index.html, js/, css/, assets/ together. Keep your existing database; back up first. Existing API URL retained in js/config.js; change only if deployment URL changes.
-School branding uses assets/logo.webp throughout; replace this one file for future branding changes. Principal signature URL remains a school setting.
-Grant student ID card printing in Permissions. Non-admin users can print only students in their assigned classes; profile editing remains a separate teacher permission. Sign out and back in after changing permissions. No assigned classes means no student access.
-Tests are local only: node tests/verify.cjs and node verify.cjs. Do not deploy test files. Live Apps Script, mobile rendering and printer verification still required. Historical duplicate rows are retained for safety.
+Gurukul School Devtola — workflow update
+Replace index.html, js/api.js, js/app.js, js/ui.js, css/styles.css and backend/Code.gs. Deploy a new Apps Script version. Retain all other files from the previous full release, including assets/logo.webp and js/student-id-print.js.
+Login/session now includes scoped directory, class lists and current roll-call metadata. Memory cache expires after 60 seconds; background refresh while visible. Sensitive details and photos load on demand. Mutations invalidate cache. Existing database records are not migrated or deleted. Existing photo references are reused. No external AI dependency.
+Local tests: previous verify.cjs and tests/verify.cjs, new tests/workflow.cjs, JS syntax. Live Apps Script, browser and physical printing tests remain pending. Test files are not deployment files.

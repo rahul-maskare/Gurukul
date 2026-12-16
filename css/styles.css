@@ -84,3 +84,19 @@ details{margin:6px 0}
  [data-panel=home]> .tile{display:inline-flex;vertical-align:top;width:calc(33.333% - 8px);margin:4px 4px 4px 0}
  @media(max-width:600px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{padding:12px;min-height:95px}.bento .wide{grid-column:span 2}[data-panel=home]> .tile{width:100%;margin:5px 0}nav b{font-size:.85rem}dialog form>label{flex-basis:100%}}
 }
+
+/* Shared control sizing, responsive rather than fixed viewport widths. */
+@media screen {
+ dialog:not(#ask){width:min(760px,94vw);max-height:90dvh;}
+ dialog form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px;}
+ dialog form>fieldset,dialog form>.admission-grid,dialog form>.bento,dialog form>h3,dialog form>p,dialog form>button,dialog form>div{grid-column:1/-1;min-width:0;}
+ dialog form label,dialog>label{display:grid;gap:6px;min-width:0;}
+ dialog input:not([type=checkbox]):not([type=radio]):not([type=hidden]),dialog select,dialog textarea{width:100%;min-width:0;height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;}
+ dialog textarea{height:auto;min-height:92px;resize:vertical;}
+ dialog select[multiple]{height:auto;}dialog button:not(.tile):not(.close){min-height:44px;}
+ dialog .class-choices label,dialog .perm-option{display:flex;align-items:center;}
+ dialog input[type=checkbox],dialog input[type=radio]{width:20px;height:20px;flex:none;}
+ #studentPatchForm,#manageUserForm{border:1px solid var(--line);border-radius:16px;padding:14px;}
+ #perms{display:block;}#m-login form{grid-template-columns:1fr;}
+ @media(max-width:600px){dialog form{grid-template-columns:minmax(0,1fr);}}
+}

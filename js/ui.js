@@ -1,9 +1,15 @@
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 
+function back(d,close=true){
+ const child=d.querySelector('#studentPatchForm:not([hidden]),#manageUserForm:not([hidden])');
+ if(child){child.hidden=true;return true;}
+ if(close)d.close();return false;
+}
 all('dialog:not(#ask)').forEach(d => {
   const close = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', className: 'close', ariaLabel: 'Close' });
-  close.onclick = () => d.close();
+  close.onclick = () => back(d);
+  d.addEventListener('cancel',e=>{if(back(d,false))e.preventDefault();});
   d.prepend(close);
 });
 all('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).showModal());

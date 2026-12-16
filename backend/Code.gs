@@ -107,7 +107,8 @@ function save(name, head, obj) {
   s.getRange(row, 1, 1, head.length).setNumberFormat('@').setValues(line);
   obj._row = row;
 }
-const config = () => Object.fromEntries(rows('Config').map(r => [r.Key, r.Value]));
+const SCHOOL_NAME = 'Gurukul School Devtola';
+const config = () => ({...Object.fromEntries(rows('Config').map(r => [r.Key, r.Value])), ORG_TITLE:SCHOOL_NAME, ID_CARD_NAME:SCHOOL_NAME});
 const users = () => rows('Users_&_Roles');
 const audit = (u, action, d) => sheet('Audit_Log', HEAD.Audit_Log).appendRow([new Date(), u.UserID, u.Role, action, safe(d)]);
 
@@ -125,7 +126,7 @@ function initialSetup() {
   setupFolders();
   if (!props().getProperty('TOKEN_SECRET')) props().setProperty('TOKEN_SECRET', Utilities.getUuid() + Utilities.getUuid());
   if (!rows('Config').length) Object.entries({
-    ORG_TITLE: 'ORGANIZATION / SCHOOL ATTENDANCE SHEET', BRANCH_NAME: 'MAIN CAMPUS',
+    ORG_TITLE: SCHOOL_NAME, BRANCH_NAME: 'MAIN CAMPUS',
     TARGET_LAT: '21.8260367', TARGET_LNG: '80.2019227', RADIUS_METERS: '10',
     SHIFT_START: '10:00', SHIFT_END: '18:30', GRACE_MINS: '15'
   }).forEach(([Key, Value]) => save('Config', HEAD.Config, { Key, Value }));
@@ -164,11 +165,12 @@ function route(q) {
   switch (q.action) {
     case 'import': admin(); return importUsers(u, q);
     case 'people': return people(u);
+    case 'bootstrap': return bootstrap(u);
     case 'classManage': admin(); return manageClass(u,q);
     case 'override': admin(); return override(u, q);
     case 'roster': return roster(u, q);
     case 'mark': return mark(u, q);
-    case 'session': return session(u);
+    case 'session': return {...session(u), snapshot:bootstrap(u)};
     case 'status': return today(u).row;
     case 'checkin': return checkin(u, q);
     case 'checkout': return checkout(u);
@@ -207,7 +209,7 @@ function login(q) {
   }
   cache.remove(key);
   logLogin(q.userId, 'OK', '');
-  return session(u);
+  return {...session(u), snapshot:bootstrap(u)};
 }
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
 function session(u) {
@@ -216,6 +218,15 @@ function session(u) {
   return { token: body + '.' + sign(body, u), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: perms(u), photo: u.PhotoUrl, academicSession: currentSession(), attendance: ['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row };
 }
 
+// Only scoped directory and current attendance metadata; no sensitive profiles or image blobs.
+function bootstrap(u){
+ const p=perms(u), admin=u.Role==='ADMIN', directory=people(u), c=config();
+ const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
+ if(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses))out.admissionClasses=activeClasses();
+ if((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList)out.studentList=studentList(u);
+ if((admin||u.Role==='TEACHER'&&p.can_mark_student_attendance!==false)&&!p.deny_roster&&!p.deny_mark){for(const cls of directory.classes)out.rosters[cls]=roster(u,{cls});}
+ return out;
+}
 function today(u) {
   const date = fmt('yyyy-MM-dd'), tab = monthTab('Staff', new Date());
   const row = rows(tab, STAFF).find(r => r.Date === date && r.UserID === u.UserID);
@@ -377,7 +388,7 @@ function setConfig(a, q) {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/, within = (v, lo, hi) => v.trim() !== '' && Number(v) >= lo && Number(v) <= hi;
   const rules = { ID_CARD_NAME:v=>v.trim()&&v.length<=80, ID_CARD_MOTTO:v=>v.length<=100, ID_CARD_LOGO_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ID_CARD_SIGNATURE_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ORG_TITLE: v => v.trim(), BRANCH_NAME: v => v.trim(), TARGET_LAT: v => within(v, -90, 90), TARGET_LNG: v => within(v, -180, 180),
     RADIUS_METERS: v => within(v, 1, 100000), SHIFT_START: v => time.test(v), SHIFT_END: v => time.test(v), GRACE_MINS: v => within(v, 0, 600), LEAVE_CALENDAR_ID: v => v.length < 200, ACADEMIC_SESSION: v => /^\d{4}-\d{2}$/.test(v) };
-  const keys = Object.keys(rules).filter(k => q[k] !== undefined);
+  const keys = Object.keys(rules).filter(k => q[k] !== undefined && !['ORG_TITLE','ID_CARD_NAME'].includes(k));
   keys.forEach(k => { if (!rules[k](String(q[k]))) throw Error('Check the value of ' + k); });
   const all = rows('Config');
   keys.forEach(Key => save('Config', HEAD.Config, { _row: (all.find(r => r.Key === Key) || {})._row, Key, Value: q[Key] }));
@@ -653,9 +664,10 @@ function privateStudentPhoto(id,data){
 function canEditStudent(a){return a.Role==='ADMIN'||(a.Role==='TEACHER'&&perms(a).can_edit_student_profiles===true);}
 function canPrintStudent(a){return a.Role==='ADMIN'||perms(a).can_print_student_cards===true;}
 function studentScope(a,id,mode){if(!(mode==='print'?canPrintStudent(a):mode==='list'?(canEditStudent(a)||canPrintStudent(a)):canEditStudent(a)))throw Error('Student permission required');const own=classes(a);const list=users().filter(x=>x.Role==='STUDENT'&&(a.Role==='ADMIN'||own.includes(x.Class_Or_Dept)));if(!id)return list;const u=list.find(x=>x.UserID===id);if(!u)throw Error('Student outside assigned classes');return u;}
-function studentCard(a,q){if(!q.userId)throw Error('Select student');const u=studentScope(a,q.userId,'print'),p=studentAdmission(u.UserID,currentSession());let photo='';if(p.PrivatePhotoID){const b=DriveApp.getFileById(p.PrivatePhotoID).getBlob();photo='data:'+b.getContentType()+';base64,'+Utilities.base64Encode(b.getBytes());}return {data:{name:u.FullName,phone:u.Phone,father:p[ADMISSION_MAP.father]||'',dob:p[ADMISSION_MAP.dob]||'',bloodGroup:p[ADMISSION_MAP.bloodGroup]||'',address:p[ADMISSION_MAP.address]||''},photo};}
+function centralStudentPhoto(u,p){if(p.PrivatePhotoID){const b=DriveApp.getFileById(p.PrivatePhotoID).getBlob();return 'data:'+b.getContentType()+';base64,'+Utilities.base64Encode(b.getBytes());}return u.PhotoUrl||'';}
+function studentCard(a,q){if(!q.userId)throw Error('Select student');const u=studentScope(a,q.userId,'print'),p=studentAdmission(u.UserID,currentSession());let photo='';photo=centralStudentPhoto(u,p);return {data:{name:u.FullName,phone:u.Phone,father:p[ADMISSION_MAP.father]||'',dob:p[ADMISSION_MAP.dob]||'',bloodGroup:p[ADMISSION_MAP.bloodGroup]||'',address:p[ADMISSION_MAP.address]||''},photo};}
 function studentList(a){return studentScope(a,null,'list').map(x=>({id:x.UserID,name:x.FullName,cls:x.Class_Or_Dept}));}
-function studentDetail(a,q){const u=studentScope(a,q.userId),p=studentAdmission(u.UserID,currentSession());const sensitive=a.Role==='ADMIN'||perms(a).can_view_sensitive_students===true;const data={name:u.FullName,phone:u.Phone,email:u.Email,classes:u.Class_Or_Dept};for(const [k,v] of Object.entries(ADMISSION_MAP))if(sensitive||!['aadhaar','health','bank','ifsc','caste','casteCertificate','domicileCertificate'].includes(k))data[k]=p[v]||'';let photo='';if(p.PrivatePhotoID){const b=DriveApp.getFileById(p.PrivatePhotoID).getBlob();photo='data:'+b.getContentType()+';base64,'+Utilities.base64Encode(b.getBytes());}return {data,photo,sensitive};}
+function studentDetail(a,q){const u=studentScope(a,q.userId),p=studentAdmission(u.UserID,currentSession());const sensitive=a.Role==='ADMIN'||perms(a).can_view_sensitive_students===true;const data={name:u.FullName,phone:u.Phone,email:u.Email,classes:u.Class_Or_Dept};for(const [k,v] of Object.entries(ADMISSION_MAP))if(sensitive||!['aadhaar','health','bank','ifsc','caste','casteCertificate','domicileCertificate'].includes(k))data[k]=p[v]||'';let photo='';photo=centralStudentPhoto(u,p);return {data,photo,sensitive,cardAllowed:canPrintStudent(a)&&!perms(a).deny_studentCard};}
 function studentPatch(a,q){const u=studentScope(a,q.userId),session=currentSession(),p=studentAdmission(u.UserID,session),key=u.UserID;const fields={photo:['photoData'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};const keys=fields[q.task];if(!keys)throw Error('Invalid update');if(q.task==='sensitive'&&a.Role!=='ADMIN'&&perms(a).can_view_sensitive_students!==true)throw Error('Sensitive access required');const patch={};for(const k of keys)if(Object.prototype.hasOwnProperty.call(q,k))patch[k]=q[k];if(q.task==='photo'){if(!patch.photoData)throw Error('Choose photo');p.PrivatePhotoID=privateStudentPhoto(u.UserID,patch.photoData);}else{for(const [k,v] of Object.entries(ADMISSION_MAP))if(k in patch){const value=String(patch[k]).trim();if(value.length>300)throw Error('Field too long');if(k==='bloodGroup'&&value&&!/^(A|B|AB|O)[+-]$/.test(value))throw Error('Invalid blood group');if(k==='aadhaar'&&value&&!/^\d{12}$/.test(value))throw Error('Invalid Aadhaar');if(k==='ifsc'&&value&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.toUpperCase()))throw Error('Invalid IFSC');if(['dob','enrollmentDate'].includes(k)&&value){const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value||value>fmt('yyyy-MM-dd'))throw Error('Invalid date');}p[v]=value;}if('name' in patch){if(!String(patch.name).trim())throw Error('Name required');u.FullName=String(patch.name).trim();}if('phone' in patch){if(!/^\d{10}$/.test(patch.phone))throw Error('Invalid phone');u.Phone=patch.phone;}if('email' in patch)u.Email=patch.email;for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(p[k]&&rows('Directory|Student_Admission',ADMISSION_FIELDS).some(r=>r[k]===p[k]&&admissionStudentId(r)!==u.UserID))throw Error(k+' already registered');}
  saveStudentAdmission(u.UserID,p,p,a.UserID);save(USERS,HEAD[USERS],u);audit(a,'STUDENT_PATCH',u.UserID+' '+q.task);return 'Student updated';}
 function studentBulk(a,q){if(a.Role!=='ADMIN')throw Error('Admin only');if(!Array.isArray(q.students)||q.students.length>25||!q.students.length)throw Error('Submit 1–25 students');return q.students.map((r,i)=>{try{admitStudent(a,{...r,edit:false,photoData:undefined});return {row:i+1,ok:true};}catch(e){return {row:i+1,ok:false,error:e.message};}});}
