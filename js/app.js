@@ -29,7 +29,7 @@ function renderReportUsers(){
  category.hidden=$('reportSearch').hidden=!allowed; cls.hidden=!allowed||category.value!=='STUDENT';
  const q=$('reportSearch').value.trim().toLowerCase();
  const list=allowed?reportUsers.filter(u=>{const r=String(u.role||'').toUpperCase(); const classes=String(u.classes||u.cls||u.classOrDept||u.Class_Or_Dept||'').split(',').map(x=>x.trim()); return (!category.value||(category.value==='OTHER_STAFF'?!['TEACHER','EMPLOYEE','STUDENT','ADMIN','PARENT'].includes(r):r===category.value))&&(cls.hidden||!cls.value||classes.includes(cls.value))&&[u.name,u.id].join(' ').toLowerCase().includes(q); }):[];
- const filtered=allowed&&!!(category.value||q);
+ const filtered=role==='ADMIN'||(allowed&&!!(category.value||q));
  user.replaceChildren(new Option(filtered?'Select a user':'My own sheet',''),...list.map(u=>new Option(`${u.name} (${u.id}, ${u.role})`,u.id))); user.value=list.some(u=>String(u.id)===keep)?keep:''; user.required=filtered; $('reportCount').textContent=allowed?`${list.length} users`:'';
 }
 $('reportCategory').onchange=()=>{$('reportClass').value='';renderReportUsers();}; $('reportClass').onchange=renderReportUsers; $('reportSearch').oninput=renderReportUsers;
@@ -44,7 +44,7 @@ async function enter(u) {
   if (u.photo) $('me').src = u.photo;
   $('login').hidden = true;
   $('portal').hidden = false;
-  $('staff').hidden = ['STUDENT','PARENT'].includes(u.role);
+  $('staff').hidden = ['ADMIN','STUDENT','PARENT'].includes(u.role);
   $('admin').hidden = u.role !== 'ADMIN';
   $('pupil').hidden = !(u.role === 'ADMIN' || (u.perms.can_admit_students && !u.perms.deny_admitStudent));
   $('admissionTile').hidden = $('pupil').hidden;
@@ -57,8 +57,8 @@ async function enter(u) {
   if (u.role !== 'STUDENT') await pickers();
   await refreshAttendance().catch(()=>{});
 }
-async function refreshAttendance(){ if(['STUDENT','PARENT'].includes(role)) return; const r=await api('status'); $('in').hidden=!!r['In Time']; $('out').hidden=!r['In Time']||!!r['Out Time']; }
-$('in').onclick = run(async () => { const msg=await api('checkin', await gps().catch(err => { if (role === 'ADMIN') return {}; throw err; })); await refreshAttendance(); return msg; });
+async function refreshAttendance(){ if(['ADMIN','STUDENT','PARENT'].includes(role)) return; const r=await api('status'); $('in').hidden=!!r['In Time']; $('out').hidden=!r['In Time']||!!r['Out Time']; }
+$('in').onclick = run(async () => { const msg=await api('checkin', await gps()); await refreshAttendance(); return msg; });
 $('out').onclick = run(async () => await ask('Check out now?') ? api('checkout').then(async m=>{await refreshAttendance();return m;}) : '');
 $('leave').onsubmit = run(() => api('leave', form($('leave'))));
 for (const id of ['pupil', 'user', 'override', 'reset', 'holiday', 'config']) {
@@ -129,12 +129,12 @@ $('print').onclick = () => window.print();
 let directoryUsers = [], directoryClasses = [];
 async function pickers() {
   const { users, classes } = await api('people');
-  reportUsers=users||[]; reportClasses=classes||[]; renderReportUsers();
+  reportUsers=(users||[]).filter(u=>u.role!=='ADMIN'); reportClasses=classes||[]; renderReportUsers();
   if(role === 'ADMIN'){ if(!$('pupil').hidden) await loadAdmissionClasses(); directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); }
   const opt = (value, text) => new Option(text, value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value;
-    const people = users.filter(x=>!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT').map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
+    const people = users.filter(x=>(sel.form?.id!=='override'||x.role!=='ADMIN')&&(!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT')).map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
     const items = kind === 'users' ? people : kind === 'classes' ? classes.map(c => opt(c, c)) : [...classes.map(c => opt(c, c)), ...people];
     sel.replaceChildren(...(sel.dataset.blank && !sel.multiple ? [opt('', sel.dataset.blank)] : []), ...items);
     if (!sel.multiple) sel.value = [...sel.options].some(o => o.value === keep) ? keep : '';

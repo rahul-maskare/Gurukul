@@ -154,6 +154,7 @@ function route(q) {
   if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || sig !== sign(exp + '.' + id, u)) throw Error('Session expired. Log in again.');
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   enforceAction(u,q);
+  if (u.Role === 'ADMIN' && ['status','checkin','checkout','leave'].includes(q.action)) throw Error('Administrator accounts are management only. Use a separate staff ID.');
   switch (q.action) {
     case 'import': admin(); return importUsers(u, q);
     case 'people': return people(u);
@@ -215,11 +216,11 @@ function distance(a, b, c, d) {
   return 12742000 * Math.asin(Math.sqrt(h));
 }
 function checkin(u, q) {
-  if (['STUDENT', 'PARENT'].includes(u.Role)) throw Error('Students and parents do not check in');
-  const c = config(), t = today(u), admin = u.Role === 'ADMIN', remote = admin || perms(u).MANUAL_REMOTE === true;
+  if (['ADMIN', 'STUDENT', 'PARENT'].includes(u.Role)) throw Error('Students and parents do not check in');
+  const c = config(), t = today(u), remote = perms(u).MANUAL_REMOTE === true;
   if (t.row['In Time']) throw Error('Already checked in today');
   const located = [q.lat, q.lng, q.accuracy].every(Number.isFinite);
-  if (!admin && !located) throw Error('Location missing');
+  if (!located) throw Error('Location missing');
   const d = located ? distance(q.lat, q.lng, Number(c.TARGET_LAT), Number(c.TARGET_LNG)) : NaN;
   if (!remote && (q.accuracy > 150 || d > Number(c.RADIUS_METERS)))
     throw Error('Outside geofence: ' + Math.round(d) + ' m away, GPS accuracy ' + Math.round(q.accuracy) + ' m');
@@ -231,6 +232,7 @@ function checkin(u, q) {
 }
 const mins = s => { const [, h, m, p] = s.match(/(\d+):(\d+) (\w+)/); return (h % 12 + (p === 'PM' ? 12 : 0)) * 60 + Number(m); };
 function checkout(u) {
+  if (u.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
   const t = today(u), r = t.row;
   if (!r['In Time'] || r['Out Time']) throw Error('No open check-in today');
   r['Out Time'] = fmt('hh:mm a');
@@ -239,6 +241,7 @@ function checkout(u) {
   return 'Checked out at ' + r['Out Time'];
 }
 function leave(u, q) {
+  if (u.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
   if (u.Role === 'STUDENT') throw Error('Not available for students');
   if (!['Absent','Comp-off','Half-Day'].includes(q.type) || !String(q.reason || '').trim()) throw Error('Choose a type and give a reason');
   const t = today(u);
@@ -252,6 +255,7 @@ function report(u, q) {
   const id = q.userId || u.UserID;
   const who = users().find(x => x.UserID === id);
   if (!who) throw Error('User not found');
+  if (who.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
   const student = who.Role === 'STUDENT';
   if (id !== u.UserID && u.Role !== 'ADMIN' && !perms(u).can_print_all_reports && !(student && u.Role === 'TEACHER' && classes(u).includes(who.Class_Or_Dept))) throw Error('Not allowed');
   const [y, m] = q.month.split('-').map(Number), c = config(), hol = rows('Holidays');
@@ -399,6 +403,7 @@ function importUsers(a, q) {
 function override(a, q) {
   const who = users().find(x => x.UserID === q.userId);
   if (!who) throw Error('User not found');
+  if (who.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw Error('Choose a date');
   if (q.date > fmt('yyyy-MM-dd') && (q.in || q.out || q.status === 'Present')) throw Error('Cannot mark attendance in the future');
   const [y, m, n] = q.date.split('-').map(Number), d = new Date(y, m - 1, n, 12);
