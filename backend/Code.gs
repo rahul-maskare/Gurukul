@@ -21,7 +21,7 @@ const RESULT = ['Exam','Class','Subject','StudentID','StudentName','Marks','MaxM
 const DBS = {
   Directory: ['Directory', 'Directory', false], Credentials: ['Credentials', 'Credentials', false], Classes: ['Classes', 'Class Management', false],
   Staff: ['Staff Attendance', 'Staff Attendance {y}', true], Students: ['Student Attendance', 'Student Attendance {y}', true],
-  Results: ['Results', 'Results {y}', true], Exams: ['Exams', 'Gurukul Exams', false]
+
 };
 const BOOKS = {};
 function folder(name) {
@@ -155,44 +155,12 @@ function route(q) {
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   enforceAction(u,q);
   switch (q.action) {
-    case 'adminMarksOverview': admin(); return adminMarksOverview(q);
-    case 'marksAssignments': initializeExaminations(); return xcontexts(u);
-    case 'resultClasses': return xresultClasses(u);
-    case 'resultStudents': return xresultStudents(u,q);
-    case 'resultClassPreview': return xclassPreview(u,q);
-    case 'resultClassSave': return xdetailsSave(u,xresultArgs(u,q));
-    case 'resultClassWorkflow': return xworkflow(u,xresultArgs(u,q));
-    case 'resultClassPrint': return xprint(u,xresultArgs(u,q));
-    case 'marksList': return xlist(u,q);
-    case 'marksSave': return xsave(u,q);
-    case 'resultPreview': return xpreview(u,q);
-    case 'resultWorkflow': return xworkflow(u,q);
-    case 'resultPrint': return xprint(u,q);
-    case 'resultDetailsSave': return xdetailsSave(u,q);
     case 'import': admin(); return importUsers(u, q);
     case 'people': return people(u);
-    case 'classSubjects': requireGrant(u,'can_manage_class_subjects'); initializeExaminations(); return classSubjects(q.cls);
-    case 'subjectManage': requireGrant(u,'can_manage_class_subjects'); initializeExaminations(); return manageSubject(u,q);
     case 'classManage': admin(); return manageClass(u,q);
-    case 'allot': requireGrant(u,'can_manage_teachers'); initializeExaminations(); return allot(u, q);
-    case 'removeAllot': requireGrant(u,'can_manage_teachers'); return removeAllot(u, q);
-    case 'teacherManagement': return teacherManagement(u);
-    case 'temporaryAssign': return temporaryAssign(u,q);
-    case 'temporaryRevoke': return temporaryRevoke(u,q);
-    case 'allotments': return allotments(u);
-    case 'assignWork': admin(); return assignWork(u, q);
-    case 'works': return works(u);
-    case 'finishWork': return finishWork(u, q);
-    case 'syncLeaves': admin(); return syncLeaves();
-    case 'sessionSwitch': admin(); setConfig(u, { ACADEMIC_SESSION: q.session }); return 'Academic session is now ' + q.session;
-    case 'backupNow': admin(); return backup(q.kind === 'Weekly' ? 'Weekly' : 'Manual', u.UserID);
-    case 'health': admin(); return health();
-    case 'sent': return sent(u);
-    case 'emailUser': admin(); return emailUser(u, q);
     case 'override': admin(); return override(u, q);
     case 'roster': return roster(u, q);
     case 'mark': return mark(u, q);
-    case 'promote': admin(); return promote(u, q);
     case 'session': return session(u);
     case 'status': return today(u).row;
     case 'checkin': return checkin(u, q);
@@ -204,8 +172,6 @@ function route(q) {
     case 'admitStudent': requireAdmission(u); return admitStudent(u,q);
     case 'saveUser': admin(); return saveUser(u, q);
     case 'perms': admin(); return permissions(u, q);
-    case 'send': return send(u, q);
-    case 'news': return news(u);
     case 'resetDevice': admin(); return resetDevice(u, q);
     case 'holiday': admin(); save('Holidays', HEAD.Holidays, { Date: q.date, Type: q.type, Note: q.note }); audit(u, 'HOLIDAY', q.date); return 'Holiday saved';
     case 'config': admin(); return setConfig(u, q);
@@ -317,24 +283,7 @@ function requireAdmission(u) {
 }
 const ADMISSION_FIELDS = ['ID','AcademicSession','SchoolName','DISE','Class','StudentName','Father','Mother','Phone','DOB','Samagra','IFSC','BankAccount','Enrollment','EnrollmentDate','Roll','PEN','APAAR','Address','Caste','UpdatedBy','UpdatedAt'];
 function studentAdmission(id,session){const list=rows('Directory|Student_Admission',ADMISSION_FIELDS);return list.find(r=>r.ID===JSON.stringify([session,id]))||list.filter(r=>{try{return JSON.parse(r.ID)[1]===id;}catch(e){return false;}}).sort((a,b)=>String(b.AcademicSession).localeCompare(String(a.AcademicSession)))[0]||{};}
-function admissionGet(u,q){requireAdmission(u);if(u.Role!=='ADMIN'&&perms(u).can_edit_student_profiles!==true)throw Error('Student edit permission required');const s=users().find(r=>r.UserID===q.userId&&r.Role==='STUDENT');if(!s)throw Error('Student not found');return {profile:studentAdmission(s.UserID,currentSession()),id:s.UserID,name:s.FullName,classes:s.Class_Or_Dept,email:s.Email,phone:s.Phone};}
-function admissionProfile(a,q,id,cl,name,old) {
-  const session=currentSession(), key=JSON.stringify([session,id]);
-  const prior=studentAdmission(id,session); const same=prior.ID===key; if(!same) delete prior._row;
-  const r=Object.assign({},prior,{ID:key,AcademicSession:session,SchoolName:'GURUKUL PRIMARY SCHOOL DEVTOLA',DISE:'23450120615',Class:cl,StudentName:name,UpdatedBy:a.UserID,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss')});
-  const map={Father:'father',Mother:'mother',Phone:'phone',DOB:'dob',Samagra:'sssm',IFSC:'ifsc',BankAccount:'bank',Enrollment:'enrollment',EnrollmentDate:'enrollmentDate',Roll:'roll',PEN:'pen',APAAR:'apaar',Address:'address',Caste:'caste'};
-  for(const [k,v] of Object.entries(map)) if(q[v]!==undefined) r[k]=String(q[v]).trim();
-  for(const k of ['Father','Mother','Phone','DOB']) if(!r[k]) throw Error(k+' required');
-  if(!/^\d{10}$/.test(r.Phone)) throw Error('Enter 10 digit mobile number');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(r.DOB)||!Number.isFinite(Date.parse(r.DOB))||r.DOB>fmt('yyyy-MM-dd')) throw Error('Invalid date of birth');
-  if(r.Samagra&&!/^\d{9}$/.test(r.Samagra)) throw Error('Invalid Samagra ID');
-  if(r.IFSC&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(r.IFSC.toUpperCase())) throw Error('Invalid IFSC');
-  if(r.BankAccount&&!/^\d{6,20}$/.test(r.BankAccount)) throw Error('Invalid bank account');
-  if(r.PEN&&!/^\d+$/.test(r.PEN)) throw Error('Invalid PEN');
-  if(r.APAAR&&!/^\d{12}$/.test(r.APAAR)) throw Error('Invalid APAAR');
-  r.IFSC=(r.IFSC||'').toUpperCase();
-  return r;
-}
+function admissionGet(u,q){requireAdmission(u);if(u.Role!=='ADMIN'&&perms(u).can_edit_student_profiles!==true)throw Error('Student edit permission required');const s=users().find(r=>r.UserID===q.userId&&r.Role==='STUDENT');if(!s)throw Error('Student not found');return {profile:{},id:s.UserID,name:s.FullName,classes:s.Class_Or_Dept,email:s.Email,phone:s.Phone};}
 function admitStudent(a,q) {
   requireAdmission(a);
   const id=String(q.userId||'').trim(), name=String(q.name||'').trim(), cl=String(q.classes||'').trim();
@@ -342,11 +291,11 @@ function admitStudent(a,q) {
   const old=users().find(x=>x.UserID===id);
   if(old && old.Role!=='STUDENT') throw Error('ID belongs to a staff account');
   if(old && a.Role!=='ADMIN' && perms(a).can_edit_student_profiles!==true) throw Error('Student edit permission required');
-  const profile=admissionProfile(a,q,id,cl,name,old);
+
   const u=old||{UserID:id};
   Object.assign(u,{FullName:name,Role:'STUDENT',Class_Or_Dept:cl,Email:q.email===undefined?u.Email:q.email,Phone:q.phone===undefined?u.Phone:q.phone,Active:u.Active||'TRUE',PasswordHash:'',DeviceID:'',Permissions_JSON:'{}'});
   if(q.photoData) u.PhotoUrl=savePhoto(id,q.photoData);
-  save(USERS,HEAD[USERS],u); save('Directory|Student_Admission',ADMISSION_FIELDS,profile); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated':'Student admitted';
+  save(USERS,HEAD[USERS],u); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated':'Student admitted';
 }
 function saveUser(a, q) {
   if(q.role==='STUDENT'||users().some(x=>x.UserID===q.userId&&x.Role==='STUDENT')) throw Error('Use Student Admission');
@@ -387,7 +336,7 @@ function setConfig(a, q) {
 const STUDENT = ['Date','Day','Class','StudentID','StudentName','Status','MarkedBy_Teacher','Remarks'];
 const classes = u => [...new Set(String(u.Class_Or_Dept || '').split(',').map(x => x.trim()).filter(Boolean).concat(u.Role==='TEACHER'?activeTemporary().filter(r=>r.TeacherID===u.UserID).map(r=>r.Class):[]))];
 function classList(u, cls) {
-  const allowed = u.Role === 'ADMIN' || (u.Role === 'TEACHER' && classes(u).includes(cls) && JSON.parse(u.Permissions_JSON || '{}').can_mark_student_attendance !== false);
+  const allowed = u.Role === 'ADMIN' || (u.Role === 'TEACHER' && classes(u).includes(cls) && perms(u).can_mark_student_attendance !== false);
   if (!allowed) throw Error('You are not assigned to this class');
   return users().filter(x => x.Role === 'STUDENT' && x.Active === 'TRUE' && x.Class_Or_Dept === cls);
 }
@@ -415,17 +364,6 @@ function mark(u, q) {
   audit(u, 'ROLL_CALL', q.cls + ' ' + saved);
   return saved + ' students saved' + (failed ? ', ' + failed + ' parent emails failed' : '');
 }
-function promote(a, q) {
-  const from = String(q.from || '').trim(), to = String(q.to || '').trim();
-  const all = users().filter(x => x.Role === 'STUDENT' && x.Active === 'TRUE');
-  if (!from || !to || from === to) throw Error('Enter two different classes');
-  if (all.some(x => x.Class_Or_Dept === to)) throw Error(to + ' still has students. Promote that class first.');
-  const move = all.filter(x => x.Class_Or_Dept === from);
-  move.forEach(s => { s.Class_Or_Dept = to; save('Users_&_Roles', HEAD['Users_&_Roles'], s); });
-  audit(a, 'PROMOTE', from + ' > ' + to);
-  return move.length + ' students moved to ' + to;
-}
-
 const CLASS_HEAD=['ClassID','Name','Active'];
 function classRecords(){const key='Classes|Class_Master';let list=rows(key,CLASS_HEAD);if(!list.length){[1,2,3,4,5,6,7,8].forEach(n=>save(key,CLASS_HEAD,{ClassID:Utilities.getUuid(),Name:'Class '+n,Active:'TRUE'}));list=rows(key,CLASS_HEAD);}return list;}
 function activeClasses(){return classRecords().filter(r=>r.Active==='TRUE').map(r=>r.Name);}
@@ -434,7 +372,7 @@ function manageClass(u,q){const list=classRecords(),name=String(q.name||'').trim
 const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : String(v).trim();
 function people(u) {
   const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports;
-  const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
+  const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
   return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : own };
 }
 function importUsers(a, q) {
@@ -493,25 +431,17 @@ function override(a, q) {
   return 'Attendance updated';
 }
 
-const PERMS = ['can_update_student_marks','can_manage_class_subjects','can_manage_teachers','can_admit_students','can_mark_student_attendance','can_edit_student_profiles','can_send_notifications','can_print_all_reports','MANUAL_REMOTE'];
+const PERMS = ['can_admit_students','can_mark_student_attendance','can_edit_student_profiles','can_print_all_reports','MANUAL_REMOTE'];
 const perms = u => { try { const p = JSON.parse(u.Permissions_JSON || '{}'); if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error(); return p; } catch(e) { throw Error('Invalid permissions. Contact administrator.'); } };
-const ACTION_RULES = ["classSubjects","subjectManage","teacherManagement","temporaryAssign","temporaryRevoke","admitStudent","status", "checkin", "checkout", "roster", "mark", "override", "report", "leave", "marksAssignments", "marksList", "marksSave", "resultClasses", "resultStudents", "resultClassPreview", "resultClassSave", "resultClassWorkflow", "resultClassPrint", "people", "saveUser", "import", "classManage", "allot", "removeAllot", "allotments", "promote", "resetDevice", "send", "sent", "news", "emailUser", "assignWork", "works", "finishWork", "holiday", "sessionSwitch", "backupNow", "health", "syncLeaves", "config"];
-const ACTION_ALIASES = {"resultPreview": "resultClassPreview", "resultDetailsSave": "resultClassSave", "resultWorkflow": "resultClassWorkflow", "resultPrint": "resultClassPrint"};
+const ACTION_RULES = ["admissionClasses", "admissionGet", "admitStudent", "checkin", "checkout", "classManage", "config", "holiday", "import", "leave", "mark", "override", "people", "perms", "report", "resetDevice", "roster", "saveUser", "session", "status"];
+
 function enforceAction(u,q) {
  if(u.Role === 'ADMIN') return;
- const p=perms(u), action=ACTION_ALIASES[q.action] || q.action;
+ const p=perms(u), action=q.action;
  if(p['deny_'+action] === true) throw Error('Permission denied: '+action);
- if(action==='marksSave' && p.can_update_student_marks!==true) throw Error('Student marks update permission required');
- if(action==='marksSave' && p[q.draft===true?'deny_marksDraft':'deny_marksFinal']===true) throw Error('Marks permission denied');
- if(action==='resultClassWorkflow' && p['deny_result_'+q.step]===true) throw Error('Result permission denied');
 }
 
 const NOTES = ['Timestamp','Sender','TargetAudience','Title','Message','Channel','Status'];
-function ownStudent(u, q) {
-  const old = users().find(x => x.UserID === q.userId);
-  if (u.Role !== 'TEACHER' || !perms(u).can_edit_student_profiles || q.role !== 'STUDENT' || !classes(u).includes(String(q.classes || '').trim()) ||
-      (old && (old.Role !== 'STUDENT' || !classes(u).includes(old.Class_Or_Dept)))) throw Error('Not allowed');
-}
 function permissions(a, q) {
   const u = users().find(x => x.UserID === q.userId);
   if (!u) throw Error('User not found');
@@ -520,46 +450,14 @@ function permissions(a, q) {
   if (u.Role === "ADMIN") throw Error("Administrator permissions cannot be restricted here");
   const p = perms(u);
   PERMS.forEach(k => p[k] = q[k] === 'on');
-  ACTION_RULES.concat(['marksDraft','marksFinal','result_review','result_approve','result_publish']).forEach(k => { const key='deny_'+k; if(q[key]==='on') p[key]=true; else delete p[key]; });
+  ACTION_RULES.forEach(k => { const key='deny_'+k; if(q[key]==='on') p[key]=true; else delete p[key]; });
   u.Permissions_JSON = JSON.stringify(p);
   save('Users_&_Roles', HEAD['Users_&_Roles'], u);
   audit(a, 'PERMISSIONS', q.userId + ' updated');
   Object.keys(p).forEach(k => audit(a,'PERMISSION_RULE',q.userId+' '+k+'='+p[k]));
   return 'Permissions saved';
 }
-function reaches(target, u) {
-  const [kind, value] = [target.split(':')[0], target.slice(target.indexOf(':') + 1)];
-  return kind === 'ALL' || kind === u.Role || (kind === 'CLASS' && u.Role === 'STUDENT' && u.Class_Or_Dept === value) || (kind === 'USER' && u.UserID === value);
-}
 const RECIP = ['Timestamp','Title','UserID','Name','Role','Channels'];
-function send(u, q) {
-  const value = String(q.value || '').trim(), app = q.app === 'on', mail = q.email === 'on';
-  const target = q.audience === 'CLASS' || q.audience === 'USER' ? q.audience + ':' + value : q.audience;
-  if (!app && !mail) throw Error('Choose In app, Email or both');
-  if (u.Role !== 'ADMIN' && !(perms(u).can_send_notifications && q.audience === 'CLASS' && classes(u).includes(value)))
-    throw Error('Not allowed. Staff can send only to their assigned classes.');
-  if (!String(q.title || '').trim() || !String(q.message || '').trim()) throw Error('Enter a title and message');
-  const to = users().filter(x => x.Active === 'TRUE' && reaches(target, x));
-  if (!to.length) throw Error('No users match that audience');
-  const withMail = to.filter(x => x.Email), canMail = mail && withMail.length <= MailApp.getRemainingDailyQuota(), done = new Set();
-  if (canMail) withMail.forEach(x => { try { MailApp.sendEmail(x.Email, q.title, q.message); done.add(x.UserID); } catch (e) {} });
-  const ts = fmt('dd-MM-yyyy HH:mm:ss'), channel = [app && 'App', mail && 'Email'].filter(Boolean).join('+');
-  const status = (app ? 'In app. ' : '') + (mail ? (canMail ? 'Emailed ' + done.size + ' of ' + to.length : 'Email skipped (daily limit)') : '');
-  save('Notifications_Log', NOTES, { Timestamp: ts, Sender: u.UserID, TargetAudience: target, Title: q.title, Message: q.message, Channel: channel, Status: status });
-  appendRows('Announcement_Recipients', RECIP, to.map(x => [ts, q.title, x.UserID, x.FullName, x.Role, [app && 'App', done.has(x.UserID) && 'Email', mail && !done.has(x.UserID) && 'Email not sent'].filter(Boolean).join('+')]));
-  return 'Sent to ' + to.length + ' people. ' + status;
-}
-function sent(u) {
-  const mine = rows('Notifications_Log', NOTES).filter(n => u.Role === 'ADMIN' || n.Sender === u.UserID).slice(-15).reverse();
-  const rec = rows('Announcement_Recipients', RECIP);
-  return mine.map(n => ({ when: n.Timestamp, title: n.Title, audience: n.TargetAudience, channel: n.Channel, status: n.Status,
-    to: rec.filter(r => r.Timestamp === n.Timestamp && r.Title === n.Title).map(r => r.Name + ' (' + r.Channels + ')') }));
-}
-function news(u) {
-  return rows('Notifications_Log', NOTES).filter(n => /App/.test(n.Channel) && reaches(n.TargetAudience, u)).slice(-10).reverse()
-    .map(n => ({ when: n.Timestamp, title: n.Title, message: n.Message }));
-}
-
 function savePhoto(id, dataUrl) {
   const m = String(dataUrl).length < 450000 && /^data:image\/(jpeg|png);base64,([A-Za-z0-9+\/=]+)$/.exec(dataUrl);
   if (!m) throw Error('Photo must be a JPEG or PNG under about 300 KB');
@@ -568,37 +466,10 @@ function savePhoto(id, dataUrl) {
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w300';
 }
-function emailUser(a, q) {
-  const u = users().find(x => x.UserID === q.userId);
-  if (!u) throw Error('User not found');
-  if (!u.Email) throw Error('This user has no email address');
-  if (q.info !== 'on' && q.attendance !== 'on') throw Error('Choose what to send');
-  const c = config(), body = [c.BRANCH_NAME, ''];
-  const att = [];
-  if (q.attendance === 'on') {
-    const r = report(a, { month: q.month, userId: u.UserID });
-    att.push('Attendance ' + q.month + ' for ' + r.name);
-    r.days.forEach(d => att.push([d.date, d.day, d.in, d.out, d.remarks].filter(Boolean).join('  ')));
-    att.push('', Object.entries(r.sum).map(([k, v]) => k + ' = ' + v).join(', '));
-  }
-  if (q.info === 'on') {
-    if(u.Role==='STUDENT') throw Error('Students have no login credentials');
-    const pass = Utilities.getUuid().slice(0, 10);
-    u.PasswordHash = hash(pass);
-    u.DeviceID = '';
-    save('Users_&_Roles', HEAD['Users_&_Roles'], u);
-    body.push('Login details', 'User ID: ' + u.UserID, 'Name: ' + u.FullName, 'Role: ' + u.Role, 'Class or department: ' + u.Class_Or_Dept, 'New password: ' + pass, 'Please log in and keep this private.', '');
-  }
-  MailApp.sendEmail(u.Email, c.BRANCH_NAME + ': your details', body.concat(att).join('\n'));
-  audit(a, 'EMAIL_USER', u.UserID + ' info=' + (q.info === 'on') + ' attendance=' + (q.attendance === 'on'));
-  return 'Email sent to ' + u.Email;
-}
-
 function setupFolders() {
   const y = Number(fmt('yyyy'));
   Object.keys(DBS).forEach(k => openDb(k, DBS[k][2] ? y : null));
-  [['Directory|Users', DIR], ['Credentials|Credentials', CRED], ['Classes|Allotments', ALLOT], ['Classes|Work', WORK],
-   ['Results@' + y + '|Marks', RESULT]].forEach(([n, h]) => sheet(n, h));
+  [['Directory|Users', DIR], ['Credentials|Credentials', CRED], ['Classes|Allotments', ALLOT]].forEach(([n, h]) => sheet(n, h));
   try { DriveApp.getFileById(ss().getId()).moveTo(folder('System')); } catch (e) {}
 }
 // Run once after deploying this version, before initialSetup(): moves old users and attendance tabs into the new files.
@@ -637,7 +508,7 @@ function syncLeavesJob() {
   try { if (config().LEAVE_CALENDAR_ID) syncLeaves(); } finally { lock.releaseLock(); }
 }
 function prepareYear() {
-  if (fmt('M') === '12') ['Staff', 'Students', 'Results'].forEach(k => openDb(k, Number(fmt('yyyy')) + 1));
+  if (fmt('M') === '12') ['Staff', 'Students'].forEach(k => openDb(k, Number(fmt('yyyy')) + 1));
 }
 // Calendar events titled "<UserID> Absent|Comp-off|Half-Day|Leave" (all-day or timed) become attendance rows.
 function syncLeaves() {
@@ -671,53 +542,6 @@ function leaveRow(u, d, type, note) {
   save(tab, head, r);
   return 1;
 }
-function allot(a, q) {
-  const t = users().find(x => x.UserID === q.teacherId && x.Role === 'TEACHER' && x.Active==='TRUE');
-  if (!t || !activeClasses().includes(q.cls) || !['Class Teacher', 'Subject Teacher'].includes(q.role)) throw Error('Choose a teacher, a configured class and a role');
-  const subject = q.role==='Class Teacher'?'':String(q.subject || '').trim(), all = rows('Classes|Allotments', ALLOT);
-  if(subject && !classSubjects(q.cls).some(s=>s.Active==='TRUE' && [s.SubjectID,s.SubjectNameHindi,s.SubjectNameEnglish].some(v=>String(v).toLowerCase()===subject.toLowerCase()))) throw Error('Subject not configured for class');
-  if(q.role==='Subject Teacher'&&!subject)throw Error('Choose subject');
-  const other = q.role === 'Class Teacher' && all.find(r => r.Class === q.cls && r.Role === 'Class Teacher' && r.Active === 'TRUE' && r.TeacherID !== t.UserID);
-  if (other) throw Error(q.cls + ' already has a class teacher: ' + other.TeacherName);
-  const old = all.find(r => r.Class === q.cls && r.TeacherID === t.UserID && r.Subject === subject);
-  save('Classes|Allotments', ALLOT, { _row: old && old._row, Class: q.cls, TeacherID: t.UserID, TeacherName: t.FullName, Role: q.role, Subject: subject, Active: 'TRUE' });
-  if (!String(t.Class_Or_Dept||'').split(',').map(x=>x.trim()).includes(q.cls)) { t.Class_Or_Dept = String(t.Class_Or_Dept||'').split(',').map(x=>x.trim()).filter(Boolean).concat(q.cls).join(','); save(USERS, HEAD[USERS], t); }
-  audit(a, 'ALLOT', t.UserID + ' ' + q.cls + ' ' + q.role + ' ' + subject);
-  return t.FullName + ' is now ' + q.role + ' for ' + q.cls;
-}
-function removeAllot(a, q) {
-  const hit = rows('Classes|Allotments', ALLOT).filter(r => r.Class === q.cls && r.TeacherID === q.teacherId && r.Active === 'TRUE');
-  if (!hit.length) throw Error('No active allotment found');
-  hit.forEach(r => save('Classes|Allotments', ALLOT, Object.assign(r, { Active: 'FALSE' })));
-  const t = users().find(x => x.UserID === q.teacherId);
-  if (t) { t.Class_Or_Dept = String(t.Class_Or_Dept||'').split(',').map(x=>x.trim()).filter(c => c && c !== q.cls).join(','); save(USERS, HEAD[USERS], t); }
-  audit(a, 'REMOVE_ALLOT', q.teacherId + ' ' + q.cls);
-  return 'Allotment removed';
-}
-function allotments(u) {
-  return effectiveAllotments().filter(r => r.Active === 'TRUE' && (u.Role === 'ADMIN' || r.TeacherID === u.UserID))
-    .map(r => ({ cls: r.Class, teacherId: r.TeacherID, teacher: r.TeacherName, role: r.Role, subject: r.Subject }));
-}
-function assignWork(a, q) {
-  const u = users().find(x => x.UserID === q.userId && x.Active === 'TRUE');
-  if (!u || !String(q.task || '').trim()) throw Error('Choose a person and describe the work');
-  if (q.due && !/^\d{4}-\d{2}-\d{2}$/.test(q.due)) throw Error('Check the due date');
-  save('Classes|Work', WORK, { WorkID: 'W' + Date.now(), Date: fmt('yyyy-MM-dd'), UserID: u.UserID, Name: u.FullName, Task: q.task, Due: q.due, Status: 'Open', AssignedBy: a.UserID });
-  audit(a, 'ASSIGN_WORK', u.UserID + ' ' + q.task);
-  return 'Work assigned to ' + u.FullName;
-}
-function works(u) {
-  return rows('Classes|Work', WORK).filter(r => u.Role === 'ADMIN' || r.UserID === u.UserID).slice(-100).reverse()
-    .map(r => ({ id: r.WorkID, date: r.Date, name: r.Name, task: r.Task, due: r.Due, status: r.Status }));
-}
-function finishWork(u, q) {
-  const r = rows('Classes|Work', WORK).find(x => x.WorkID === q.id);
-  if (!r || (u.Role !== 'ADMIN' && r.UserID !== u.UserID)) throw Error('Work item not found');
-  r.Status = 'Done';
-  save('Classes|Work', WORK, r);
-  return 'Marked done';
-}
-
 // Core roles, logging and academic session
 const ROLES = ['ADMIN','PRINCIPAL','VICE_PRINCIPAL','HR','ACCOUNTANT','LIBRARIAN','TRANSPORT','SECURITY','RECEPTIONIST','AUDITOR','TEACHER','EMPLOYEE','STUDENT','PARENT'];
 const ERRH = ['Timestamp', 'Where', 'Message'], LOGH = ['Timestamp', 'UserID', 'Result', 'Reason'];
@@ -752,14 +576,10 @@ function health() {
 
 function yearlyReport(u,q){const y=String(q.month);if(!/^\d{4}$/.test(y)||Number(y)<2020||Number(y)>Number(fmt('yyyy')))throw Error('Choose a valid year');const reports=Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0')).filter(m=>m<=fmt('yyyy-MM')).map(month=>report(u,{...q,month,type:'monthly'}));const out={...reports[0],days:reports.flatMap(r=>r.days),sum:{}};Object.keys(reports[0].sum).forEach(k=>out.sum[k]=reports.reduce((n,r)=>n+r.sum[k],0));const n=out.sum.Present+out.sum.Absent+out.sum.Leave;out.percent=n?Math.round(100*out.sum.Present/n):null;return out;}
 
-function classLinked(name){return temporaryRows().some(r=>r.Class===name)|| xr('Subjects').some(r=>r.ClassID===name)||users().some(s=>classes(s).includes(name))||rows('Classes|Allotments',ALLOT).some(r=>r.Class===name)||xr('Student_Marks').some(r=>r.ClassID===name)||rows('Exams|Result_Workflow',XSTATE).some(r=>r.ClassID===name);}
+function classLinked(name){return true; /* Protect historical class names and archived records. */ }
 
 const TEMP_ALLOT=['AssignmentID','Class','TeacherID','TeacherName','Role','Subject','Active','StartDate','EndDate','Reason','AssignedBy'];
 function requireGrant(u,key){if(u.Role!=='ADMIN'&&!perms(u)[key])throw Error('Permission denied: '+key);}
 function temporaryRows(){return rows('Classes|Temporary_Allotments',TEMP_ALLOT);}
 function activeTemporary(date){date=date||fmt('yyyy-MM-dd');return temporaryRows().filter(r=>r.Active==='TRUE'&&r.StartDate<=date&&date<=r.EndDate);}
-function effectiveAllotments(){return rows('Classes|Allotments',ALLOT).filter(r=>r.Active==='TRUE').concat(activeTemporary());}
-function validAssignmentDate(v){if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===v;}
-function teacherManagement(u){if(u.Role!=='ADMIN'&&!perms(u).can_manage_teachers&&!perms(u).can_manage_class_subjects)throw Error('Permission denied');initializeExaminations();return {classes:activeClasses(),subjects:activeClasses().map(cls=>({cls,subjects:classSubjects(cls)})),teachers:(u.Role==='ADMIN'||perms(u).can_manage_teachers)?users().filter(t=>t.Role==='TEACHER'&&t.Active==='TRUE').map(t=>({id:t.UserID,name:t.FullName})):[],assignments:(u.Role==='ADMIN'||perms(u).can_manage_teachers)?rows('Classes|Allotments',ALLOT).filter(r=>r.Active==='TRUE').concat(temporaryRows()):[]};}
-function temporaryAssign(u,q){requireGrant(u,'can_manage_teachers');initializeExaminations();const t=users().find(t=>t.UserID===q.teacherId&&t.Role==='TEACHER'&&t.Active==='TRUE');if(!t||!activeClasses().includes(q.cls)||!['Class Teacher','Subject Teacher'].includes(q.role))throw Error('Invalid teacher, class or role');const start=String(q.start||''),end=String(q.end||''),reason=String(q.reason||'').trim();if(!validAssignmentDate(start)||!validAssignmentDate(end)||start>end||end<fmt('yyyy-MM-dd')||!reason)throw Error('Valid date range and reason required');const subject=q.role==='Class Teacher'?'':String(q.subject||'');if(q.role==='Subject Teacher'&&!classSubjects(q.cls).some(s=>s.SubjectID===subject&&s.Active==='TRUE'))throw Error('Choose configured subject');if(temporaryRows().some(r=>r.Active==='TRUE'&&r.Class===q.cls&&r.Role===q.role&&r.Subject===subject&&r.StartDate<=end&&start<=r.EndDate))throw Error('Overlapping temporary assignment');save('Classes|Temporary_Allotments',TEMP_ALLOT,{AssignmentID:Utilities.getUuid(),Class:q.cls,TeacherID:t.UserID,TeacherName:t.FullName,Role:q.role,Subject:subject,Active:'TRUE',StartDate:start,EndDate:end,Reason:reason,AssignedBy:u.UserID});audit(u,'TEMP_ASSIGN',t.UserID+' '+q.cls+' '+start+' '+end);return 'Temporary assignment saved';}
 function temporaryRevoke(u,q){requireGrant(u,'can_manage_teachers');const r=temporaryRows().find(r=>r.AssignmentID===q.id&&r.Active==='TRUE');if(!r)throw Error('Assignment not found');r.Active='FALSE';save('Classes|Temporary_Allotments',TEMP_ALLOT,r);audit(u,'TEMP_REVOKE',q.id);return 'Temporary assignment revoked';}
