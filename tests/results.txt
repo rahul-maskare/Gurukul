@@ -5,4 +5,7 @@ PASS existing fields preserved
 PASS leave after check-in rejected
 PASS duplicate leave rejected
 PASS admin personal attendance rejected
-7 targeted tests passed
+PASS Aadhaar optional and validated
+PASS bulk restricted to admin
+PASS profile scope requires explicit grant
+10 targeted tests passed

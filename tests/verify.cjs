@@ -6,4 +6,7 @@ test('existing fields preserved',`assert.equal(admissionValues({phone:q.phone},v
 test('leave after check-in rejected',`today=()=>({row:{'In Time':'09:00 AM'}});assert.throws(()=>leave({Role:'TEACHER'},{type:'Absent',reason:'test'}),/already started/)`);
 test('duplicate leave rejected',`today=()=>({row:{Mode:'Absent'}});assert.throws(()=>leave({Role:'TEACHER'},{type:'Absent',reason:'test'}),/already recorded/)`);
 test('admin personal attendance rejected',`assert.throws(()=>leave({Role:'ADMIN'},{}));assert.throws(()=>checkout({Role:'ADMIN'}));assert.throws(()=>checkin({Role:'ADMIN'},{}))`);
+test('Aadhaar optional and validated',`assert.throws(()=>admissionValues({...q,aadhaar:'123'}, {},'2026-12-16'));assert.equal(admissionValues({...q,aadhaar:'123456789012'}, {},'2026-12-16').Aadhaar,'123456789012')`);
+test('bulk restricted to admin',`assert.throws(()=>studentBulk({Role:'TEACHER'},{students:[{}]}),/Admin only/)`);
+test('profile scope requires explicit grant',`assert.throws(()=>studentScope({Role:'EMPLOYEE'},'X'),/permission/)`);
 console.log(n+' targeted tests passed');
