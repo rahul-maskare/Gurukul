@@ -79,12 +79,15 @@ let amData=null, amRole='', amVersion=0;
 const am=id=>document.getElementById(id);
 const amSay=t=>am('amStatus').textContent=t;
 function amRender(){
- const d=amData;am('amTable').replaceChildren();am('amPrint').disabled=!d||!am('amStudent').value;if(!d)return;
+ const d=amData;am('amTable').replaceChildren();am('amCards').replaceChildren();am('amPrint').disabled=!d||!am('amStudent').value;if(!d)return;
  const sid=am('amStudent').value, sub=am('amSubject').value;
  const students=d.students.filter(s=>!sid||s.id===sid), subjects=d.subjects.filter(s=>!sub||s.id===sub);
  const lookup=new Map(d.marks.map(m=>[JSON.stringify([m.student,m.subject,m.exam]),m]));
  const get=(s,t,e)=>lookup.get(JSON.stringify([s,t,e]));
  const valid=m=>m&&m.status==='Submitted'&&!m.absent&&m.marks!==''&&m.marks!=null&&Number.isFinite(Number(m.marks));
+ const selected=students.flatMap(s=>subjects.flatMap(t=>d.exams.map(e=>get(s.id,t.id,e.id))));
+ const cards=[['Students',students.length],['Subjects',subjects.length],['Submitted',selected.filter(m=>m?.status==='Submitted').length],['Drafts',selected.filter(m=>m?.status==='Draft').length],['Pending',selected.filter(m=>!m).length]];
+ for(const [label,value] of cards){const box=document.createElement('div');box.className='am-card';box.append(el('span',{textContent:label}),el('strong',{textContent:String(value)}));am('amCards').append(box);}
  const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse';
  const row=(values,head=false)=>{const tr=table.insertRow();for(const v of values){const c=document.createElement(head?'th':'td');c.textContent=v;c.style.cssText='padding:8px;border-bottom:1px solid #ccc;text-align:left;white-space:nowrap';tr.append(c);}};
  row(['Student','Subject',...d.exams.map(e=>e.name),'Combined Q+H+A'],true);
@@ -94,6 +97,6 @@ function amRender(){
 }
 async function amLoad(){const v=++amVersion,cls=am('amClass').value;amData=null;amRender();options(am('amStudent'),[],'All students');options(am('amSubject'),[],'All subjects / full total');if(!cls)return;try{const d=await api('adminMarksOverview',{cls});if(v!==amVersion)return;amData=d;am('amStudent').replaceChildren(new Option('All students',''),...d.students.map(s=>new Option(s.name+' ('+s.id+')',s.id)));am('amSubject').replaceChildren(new Option('All subjects / full total',''),...d.subjects.map(s=>new Option(s.name,s.id)));amRender();}catch(e){amSay(e.message);}}
 async function amClasses(){try{const classes=await api('resultClasses');options(am('amClass'),classes,'Choose class');options(am('resultClass'),classes,'Choose class');}catch(e){amSay(e.message);}}
-am('amTile').onclick=()=>{if(amRole==='ADMIN'&&!am('amClass').value)amClasses();};am('amClass').onchange=amLoad;am('amRefresh').onclick=()=>am('amClass').value?amLoad():amClasses();am('amStudent').onchange=amRender;am('amSubject').onchange=amRender;
+am('amTile').addEventListener('click',()=>{if(amRole==='ADMIN'&&!am('amClass').value)amClasses();});am('amClass').onchange=amLoad;am('amRefresh').onclick=()=>am('amClass').value?amLoad():amClasses();am('amStudent').onchange=amRender;am('amSubject').onchange=amRender;
 am('amPrint').onclick=async()=>{const w=window.open('','_blank');try{if(!w)throw Error('Allow popups');w.opener=null;const d=await api('resultClassPreview',{cls:am('amClass').value,studentId:am('amStudent').value});d.previewOnly=d.workflowStatus!=='Published';await renderResult(w,d);}catch(e){w?.close();amSay(e.message);}};
 addEventListener('signedin',e=>{amRole=e.detail;amVersion++;amData=null;am('amTile').hidden=am('adminMarksOverview').hidden=amRole!=='ADMIN';options(am('amClass'),[],'Choose class');amRender();});
