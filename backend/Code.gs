@@ -100,6 +100,7 @@ function save(name, head, obj) {
     obj._crow = c._row;
     return;
   }
+  if (/^(Staff|Students)@/.test(name)) { obj={...obj,Name:'',StudentName:'',Day:''}; }
   const s = sheet(name, head), line = [head.map(k => k === "Permissions_JSON" ? String(obj[k] || "{}") : safe(obj[k]))];
   const row = obj._row || s.getLastRow() + 1;
   if (row > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 500);
@@ -297,10 +298,17 @@ function report(u, q) {
 function requireAdmission(u) {
   if (u.Role !== 'ADMIN' && (perms(u).can_admit_students !== true || perms(u).deny_admitStudent === true)) throw Error('Admission permission required');
 }
-const ADMISSION_FIELDS = ['ID','AcademicSession','SchoolName','DISE','Class','StudentName','Father','Mother','Phone','DOB','Samagra','IFSC','BankAccount','Enrollment','EnrollmentDate','Roll','PEN','APAAR','Address','Caste','UpdatedBy','UpdatedAt','Aadhaar','Health','CasteCertificate','DomicileCertificate','PrivatePhotoID'];
-function studentAdmission(id,session){const list=rows('Directory|Student_Admission',ADMISSION_FIELDS);return list.find(r=>r.ID===JSON.stringify([session,id]))||list.filter(r=>{try{return JSON.parse(r.ID)[1]===id;}catch(e){return false;}}).sort((a,b)=>String(b.AcademicSession).localeCompare(String(a.AcademicSession)))[0]||{};}
-function admissionGet(u,q){requireAdmission(u);if(u.Role!=='ADMIN'&&perms(u).can_edit_student_profiles!==true)throw Error('Student edit permission required');const s=users().find(r=>r.UserID===q.userId&&r.Role==='STUDENT');if(!s)throw Error('Student not found');if(u.Role!=='ADMIN'&&!classes(u).includes(s.Class_Or_Dept))throw Error('Not assigned to this class');return {profile:studentAdmission(s.UserID,currentSession()),id:s.UserID,name:s.FullName,classes:s.Class_Or_Dept,email:s.Email,phone:s.Phone};}
-const ADMISSION_MAP={father:'Father',mother:'Mother',dob:'DOB',sssm:'Samagra',ifsc:'IFSC',bank:'BankAccount',enrollment:'Enrollment',enrollmentDate:'EnrollmentDate',roll:'Roll',pen:'PEN',apaar:'APAAR',address:'Address',caste:'Caste',aadhaar:'Aadhaar',health:'Health',casteCertificate:'CasteCertificate',domicileCertificate:'DomicileCertificate'};
+const ADMISSION_FIELDS = ['ID','AcademicSession','SchoolName','DISE','Class','StudentName','Father','Mother','Phone','DOB','Samagra','IFSC','BankAccount','Enrollment','EnrollmentDate','Roll','PEN','APAAR','Address','Caste','UpdatedBy','UpdatedAt','Aadhaar','Health','CasteCertificate','DomicileCertificate','PrivatePhotoID','BloodGroup'];
+// Stable student identity, independent of academic session. Legacy rows remain readable.
+function admissionStudentId(r){try{const k=JSON.parse(r.ID);return Array.isArray(k)?String(k[1]):String(r.ID);}catch(e){return String(r.ID||'');}}
+function studentAdmission(id,session){const list=rows('Directory|Student_Admission',ADMISSION_FIELDS).filter(r=>admissionStudentId(r)===id);return list.find(r=>r.ID===id)||list.sort((a,b)=>String(b.AcademicSession).localeCompare(String(a.AcademicSession))||String(b.UpdatedAt).localeCompare(String(a.UpdatedAt)))[0]||{};}
+function saveStudentAdmission(id,prior,profile,actor){
+ const next={...profile,_row:prior._row,ID:id,AcademicSession:'',SchoolName:'',DISE:'',Class:'',StudentName:'',Phone:'',UpdatedBy:actor,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss')};
+ if(prior.ID===id && ADMISSION_FIELDS.filter(k=>!['UpdatedBy','UpdatedAt'].includes(k)).every(k=>String(prior[k]||'')===String(next[k]||'')))return;
+ save('Directory|Student_Admission',ADMISSION_FIELDS,next);
+}
+function admissionGet(u,q){requireAdmission(u);if(u.Role!=='ADMIN'&&perms(u).can_edit_student_profiles!==true)throw Error('Student edit permission required');const s=users().find(r=>r.UserID===q.userId&&r.Role==='STUDENT');if(!s)throw Error('Student not found');if(u.Role!=='ADMIN'&&!classes(u).includes(s.Class_Or_Dept))throw Error('Not assigned to this class');return {profile:{...studentAdmission(s.UserID,currentSession()),StudentName:s.FullName,Phone:s.Phone,Class:s.Class_Or_Dept,AcademicSession:currentSession()},id:s.UserID,name:s.FullName,classes:s.Class_Or_Dept,email:s.Email,phone:s.Phone};}
+const ADMISSION_MAP={father:'Father',mother:'Mother',dob:'DOB',sssm:'Samagra',ifsc:'IFSC',bank:'BankAccount',enrollment:'Enrollment',enrollmentDate:'EnrollmentDate',roll:'Roll',pen:'PEN',apaar:'APAAR',address:'Address',caste:'Caste',aadhaar:'Aadhaar',health:'Health',casteCertificate:'CasteCertificate',domicileCertificate:'DomicileCertificate',bloodGroup:'BloodGroup'};
 function admissionValues(q,old,now){
  const out={...old};
  for(const [k,v] of Object.entries(ADMISSION_MAP)) if(q[k]!==undefined){const x=String(q[k]).trim();if(x.length>300)throw Error('Field too long: '+k);out[v]=x;}
@@ -311,6 +319,7 @@ function admissionValues(q,old,now){
  if(out.IFSC&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(out.IFSC.toUpperCase()))throw Error('Invalid IFSC');
  if(out.IFSC)out.IFSC=out.IFSC.toUpperCase();
  if(out.Aadhaar&&!/^\d{12}$/.test(out.Aadhaar))throw Error('Aadhaar must contain 12 digits');
+ if(out.BloodGroup&&!/^(A|B|AB|O)[+-]$/.test(out.BloodGroup))throw Error('Invalid blood group');
  return out;
 }
 function admitStudent(a,q) {
@@ -324,15 +333,15 @@ function admitStudent(a,q) {
   if(!String(q.phone||'').trim()) throw Error('Parent mobile number required');
   if(old && a.Role!=='ADMIN' && (!classes(a).includes(old.Class_Or_Dept)||!classes(a).includes(cl)||perms(a).can_edit_student_profiles!==true)) throw Error('Student edit permission required');
 
-  const session=currentSession(), prior=studentAdmission(id,session), key=JSON.stringify([session,id]);
+  const session=currentSession(), prior=studentAdmission(id,session), key=id;
   const profile=admissionValues(q,prior,fmt('yyyy-MM-dd'));
   const records=rows('Directory|Student_Admission',ADMISSION_FIELDS);
-  for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(profile[k]&&records.some(r=>r[k]===profile[k]&&r.ID!==key&&(()=>{try{return JSON.parse(r.ID)[1]!==id;}catch(e){return true;}})()))throw Error(k+' already registered to another student');
+  for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(profile[k]&&records.some(r=>r[k]===profile[k]&&admissionStudentId(r)!==id))throw Error(k+' already registered to another student');
   const u=old||{UserID:id};
   Object.assign(u,{FullName:name,Role:'STUDENT',Class_Or_Dept:cl,Email:q.email===undefined?u.Email:q.email,Phone:q.phone===undefined?u.Phone:q.phone,Active:u.Active||'TRUE',PasswordHash:'',DeviceID:'',Permissions_JSON:'{}'});
   if(a.Role!=='ADMIN'&&q.edit)throw Error('Use selective profile update');
   if(q.photoData) profile.PrivatePhotoID=privateStudentPhoto(id,q.photoData);
-  save('Directory|Student_Admission',ADMISSION_FIELDS,{...profile,_row:prior.ID===key?prior._row:undefined,ID:key,AcademicSession:session,SchoolName:'GURUKUL PRIMARY SCHOOL DEVTOLA',DISE:'23450120615',Class:cl,StudentName:name,Phone:q.phone,UpdatedBy:a.UserID,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss')});
+  saveStudentAdmission(id,prior,profile,a.UserID);
   save(USERS,HEAD[USERS],u); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated':'Student admitted';
 }
 function saveUser(a, q) {
@@ -365,7 +374,7 @@ function resetDevice(a, q) {
 }
 function setConfig(a, q) {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/, within = (v, lo, hi) => v.trim() !== '' && Number(v) >= lo && Number(v) <= hi;
-  const rules = { ORG_TITLE: v => v.trim(), BRANCH_NAME: v => v.trim(), TARGET_LAT: v => within(v, -90, 90), TARGET_LNG: v => within(v, -180, 180),
+  const rules = { ID_CARD_NAME:v=>v.trim()&&v.length<=80, ID_CARD_MOTTO:v=>v.length<=100, ID_CARD_LOGO_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ID_CARD_SIGNATURE_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ORG_TITLE: v => v.trim(), BRANCH_NAME: v => v.trim(), TARGET_LAT: v => within(v, -90, 90), TARGET_LNG: v => within(v, -180, 180),
     RADIUS_METERS: v => within(v, 1, 100000), SHIFT_START: v => time.test(v), SHIFT_END: v => time.test(v), GRACE_MINS: v => within(v, 0, 600), LEAVE_CALENDAR_ID: v => v.length < 200, ACADEMIC_SESSION: v => /^\d{4}-\d{2}$/.test(v) };
   const keys = Object.keys(rules).filter(k => q[k] !== undefined);
   keys.forEach(k => { if (!rules[k](String(q[k]))) throw Error('Check the value of ' + k); });
@@ -643,6 +652,6 @@ function privateStudentPhoto(id,data){
 function studentScope(a,id){if(a.Role!=='ADMIN'&&(a.Role!=='TEACHER'||perms(a).can_edit_student_profiles!==true))throw Error('Student profile permission required');const list=users().filter(x=>x.Role==='STUDENT'&&(a.Role==='ADMIN'||classes(a).includes(x.Class_Or_Dept)));if(!id)return list;const u=list.find(x=>x.UserID===id);if(!u)throw Error('Student outside assigned classes');return u;}
 function studentList(a){return studentScope(a).map(x=>({id:x.UserID,name:x.FullName,cls:x.Class_Or_Dept}));}
 function studentDetail(a,q){const u=studentScope(a,q.userId),p=studentAdmission(u.UserID,currentSession());const sensitive=a.Role==='ADMIN'||perms(a).can_view_sensitive_students===true;const data={name:u.FullName,phone:u.Phone,email:u.Email,classes:u.Class_Or_Dept};for(const [k,v] of Object.entries(ADMISSION_MAP))if(sensitive||!['aadhaar','health','bank','ifsc','caste','casteCertificate','domicileCertificate'].includes(k))data[k]=p[v]||'';let photo='';if(p.PrivatePhotoID){const b=DriveApp.getFileById(p.PrivatePhotoID).getBlob();photo='data:'+b.getContentType()+';base64,'+Utilities.base64Encode(b.getBytes());}return {data,photo,sensitive};}
-function studentPatch(a,q){const u=studentScope(a,q.userId),session=currentSession(),p=studentAdmission(u.UserID,session),key=JSON.stringify([session,u.UserID]);const fields={photo:['photoData'],personal:['name','dob'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};const keys=fields[q.task];if(!keys)throw Error('Invalid update');if(q.task==='sensitive'&&a.Role!=='ADMIN'&&perms(a).can_view_sensitive_students!==true)throw Error('Sensitive access required');const patch={};for(const k of keys)if(Object.prototype.hasOwnProperty.call(q,k))patch[k]=q[k];if(q.task==='photo'){if(!patch.photoData)throw Error('Choose photo');p.PrivatePhotoID=privateStudentPhoto(u.UserID,patch.photoData);}else{for(const [k,v] of Object.entries(ADMISSION_MAP))if(k in patch){const value=String(patch[k]).trim();if(value.length>300)throw Error('Field too long');if(k==='aadhaar'&&value&&!/^\d{12}$/.test(value))throw Error('Invalid Aadhaar');if(k==='ifsc'&&value&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.toUpperCase()))throw Error('Invalid IFSC');if(['dob','enrollmentDate'].includes(k)&&value){const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value||value>fmt('yyyy-MM-dd'))throw Error('Invalid date');}p[v]=value;}if('name' in patch){if(!String(patch.name).trim())throw Error('Name required');u.FullName=String(patch.name).trim();}if('phone' in patch){if(!/^\d{10}$/.test(patch.phone))throw Error('Invalid phone');u.Phone=patch.phone;}if('email' in patch)u.Email=patch.email;for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(p[k]&&rows('Directory|Student_Admission',ADMISSION_FIELDS).some(r=>r[k]===p[k]&&JSON.parse(r.ID)[1]!==u.UserID))throw Error(k+' already registered');}
- save('Directory|Student_Admission',ADMISSION_FIELDS,{...p,_row:p.ID===key?p._row:undefined,ID:key,AcademicSession:session,SchoolName:'GURUKUL PRIMARY SCHOOL DEVTOLA',DISE:'23450120615',Class:u.Class_Or_Dept,StudentName:u.FullName,Phone:u.Phone,UpdatedBy:a.UserID,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss')});save(USERS,HEAD[USERS],u);audit(a,'STUDENT_PATCH',u.UserID+' '+q.task);return 'Student updated';}
+function studentPatch(a,q){const u=studentScope(a,q.userId),session=currentSession(),p=studentAdmission(u.UserID,session),key=u.UserID;const fields={photo:['photoData'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};const keys=fields[q.task];if(!keys)throw Error('Invalid update');if(q.task==='sensitive'&&a.Role!=='ADMIN'&&perms(a).can_view_sensitive_students!==true)throw Error('Sensitive access required');const patch={};for(const k of keys)if(Object.prototype.hasOwnProperty.call(q,k))patch[k]=q[k];if(q.task==='photo'){if(!patch.photoData)throw Error('Choose photo');p.PrivatePhotoID=privateStudentPhoto(u.UserID,patch.photoData);}else{for(const [k,v] of Object.entries(ADMISSION_MAP))if(k in patch){const value=String(patch[k]).trim();if(value.length>300)throw Error('Field too long');if(k==='bloodGroup'&&value&&!/^(A|B|AB|O)[+-]$/.test(value))throw Error('Invalid blood group');if(k==='aadhaar'&&value&&!/^\d{12}$/.test(value))throw Error('Invalid Aadhaar');if(k==='ifsc'&&value&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.toUpperCase()))throw Error('Invalid IFSC');if(['dob','enrollmentDate'].includes(k)&&value){const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value||value>fmt('yyyy-MM-dd'))throw Error('Invalid date');}p[v]=value;}if('name' in patch){if(!String(patch.name).trim())throw Error('Name required');u.FullName=String(patch.name).trim();}if('phone' in patch){if(!/^\d{10}$/.test(patch.phone))throw Error('Invalid phone');u.Phone=patch.phone;}if('email' in patch)u.Email=patch.email;for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(p[k]&&rows('Directory|Student_Admission',ADMISSION_FIELDS).some(r=>r[k]===p[k]&&admissionStudentId(r)!==u.UserID))throw Error(k+' already registered');}
+ saveStudentAdmission(u.UserID,p,p,a.UserID);save(USERS,HEAD[USERS],u);audit(a,'STUDENT_PATCH',u.UserID+' '+q.task);return 'Student updated';}
 function studentBulk(a,q){if(a.Role!=='ADMIN')throw Error('Admin only');if(!Array.isArray(q.students)||q.students.length>25||!q.students.length)throw Error('Submit 1–25 students');return q.students.map((r,i)=>{try{admitStudent(a,{...r,edit:false,photoData:undefined});return {row:i+1,ok:true};}catch(e){return {row:i+1,ok:false,error:e.message};}});}
