@@ -35,5 +35,5 @@ $('roll').onsubmit = async e => {
 };
 
 
-function updateRoll(){const rows=[...$('list').children], pending=rows.filter(r=>!r.querySelector('select').value).length, changed=rows.some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));$('rollSummary').textContent=`${rows.length-pending}/${rows.length} marked · ${pending} pending`; $('roll').lastElementChild.disabled=!!pending||!changed; $('all').hidden=!pending;}
+function updateRoll(){const rows=[...$('list').children], pending=rows.filter(r=>!r.querySelector('select').value).length, changed=rows.some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));$('rollSummary').textContent=`${rows.length-pending}/${rows.length} marked · ${pending} pending. ${pending?'Next: mark remaining students.':changed?'Next: submit attendance changes.':'Attendance saved; no further changes needed.'}`; $('roll').lastElementChild.disabled=!!pending||!changed; $('all').hidden=!pending;}
 $('list').addEventListener('input',updateRoll);

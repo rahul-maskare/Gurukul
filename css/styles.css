@@ -100,3 +100,18 @@ details{margin:6px 0}
  #perms{display:block;}#m-login form{grid-template-columns:1fr;}
  @media(max-width:600px){dialog form{grid-template-columns:minmax(0,1fr);}}
 }
+
+/* Final screen-only sizing contract: preserve DOM order and print styles. */
+@media screen {
+ :root{--field-height:46px;--field-radius:12px;--field-gap:12px}
+ input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]),select,textarea{box-sizing:border-box;min-width:0;max-width:100%;font:inherit;border:1px solid var(--line);border-radius:var(--field-radius);background:var(--card);color:var(--ink);padding:10px 12px}
+ input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]),select:not([multiple]){height:var(--field-height);min-height:var(--field-height);max-height:var(--field-height)}
+ input[type=file]{padding:6px 8px}input::file-selector-button{font:inherit;max-width:100%;border:0;border-radius:6px;padding:4px 8px}
+ textarea{min-height:92px;height:92px;resize:vertical;width:100%}
+ form label,dialog>label{min-width:0}form label>input:not([type=checkbox]):not([type=radio]),form label>select,form label>textarea,dialog>label>input,dialog>label>select{width:100%;flex:none}
+ .admission-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--field-gap);align-items:end}
+ .admission-grid label{min-width:0;align-content:end;gap:6px}
+ input[type=checkbox],input[type=radio]{width:20px;height:20px;min-width:20px;min-height:20px;flex:none;padding:0;accent-color:#168477}
+ .smart-next{display:block;font-weight:400;font-size:.85rem;line-height:1.4;opacity:.85}
+ @media(max-width:600px){.admission-grid{grid-template-columns:minmax(0,1fr)}form>input:not([type=checkbox]):not([type=radio]),form>select{flex:1 1 100%}}
+}
