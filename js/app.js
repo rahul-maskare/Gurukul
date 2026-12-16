@@ -49,7 +49,7 @@ async function enter(u) {
   $('pupil').hidden = !(u.role === 'ADMIN' || (u.perms?.can_admit_students === true && !u.perms.deny_admitStudent && !u.perms.deny_admissionClasses));
   $('admissionTile').hidden = $('pupil').hidden;
   dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
-  $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
+  $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role)||(u.role!=='ADMIN'&&(u.perms?.can_mark_student_attendance===false||!allowed('roster')||!allowed('mark'))); for(const el of document.querySelectorAll('[data-tab=class]'))el.hidden=$('teacher').hidden; for(const el of document.querySelectorAll('[data-tab=reports]'))el.hidden=!allowed('report');
   const today = new Date().toLocaleDateString('en-CA');
   $('override').elements.date.value = today;
   $('report').elements.month.value = today.slice(0, 7);
@@ -57,10 +57,13 @@ async function enter(u) {
   if (u.role !== 'STUDENT') await pickers();
   await refreshAttendance().catch(()=>{});
 }
-async function refreshAttendance(){ if(['ADMIN','STUDENT','PARENT'].includes(role)) return; const r=await api('status'); $('in').hidden=!!r['In Time']; $('out').hidden=!r['In Time']||!!r['Out Time']; }
+const allowed = action => role==='ADMIN'||signedInUser?.perms?.['deny_'+action]!==true;
+function renderAttendance(r){const checked=!!r['In Time'], ended=!!r['Out Time'], leave=['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('attendanceState').textContent=ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today'; if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
+async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
+
 $('in').onclick = run(async () => { const msg=await api('checkin', await gps()); await refreshAttendance(); return msg; });
 $('out').onclick = run(async () => await ask('Check out now?') ? api('checkout').then(async m=>{await refreshAttendance();return m;}) : '');
-$('leave').onsubmit = run(() => api('leave', form($('leave'))));
+$('leave').onsubmit = run(async()=>{const result=await api('leave',form($('leave')));$('m-leave').close();$('leave').reset();await refreshAttendance();return result;});
 for (const id of ['pupil', 'override', 'reset', 'holiday', 'config']) {
   const action = { pupil: 'admitStudent', user: 'saveUser', override: 'override', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
   $(id).onsubmit = run(async () => api(action, await withPhoto($(id))));
@@ -189,25 +192,25 @@ function updatePermUI(){
  if(!ready){$('permSave').disabled=true;return;}
  const p=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));
  const changed=boxes().filter(b=>b.checked!==permBaseline[b.name]).length;
- $('permGrants').textContent=boxes().filter(b=>!b.name.startsWith('deny_')&&b.checked).length;
- $('permDenials').textContent=boxes().filter(b=>b.name.startsWith('deny_')&&b.checked).length;
+ $('permGrants').textContent=boxes().filter(b=>b.checked).length;
+ $('permDenials').textContent=boxes().filter(b=>!b.checked).length;
  $('permChanges').textContent=changed; $('permSave').disabled=!changed; $('permReset').disabled=!changed;
  const notes=[];
- if(p.can_admit_students&&(p.deny_admitStudent||p.deny_admissionClasses))notes.push('Student registration is granted but blocked by a restriction.');
- if(p.can_mark_student_attendance&&(p.deny_roster||p.deny_mark))notes.push('Class roll call is granted but blocked by a restriction.');
- if(p.can_print_all_reports&&p.deny_report)notes.push('Report access is granted but reports are blocked.');
- if(p.MANUAL_REMOTE&&p.deny_checkin)notes.push('Remote check-in is granted but check-in is blocked.');
- if(p.can_edit_student_profiles&&(!p.can_admit_students||p.deny_admissionGet||p.deny_admitStudent))notes.push('Student profile editing also requires working admission access.');
+ if(p.can_admit_students&&(!p.allow_admitStudent||!p.allow_admissionClasses))notes.push('Student registration is granted but blocked by a restriction.');
+ if(p.can_mark_student_attendance&&(!p.allow_roster||!p.allow_mark))notes.push('Class roll call is granted but blocked by a restriction.');
+ if(p.can_print_all_reports&&!p.allow_report)notes.push('Report access is granted but reports are blocked.');
+ if(p.MANUAL_REMOTE&&!p.allow_checkin)notes.push('Remote check-in is granted but check-in is blocked.');
+ if(p.can_edit_student_profiles&&(!p.can_admit_students||!p.allow_admissionGet||!p.allow_admitStudent))notes.push('Student profile editing also requires working admission access.');
  if(p.can_mark_student_attendance&&u.role!=='TEACHER')notes.push('Roll call still requires the teacher role and assigned class.');
- if(p.deny_session)notes.push('Session refresh will be blocked; this can interrupt sign-in recovery.');
+ 
  $('permAdvice').textContent=notes.join(' ')||'No conflicting settings detected. Role and class rules still apply.';
  $('permAdvice').classList.toggle('perm-warning',notes.length>0);
 }
 $('permSearch').oninput=()=>{const sel=$('perms').elements.userId, keep=sel.value,q=$('permSearch').value.trim().toLowerCase();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.name,u.id,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(new Option('Choose a person',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';updatePermUI();};
-$('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name==='can_mark_student_attendance'?p[b.name]!==false:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
+$('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name.startsWith('allow_')?p['deny_'+b.name.slice(6)]!==true:b.name==='can_mark_student_attendance'?p[b.name]!==false:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
 boxes().forEach(b=>b.onchange=updatePermUI);
 $('permReset').onclick=()=>{if(permBaseline)boxes().forEach(b=>b.checked=permBaseline[b.name]);updatePermUI();};
-$('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').elements.userId.value||$('permSave').disabled)return;const result=await api('perms',form($('perms')));permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));updatePermUI();return result;});
+$('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').elements.userId.value||$('permSave').disabled)return;const result=await api('perms',{...form($('perms')),positivePermissions:true,access:Object.fromEntries(boxes().map(b=>[b.name,b.checked]))});permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));updatePermUI();return result;});
 
 function ask(text) {
   const box = $('ask');

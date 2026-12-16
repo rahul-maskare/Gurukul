@@ -218,7 +218,8 @@ function distance(a, b, c, d) {
 function checkin(u, q) {
   if (['ADMIN', 'STUDENT', 'PARENT'].includes(u.Role)) throw Error('Students and parents do not check in');
   const c = config(), t = today(u), remote = perms(u).MANUAL_REMOTE === true;
-  if (t.row['In Time']) throw Error('Already checked in today');
+  if (t.row['In Time'] || t.row['Out Time']) throw Error('Already checked in today');
+  if (['Absent','Comp-off','Half-Day','Leave'].includes(t.row.Mode)) throw Error('Leave already recorded. Ask admin to correct attendance.');
   const located = [q.lat, q.lng, q.accuracy].every(Number.isFinite);
   if (!located) throw Error('Location missing');
   const d = located ? distance(q.lat, q.lng, Number(c.TARGET_LAT), Number(c.TARGET_LNG)) : NaN;
@@ -242,12 +243,14 @@ function checkout(u) {
 }
 function leave(u, q) {
   if (u.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
-  if (u.Role === 'STUDENT') throw Error('Not available for students');
+  if (['STUDENT','PARENT'].includes(u.Role)) throw Error('Not available for this role');
   if (!['Absent','Comp-off','Half-Day'].includes(q.type) || !String(q.reason || '').trim()) throw Error('Choose a type and give a reason');
   const t = today(u);
+  if(t.row['In Time']||t.row['Out Time']) throw Error('Attendance already started. Ask admin for corrections.');
+  if(['Absent','Comp-off','Half-Day','Leave'].includes(t.row.Mode)) throw Error('Leave already recorded today');
   Object.assign(t.row, { Mode: q.type, Remarks: q.type + ': ' + q.reason });
   save(t.tab, STAFF, t.row);
-  users().filter(x => x.Role === 'ADMIN' && x.Email).forEach(a => MailApp.sendEmail(a.Email, 'Leave: ' + u.FullName, q.type + ' - ' + q.reason));
+  users().filter(x => x.Role === 'ADMIN' && x.Email).forEach(a => {try{MailApp.sendEmail(a.Email, 'Leave: ' + u.FullName, q.type + ' - ' + q.reason);}catch(e){logError('leave email',e);}});
   return 'Leave recorded';
 }
 function report(u, q) {
@@ -363,6 +366,7 @@ function mark(u, q) {
   const list = classList(u, q.cls), date = fmt('yyyy-MM-dd'), tab = monthTab('Students', new Date());
   const done = rows(tab, STUDENT).filter(r => r.Date === date);
   let saved = 0, failed = 0;
+  if(!Array.isArray(q.marks)||!q.marks.length||new Set(q.marks.map(m=>m.id)).size!==q.marks.length||q.marks.some(m=>!list.some(s=>s.UserID===m.id)||!['Present','Absent','Leave'].includes(m.status))) throw Error('Invalid or duplicate attendance entries');
   (q.marks || []).forEach(m => {
     const s = list.find(x => x.UserID === m.id);
     if (!s || !['Present','Absent','Leave'].includes(m.status)) return;
@@ -450,7 +454,7 @@ const ACTION_RULES = ["admissionClasses", "admissionGet", "admitStudent", "check
 function enforceAction(u,q) {
  if(u.Role === 'ADMIN') return;
  const p=perms(u), action=q.action;
- if(p['deny_'+action] === true) throw Error('Permission denied: '+action);
+ if(!['session','status','people'].includes(action) && p['deny_'+action] === true) throw Error('Permission denied: '+action);
 }
 
 const NOTES = ['Timestamp','Sender','TargetAudience','Title','Message','Channel','Status'];
@@ -462,7 +466,11 @@ function permissions(a, q) {
   if (u.Role === "ADMIN") throw Error("Administrator permissions cannot be restricted here");
   const p = perms(u);
   PERMS.forEach(k => p[k] = q[k] === 'on');
-  ACTION_RULES.forEach(k => { const key='deny_'+k; if(q[key]==='on') p[key]=true; else delete p[key]; });
+  if(q.positivePermissions===true && q.access && typeof q.access==='object'){
+    ACTION_RULES.forEach(k=>{const key='allow_'+k;if(typeof q.access[key]!=='boolean')return;if(q.access[key])delete p['deny_'+k];else p['deny_'+k]=true;});
+  }else{ACTION_RULES.forEach(k => { const key='deny_'+k; if(q[key]==='on') p[key]=true; else delete p[key]; });}
+  // Infrastructure access must not prevent users from loading their own session/status.
+  delete p.deny_session; delete p.deny_status; delete p.deny_people;
   u.Permissions_JSON = JSON.stringify(p);
   save('Users_&_Roles', HEAD['Users_&_Roles'], u);
   audit(a, 'PERMISSIONS', q.userId + ' updated');
