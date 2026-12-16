@@ -294,6 +294,9 @@ function admitStudent(a,q) {
   if(!id || safe(id)!==id || !name || !activeClasses().includes(cl)) throw Error('Valid student ID, name and class required');
   const old=users().find(x=>x.UserID===id);
   if(old && old.Role!=='STUDENT') throw Error('ID belongs to a staff account');
+  if(old && q.edit!==true) throw Error('Student ID already registered');
+  if(!old && q.edit===true) throw Error('Student not found');
+  if(!String(q.phone||'').trim()) throw Error('Parent mobile number required');
   if(old && a.Role!=='ADMIN' && perms(a).can_edit_student_profiles!==true) throw Error('Student edit permission required');
 
   const u=old||{UserID:id};

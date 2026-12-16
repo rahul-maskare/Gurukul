@@ -46,7 +46,7 @@ async function enter(u) {
   $('portal').hidden = false;
   $('staff').hidden = ['ADMIN','STUDENT','PARENT'].includes(u.role);
   $('admin').hidden = u.role !== 'ADMIN';
-  $('pupil').hidden = !(u.role === 'ADMIN' || (u.perms.can_admit_students && !u.perms.deny_admitStudent));
+  $('pupil').hidden = !(u.role === 'ADMIN' || (u.perms?.can_admit_students === true && !u.perms.deny_admitStudent && !u.perms.deny_admissionClasses));
   $('admissionTile').hidden = $('pupil').hidden;
   dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
   $('teacher').hidden = !['TEACHER', 'ADMIN'].includes(u.role);
@@ -245,7 +245,7 @@ function renderDirectory(){
  const q=$('directorySearch').value.trim().toLowerCase();
  const list=directoryUsers.filter(u=>(!select.value||String(u.role).toUpperCase()===select.value)&&[u.id,u.name,u.role,u.classes,u.cls,u.email,u.phone].join(' ').toLowerCase().includes(q));
  $('directoryCount').textContent=`${list.length} records`;
- $('directoryRows').replaceChildren(...list.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=async()=>{try{const record=u.role==='STUDENT'?await api('admissionGet',{userId:u.id}):null;const f=$(u.role==='STUDENT'?'pupil':'user');f.reset();for(const [k,v] of Object.entries({userId:u.id,name:u.name,role:u.role,email:u.email,phone:u.phone}))if(f.elements[k])f.elements[k].value=v??'';const assigned=String(u.classes||u.cls||'').split(',').map(x=>x.trim());for(const o of f.elements.classes.options)o.selected=assigned.includes(o.value);if(record){await loadAdmissionClasses();f.elements.classes.value=record.classes;const map={father:'Father',mother:'Mother',phone:'Phone',dob:'DOB',sssm:'Samagra',ifsc:'IFSC',bank:'BankAccount',enrollment:'Enrollment',enrollmentDate:'EnrollmentDate',roll:'Roll',pen:'PEN',apaar:'APAAR',address:'Address',caste:'Caste'};for(const [k,v] of Object.entries(map))if(f.elements[k])f.elements[k].value=record.profile[v]|| (k==='phone'?record.phone:'')||'';} $('m-directory').close();$(u.role==='STUDENT'?'m-pupil':'m-user').showModal();}catch(e){say(e.message);}};td.append(b);tr.append(td);return tr;}));
+ $('directoryRows').replaceChildren(...list.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=async()=>{try{const record=u.role==='STUDENT'?await api('admissionGet',{userId:u.id}):null;const f=$(u.role==='STUDENT'?'pupil':'user');f.reset();for(const [k,v] of Object.entries({userId:u.id,name:u.name,role:u.role,email:u.email,phone:u.phone}))if(f.elements[k])f.elements[k].value=v??'';const assigned=String(u.classes||u.cls||'').split(',').map(x=>x.trim());for(const o of f.elements.classes.options)o.selected=assigned.includes(o.value);if(record){f.dataset.editId=u.id;f.elements.userId.readOnly=true;$('registrationTitle').textContent='Edit student';$('registerStudentButton').textContent='Save changes';$('registrationMessage').textContent='';await loadAdmissionClasses();f.elements.classes.value=record.classes;const map={father:'Father',mother:'Mother',phone:'Phone',dob:'DOB',sssm:'Samagra',ifsc:'IFSC',bank:'BankAccount',enrollment:'Enrollment',enrollmentDate:'EnrollmentDate',roll:'Roll',pen:'PEN',apaar:'APAAR',address:'Address',caste:'Caste'};for(const [k,v] of Object.entries(map))if(f.elements[k])f.elements[k].value=record.profile[v]|| (k==='phone'?record.phone:'')||'';} $('m-directory').close();$(u.role==='STUDENT'?'m-pupil':'m-user').showModal();}catch(e){say(e.message);}};td.append(b);tr.append(td);return tr;}));
 }
 $('directoryRole').onchange=renderDirectory;$('directorySearch').oninput=renderDirectory;$('directoryFilter').onsubmit=e=>e.preventDefault();$('directoryRefresh').onclick=run(async()=>{await pickers();return 'Directory refreshed';});$('m-directory').addEventListener('toggle',e=>{if(e.newState==='open'&&role==='ADMIN')pickers().catch(err=>say(err.message));});
 function refreshClassManager(){const s=$('classExisting'),keep=s.value;s.replaceChildren(new Option('New class',''),...directoryClasses.map(c=>new Option(c,c)));s.value=directoryClasses.includes(keep)?keep:'';$('className').value=s.value;$('classDelete').disabled=true;$('className').disabled=!!s.value;}
@@ -255,4 +255,13 @@ $('classManager').onsubmit=run(()=>{if($('classExisting').value)throw Error('Exi
 $('classDelete').onclick=run(async()=>{if($('classExisting').value&&await ask('Delete this class?'))await changeClass('delete');});
 
 async function loadAdmissionClasses(){const sel=$('admissionClass'),keep=sel.value;const list=await api('admissionClasses');sel.replaceChildren(new Option('Choose class',''),...list.map(c=>new Option(c,c)));sel.value=list.includes(keep)?keep:'';}
-$('admissionTile').addEventListener('click',()=>loadAdmissionClasses().catch(e=>say(e.message)));
+$('admissionTile').addEventListener('click',async()=>{
+ const f=$('pupil');f.reset();f.elements.userId.readOnly=false;delete f.dataset.editId;
+ $('registrationTitle').textContent='Student Registration';$('registerStudentButton').textContent='Register student';$('registrationMessage').textContent='';
+ $('registerStudentButton').disabled=true;
+ try{await loadAdmissionClasses();$('registerStudentButton').disabled=false;}catch(e){$('registrationMessage').textContent=e.message;}
+});
+$('pupil').onsubmit=async e=>{
+ e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='Saving…';
+ try{const data=await withPhoto(f);data.edit=!!f.dataset.editId;const result=await api('admitStudent',data);m.textContent=result;say(result);f.reset();delete f.dataset.editId;f.elements.userId.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';$('roll').hidden=true;try{await pickers();}catch(err){m.textContent=result+' — refresh attendance list manually.';}}catch(err){m.textContent=err.message;}finally{b.disabled=false;}
+};
