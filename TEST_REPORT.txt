@@ -1,0 +1,93 @@
+PASS JavaScript and Apps Script syntax
+PASS Unique HTML IDs and all dialog targets exist
+PASS Module dependencies, platform separation and direct element bindings
+PASS Local assets, accessible browser viewport, Apps Script CSP and school identity
+PASS Responsive theme does not override print styles; private print and core controls present
+PASS valid admission and leading zero identifiers
+PASS invalid dates rejected
+PASS invalid phone and IFSC rejected
+PASS existing fields preserved
+PASS leave after check-in rejected
+PASS duplicate leave rejected
+PASS admin personal attendance rejected
+PASS Aadhaar optional and validated
+PASS bulk restricted to admin
+PASS profile scope requires explicit grant
+10 targeted tests passed
+PASS: 8 snapshot scope, school identity and photo reference assertions
+PASS valid accounts, student and inactive denied
+PASS wrong device, malformed token rejected
+PASS admin personal status/checkin/checkout/leave denied
+PASS teacher bootstrap scoped directory and roster
+PASS unassigned roster and mark rejected
+PASS mark valid roster changed rows; duplicate id rejected
+PASS absence email only on transition
+PASS GPS outside, invalid, inaccurate rejected; valid checkin
+PASS duplicate check-in and post-check-in leave denied
+PASS checkout and duplicate checkout
+PASS leave before attendance prevents check-in and repeat
+PASS class add and duplicate protected
+PASS staff registration, selective contact and password preservation
+PASS admin cannot deactivate or demote own account
+PASS new admission no password and leading-zero fields
+PASS ungranted admissions and unauthorized profile/print
+PASS sensitive hidden; selective update preserves untouched name, photo
+PASS ID card central fields and latest photo only
+PASS student bulk per-row and admin-only
+PASS admin correction readback and strict invalid date/time
+PASS holiday upsert; report half-day and missing student rows
+PASS class/status update creates no extra student, preserves historic class
+PASS positive permission grant and explicit denial persist
+PASS saved session renews with current account and scoped snapshot
+PASS expired or tampered saved token cannot restore
+PASS device reset invalidates prior teacher session
+26 integration scenarios passed (real route logic, in-memory fixture).
+(node:137) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS Administrator never receives staff check-in tab
+PASS Teacher sees roll call, but deny rules remove it from every navigation surface
+PASS Employee and parent see only allowed sections
+PASS Back returns to previous permitted screen
+PASS Navigation refuses unknown or revoked sections
+PASS Home resets navigation history
+PASS Staff start of day points to check-in options only
+PASS Checked-in staff gets checkout guidance without executing any write
+PASS Completed staff attendance prioritizes the largest outstanding class
+PASS Admin pending class is suggested, never personal attendance
+PASS Revoked roll call does not appear in recommendations
+PASS No authorized feature produces no fabricated recommendation
+PASS School-day boundary uses India time rather than UTC
+PASS Previous-day snapshot cannot produce a daily roll-call recommendation
+14 navigation and recommendation cases passed
+(node:145) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS Prevalidated initial session enters portal without another server call
+PASS Page recreation restores saved token before portal opens
+PASS No valid token requires login
+PASS Offline restore keeps token and does not open portal
+PASS Retry restores without entering credentials
+PASS Server invalidation requires login and never exposes portal
+PASS Rapid retry cannot start another restore or dashboard
+7 startup cases passed
+(node:153) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS No saved account rejects protected requests
+PASS Login preserves existing browser device, stores session not password and uses compatible Apps Script JSON
+PASS Scoped login snapshot eliminates repeat directory and roster network calls
+PASS Cache returns detached data
+PASS Private detail and card requests are fresh; other class denied
+PASS Reopening restores and renews session without password
+PASS Offline restore preserves remembered login
+PASS Unexpected HTML and server errors handled
+PASS Browser location forwards coordinates and accuracy
+PASS One blocking loader across nested operations
+PASS Background refresh coalesces requests
+PASS Concurrent identical reads are deduplicated
+PASS Successful write refreshes scoped snapshot and roster
+PASS Uncertain writes are not automatically retried; loader clears
+PASS Manual sync recovery updates freshness
+PASS Logout removes token; remembered ID and device survive
+PASS Invalid saved session cannot access dashboard
+PASS CSV and TSV preserve quoted names and leading zeros; duplicate headers rejected
+18 browser transport/frontend scenarios passed.
+ALL LOCAL CHECKS PASSED. Live Apps Script and physical browser printing remain deployment acceptance checks.

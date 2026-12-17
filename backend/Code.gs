@@ -108,7 +108,7 @@ function save(name, head, obj) {
   obj._row = row;
 }
 const SCHOOL_NAME = 'Gurukul School Devtola';
-const config = () => ({...Object.fromEntries(rows('Config').map(r => [r.Key, r.Value])), ORG_TITLE:SCHOOL_NAME, ID_CARD_NAME:SCHOOL_NAME});
+const config = () => ({...Object.fromEntries(rows('Config').map(r => [r.Key, r.Value])), ORG_TITLE:SCHOOL_NAME, ID_CARD_NAME:SCHOOL_NAME, DISE_CODE:'23450120615'});
 const users = () => rows('Users_&_Roles');
 const audit = (u, action, d) => sheet('Audit_Log', HEAD.Audit_Log).appendRow([new Date(), u.UserID, u.Role, action, safe(d)]);
 
@@ -168,6 +168,8 @@ function route(q) {
     case 'bootstrap': return bootstrap(u);
     case 'classManage': admin(); return manageClass(u,q);
     case 'override': admin(); return override(u, q);
+    case 'attendanceGet': admin(); return attendanceGet(u,q);
+    case 'studentAdminUpdate': admin(); return studentAdminUpdate(u,q);
     case 'roster': return roster(u, q);
     case 'mark': return mark(u, q);
     case 'session': return {...session(u), snapshot:bootstrap(u)};
@@ -187,7 +189,7 @@ function route(q) {
     case 'saveUser': admin(); return saveUser(u, q);
     case 'perms': admin(); return permissions(u, q);
     case 'resetDevice': admin(); return resetDevice(u, q);
-    case 'holiday': admin(); save('Holidays', HEAD.Holidays, { Date: q.date, Type: q.type, Note: q.note }); audit(u, 'HOLIDAY', q.date); return 'Holiday saved';
+    case 'holiday': admin(); return saveHoliday(u,q);
     case 'config': admin(); return setConfig(u, q);
   }
   throw Error('Unknown action');
@@ -223,7 +225,7 @@ function bootstrap(u){
  const p=perms(u), admin=u.Role==='ADMIN', directory=people(u), c=config();
  const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
  if(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses))out.admissionClasses=activeClasses();
- if((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList)out.studentList=studentList(u);
+ if(admin||((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList))out.studentList=studentList(u);
  if((admin||u.Role==='TEACHER'&&p.can_mark_student_attendance!==false)&&!p.deny_roster&&!p.deny_mark){for(const cls of directory.classes)out.rosters[cls]=roster(u,{cls});}
  return out;
 }
@@ -243,8 +245,10 @@ function checkin(u, q) {
   if (t.row['In Time'] || t.row['Out Time']) throw Error('Already checked in today');
   if (['Absent','Comp-off','Half-Day','Leave'].includes(t.row.Mode)) throw Error('Leave already recorded. Ask admin to correct attendance.');
   const located = [q.lat, q.lng, q.accuracy].every(Number.isFinite);
-  if (!located) throw Error('Location missing');
-  const d = located ? distance(q.lat, q.lng, Number(c.TARGET_LAT), Number(c.TARGET_LNG)) : NaN;
+  if (!located || q.lat < -90 || q.lat > 90 || q.lng < -180 || q.lng > 180 || q.accuracy < 0) throw Error('Invalid or missing location');
+  const [targetLat,targetLng,radius] = [c.TARGET_LAT,c.TARGET_LNG,c.RADIUS_METERS].map(Number);
+  if (![targetLat,targetLng,radius].every(Number.isFinite) || Math.abs(targetLat)>90 || Math.abs(targetLng)>180 || radius<=0) throw Error('Invalid school geofence configuration. Contact admin.');
+  const d = distance(q.lat, q.lng, targetLat, targetLng);
   if (!remote && (q.accuracy > 150 || d > Number(c.RADIUS_METERS)))
     throw Error('Outside geofence: ' + Math.round(d) + ' m away, GPS accuracy ' + Math.round(q.accuracy) + ' m');
   const [h, m] = c.SHIFT_START.split(':').map(Number);
@@ -255,10 +259,12 @@ function checkin(u, q) {
 }
 const mins = s => { const [, h, m, p] = s.match(/(\d+):(\d+) (\w+)/); return (h % 12 + (p === 'PM' ? 12 : 0)) * 60 + Number(m); };
 function checkout(u) {
-  if (u.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
+  if (['ADMIN','STUDENT','PARENT'].includes(u.Role)) throw Error('Personal attendance is disabled for this role');
   const t = today(u), r = t.row;
   if (!r['In Time'] || r['Out Time']) throw Error('No open check-in today');
+  if (['Absent','Comp-off','Leave'].includes(r.Mode)) throw Error('Leave is already recorded');
   r['Out Time'] = fmt('hh:mm a');
+  if(mins(r['Out Time'])<mins(r['In Time']))throw Error('Checkout precedes check-in; ask admin to correct attendance');
   r['Total Hours'] = ((mins(r['Out Time']) - mins(r['In Time'])) / 60).toFixed(2);
   save(t.tab, STAFF, r);
   audit(u,'CHECK_OUT',r.Date); return {message:'Checked out at '+r['Out Time'],attendance:r};
@@ -280,14 +286,14 @@ function report(u, q) {
   const id = q.userId || u.UserID;
   const who = users().find(x => x.UserID === id);
   if (!who) throw Error('User not found');
-  if (who.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
+  if (['ADMIN','PARENT'].includes(who.Role)) throw Error('Attendance is disabled for this role');
   const student = who.Role === 'STUDENT';
-  if (id !== u.UserID && u.Role !== 'ADMIN' && !perms(u).can_print_all_reports && !(student && u.Role === 'TEACHER' && classes(u).includes(who.Class_Or_Dept))) throw Error('Not allowed');
+  if (id !== u.UserID && u.Role !== 'ADMIN' && perms(u).can_print_all_reports!==true && !(student && who.Active==='TRUE' && u.Role === 'TEACHER' && classes(u).includes(who.Class_Or_Dept))) throw Error('Not allowed');
   const [y, m] = q.month.split('-').map(Number), c = config(), hol = rows('Holidays');
   if (y < 2020 || y > Number(fmt('yyyy')) + 1) throw Error('Choose a valid year');
   const first = new Date(y, m - 1, 1, 12);
   const recs = student ? rows(monthTab('Students', first), STUDENT).filter(r => r.StudentID === id) : rows(monthTab('Staff', first), STAFF).filter(r => r.UserID === id);
-  const sum = { total: new Date(y, m, 0).getDate(), Present: 0, Absent: 0, Holiday: 0, 'Week Off': 0, 'Comp-off': 0, Leave: 0 };
+  const sum = { total: new Date(y, m, 0).getDate(), Present: 0, Absent: 0, Holiday: 0, 'Week Off': 0, 'Comp-off': 0, Leave: 0, 'Half-Day':0 };
   const days = [];
   for (let n = 1; n <= sum.total; n++) {
     const d = new Date(y, m - 1, n, 12), iso = fmt('yyyy-MM-dd', d);
@@ -296,7 +302,7 @@ function report(u, q) {
     const off = h ? h.Type : d.getDay() === 0 ? 'Week Off' : '';
     let status = '';
     if (r.Status) status = r.Status;
-    else if (r.Mode === 'Comp-off' || r.Mode === 'Absent') status = r.Mode;
+    else if (['Comp-off','Absent','Half-Day','Leave'].includes(r.Mode)) status = r.Mode;
     else if (r['In Time']) status = 'Present';
     else if (off) status = off;
     else if (!student && iso < fmt('yyyy-MM-dd')) status = 'Absent';
@@ -305,7 +311,7 @@ function report(u, q) {
   }
   sum.total=days.length;
   const marked = sum.Present + sum.Absent + sum.Leave;
-  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:who.PhotoUrl,role:who.Role}, days, sum };
+  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:student?(q.skipPhoto?'':centralStudentPhoto(who,studentAdmission(who.UserID,currentSession()))):who.PhotoUrl,role:who.Role}, days, sum };
 }
 function requireAdmission(u) {
   if (u.Role !== 'ADMIN' && (perms(u).can_admit_students !== true || perms(u).deny_admitStudent === true)) throw Error('Admission permission required');
@@ -400,7 +406,7 @@ const STUDENT = ['Date','Day','Class','StudentID','StudentName','Status','Marked
 const classes = u => [...new Set(String(u.Class_Or_Dept || '').split(',').map(x => x.trim()).filter(Boolean).concat(u.Role==='TEACHER'?activeTemporary().filter(r=>r.TeacherID===u.UserID).map(r=>r.Class):[]))];
 function classList(u, cls) {
   const allowed = u.Role === 'ADMIN' || (u.Role === 'TEACHER' && classes(u).includes(cls) && perms(u).can_mark_student_attendance !== false);
-  if (!allowed) throw Error('You are not assigned to this class');
+  if (!allowed || !activeClasses().includes(cls)) throw Error('You are not assigned to this class');
   return users().filter(x => x.Role === 'STUDENT' && x.Active === 'TRUE' && x.Class_Or_Dept === cls);
 }
 function roster(u, q) {
@@ -422,7 +428,7 @@ function mark(u, q) {
     const old = done.find(x => x.StudentID === m.id) || {};
     if(old.Status===m.status && String(old.Remarks||'')===String(m.remarks||''))return;
     const alert = m.status === 'Absent' && old.Status !== 'Absent' && s.Email;
-    save(tab, STUDENT, { _row: old._row, Date: date, Day: fmt('EEEE'), Class: q.cls, StudentID: m.id, StudentName: '', Status: m.status, MarkedBy_Teacher: u.UserID, Remarks: m.remarks });
+    save(tab, STUDENT, { _row: old._row, Date: date, Day: fmt('EEEE'), Class: old.Class || q.cls, StudentID: m.id, StudentName: '', Status: m.status, MarkedBy_Teacher: u.UserID, Remarks: m.remarks });
     saved++;
     if (alert) try { MailApp.sendEmail(s.Email, 'Absence: ' + s.FullName, s.FullName + ' was marked absent on ' + fmt('dd-MM-yyyy') + '.'); } catch (e) { failed++; }
   });
@@ -436,7 +442,7 @@ function manageClass(u,q){const list=classRecords(),name=String(q.name||'').trim
 
 const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : String(v).trim();
 function people(u) {
-  const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports;
+  const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports===true;
   const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
   return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : own };
 }
@@ -464,8 +470,10 @@ function importUsers(a, q) {
 function override(a, q) {
   const who = users().find(x => x.UserID === q.userId);
   if (!who) throw Error('User not found');
-  if (who.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw Error('Choose a date');
+  if (['ADMIN','PARENT'].includes(who.Role)) throw Error('Attendance is disabled for this role');
+  if (!validDate(q.date)) throw Error('Choose a valid date');
+  for(const key of ['in','out'])if(q[key]&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(q[key]))throw Error('Invalid time');
+  if(q.reason!==undefined&&!String(q.reason).trim())throw Error('Correction reason required');
   if (q.date > fmt('yyyy-MM-dd') && (q.in || q.out || q.status === 'Present')) throw Error('Cannot mark attendance in the future');
   const [y, m, n] = q.date.split('-').map(Number), d = new Date(y, m - 1, n, 12);
   const student = who.Role === 'STUDENT', head = student ? STUDENT : STAFF;
@@ -478,7 +486,7 @@ function override(a, q) {
   } else {
     const t = v => { if (!v) return ''; const [h, mi] = v.split(':').map(Number); return String(h % 12 || 12).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
     Object.assign(r, { UserID: who.UserID, Name: who.FullName, Role: who.Role });
-    if (q.status === 'Leave') throw Error('For staff use Absent, Comp-off or Half-Day');
+    if (!['','Present','Absent','Comp-off','Half-Day'].includes(q.status||'')) throw Error('Choose a valid staff status');
     if (q.status === 'Absent' || q.status === 'Comp-off') Object.assign(r, { 'In Time': '', 'Out Time': '', 'Total Hours': '', Mode: q.status, Remarks: q.remarks || q.status });
     else {
       const c = config(), fill = q.status === 'Present' && !r['In Time'] && !q.in;
@@ -493,13 +501,15 @@ function override(a, q) {
     }
   }
   save(tab, head, r);
-  audit(a, 'OVERRIDE', who.UserID + ' ' + q.date + ' before: ' + before);
+  audit(a, 'OVERRIDE', who.UserID + ' ' + q.date + ' reason: ' + String(q.reason||q.remarks||'legacy correction').slice(0,100));
+  audit(a,'OVERRIDE_BEFORE',who.UserID+' '+q.date+' '+before);
+  audit(a,'OVERRIDE_AFTER',who.UserID+' '+q.date+' '+JSON.stringify(r));
   return 'Attendance updated';
 }
 
 const PERMS = ['can_admit_students','can_mark_student_attendance','can_edit_student_profiles','can_view_sensitive_students','can_print_student_cards','can_print_all_reports','MANUAL_REMOTE'];
 const perms = u => { try { const p = JSON.parse(u.Permissions_JSON || '{}'); if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error(); return p; } catch(e) { throw Error('Invalid permissions. Contact administrator.'); } };
-const ACTION_RULES = ["admissionClasses", "admissionGet", "admitStudent", "checkin", "checkout", "classManage", "config", "holiday", "import", "leave", "mark", "override", "people", "perms", "report", "resetDevice", "roster", "saveUser", "session", "status"];
+const ACTION_RULES = ["studentList","studentDetail","studentPatch","studentCard","admissionClasses", "admissionGet", "admitStudent", "checkin", "checkout", "classManage", "config", "holiday", "import", "leave", "mark", "override", "people", "perms", "report", "resetDevice", "roster", "saveUser", "session", "status"];
 
 function enforceAction(u,q) {
  if(u.Role === 'ADMIN') return;
@@ -644,7 +654,7 @@ function health() {
     errors: rows('Error_Log', ERRH).length, failedLogins: rows('Login_Log', LOGH).filter(r => r.Result === 'FAIL').length, lastBackup: props().getProperty('LAST_BACKUP') || 'never' };
 }
 
-function yearlyReport(u,q){const y=String(q.month);if(!/^\d{4}$/.test(y)||Number(y)<2020||Number(y)>Number(fmt('yyyy')))throw Error('Choose a valid year');const reports=Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0')).filter(m=>m<=fmt('yyyy-MM')).map(month=>report(u,{...q,month,type:'monthly'}));const out={...reports[0],days:reports.flatMap(r=>r.days),sum:{}};Object.keys(reports[0].sum).forEach(k=>out.sum[k]=reports.reduce((n,r)=>n+r.sum[k],0));const n=out.sum.Present+out.sum.Absent+out.sum.Leave;out.percent=n?Math.round(100*out.sum.Present/n):null;return out;}
+function yearlyReport(u,q){const y=String(q.month);if(!/^\d{4}$/.test(y)||Number(y)<2020||Number(y)>Number(fmt('yyyy')))throw Error('Choose a valid year');const reports=Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0')).filter(m=>m<=fmt('yyyy-MM')).map((month,i)=>report(u,{...q,month,type:'monthly',skipPhoto:i!==0}));const out={...reports[0],days:reports.flatMap(r=>r.days),sum:{}};Object.keys(reports[0].sum).forEach(k=>out.sum[k]=reports.reduce((n,r)=>n+r.sum[k],0));const n=out.sum.Present+out.sum.Absent+out.sum.Leave;out.percent=n?Math.round(100*out.sum.Present/n):null;return out;}
 
 function classLinked(name){return true; /* Protect historical class names and archived records. */ }
 
@@ -663,11 +673,36 @@ function privateStudentPhoto(id,data){
 }
 function canEditStudent(a){return a.Role==='ADMIN'||(a.Role==='TEACHER'&&perms(a).can_edit_student_profiles===true);}
 function canPrintStudent(a){return a.Role==='ADMIN'||perms(a).can_print_student_cards===true;}
-function studentScope(a,id,mode){if(!(mode==='print'?canPrintStudent(a):mode==='list'?(canEditStudent(a)||canPrintStudent(a)):canEditStudent(a)))throw Error('Student permission required');const own=classes(a);const list=users().filter(x=>x.Role==='STUDENT'&&(a.Role==='ADMIN'||own.includes(x.Class_Or_Dept)));if(!id)return list;const u=list.find(x=>x.UserID===id);if(!u)throw Error('Student outside assigned classes');return u;}
+function studentScope(a,id,mode){if(!(mode==='print'?canPrintStudent(a):mode==='list'?(canEditStudent(a)||canPrintStudent(a)):canEditStudent(a)))throw Error('Student permission required');const own=classes(a);const list=users().filter(x=>x.Role==='STUDENT'&&(a.Role==='ADMIN'||(x.Active==='TRUE'&&own.includes(x.Class_Or_Dept))));if(!id)return list;const u=list.find(x=>x.UserID===id);if(!u)throw Error('Student outside assigned classes');return u;}
 function centralStudentPhoto(u,p){if(p.PrivatePhotoID){const b=DriveApp.getFileById(p.PrivatePhotoID).getBlob();return 'data:'+b.getContentType()+';base64,'+Utilities.base64Encode(b.getBytes());}return u.PhotoUrl||'';}
 function studentCard(a,q){if(!q.userId)throw Error('Select student');const u=studentScope(a,q.userId,'print'),p=studentAdmission(u.UserID,currentSession());let photo='';photo=centralStudentPhoto(u,p);return {data:{name:u.FullName,phone:u.Phone,father:p[ADMISSION_MAP.father]||'',dob:p[ADMISSION_MAP.dob]||'',bloodGroup:p[ADMISSION_MAP.bloodGroup]||'',address:p[ADMISSION_MAP.address]||''},photo};}
 function studentList(a){return studentScope(a,null,'list').map(x=>({id:x.UserID,name:x.FullName,cls:x.Class_Or_Dept}));}
-function studentDetail(a,q){const u=studentScope(a,q.userId),p=studentAdmission(u.UserID,currentSession());const sensitive=a.Role==='ADMIN'||perms(a).can_view_sensitive_students===true;const data={name:u.FullName,phone:u.Phone,email:u.Email,classes:u.Class_Or_Dept};for(const [k,v] of Object.entries(ADMISSION_MAP))if(sensitive||!['aadhaar','health','bank','ifsc','caste','casteCertificate','domicileCertificate'].includes(k))data[k]=p[v]||'';let photo='';photo=centralStudentPhoto(u,p);return {data,photo,sensitive,cardAllowed:canPrintStudent(a)&&!perms(a).deny_studentCard};}
-function studentPatch(a,q){const u=studentScope(a,q.userId),session=currentSession(),p=studentAdmission(u.UserID,session),key=u.UserID;const fields={photo:['photoData'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};const keys=fields[q.task];if(!keys)throw Error('Invalid update');if(q.task==='sensitive'&&a.Role!=='ADMIN'&&perms(a).can_view_sensitive_students!==true)throw Error('Sensitive access required');const patch={};for(const k of keys)if(Object.prototype.hasOwnProperty.call(q,k))patch[k]=q[k];if(q.task==='photo'){if(!patch.photoData)throw Error('Choose photo');p.PrivatePhotoID=privateStudentPhoto(u.UserID,patch.photoData);}else{for(const [k,v] of Object.entries(ADMISSION_MAP))if(k in patch){const value=String(patch[k]).trim();if(value.length>300)throw Error('Field too long');if(k==='bloodGroup'&&value&&!/^(A|B|AB|O)[+-]$/.test(value))throw Error('Invalid blood group');if(k==='aadhaar'&&value&&!/^\d{12}$/.test(value))throw Error('Invalid Aadhaar');if(k==='ifsc'&&value&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.toUpperCase()))throw Error('Invalid IFSC');if(['dob','enrollmentDate'].includes(k)&&value){const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value||value>fmt('yyyy-MM-dd'))throw Error('Invalid date');}p[v]=value;}if('name' in patch){if(!String(patch.name).trim())throw Error('Name required');u.FullName=String(patch.name).trim();}if('phone' in patch){if(!/^\d{10}$/.test(patch.phone))throw Error('Invalid phone');u.Phone=patch.phone;}if('email' in patch)u.Email=patch.email;for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(p[k]&&rows('Directory|Student_Admission',ADMISSION_FIELDS).some(r=>r[k]===p[k]&&admissionStudentId(r)!==u.UserID))throw Error(k+' already registered');}
+function studentDetail(a,q){const u=studentScope(a,q.userId),p=studentAdmission(u.UserID,currentSession());const sensitive=a.Role==='ADMIN'||perms(a).can_view_sensitive_students===true;const data={name:u.FullName,phone:u.Phone,email:u.Email,classes:u.Class_Or_Dept,active:u.Active==='TRUE'};for(const [k,v] of Object.entries(ADMISSION_MAP))if(sensitive||!['aadhaar','health','bank','ifsc','caste','casteCertificate','domicileCertificate'].includes(k))data[k]=p[v]||'';let photo='';photo=centralStudentPhoto(u,p);return {data,photo,sensitive,cardAllowed:canPrintStudent(a)&&(a.Role==='ADMIN'||!perms(a).deny_studentCard)};}
+function studentPatch(a,q){const u=studentScope(a,q.userId),session=currentSession(),p=studentAdmission(u.UserID,session),key=u.UserID;const fields={photo:['photoData'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};const keys=fields[q.task];if(!keys)throw Error('Invalid update');if(q.task==='sensitive'&&a.Role!=='ADMIN'&&perms(a).can_view_sensitive_students!==true)throw Error('Sensitive access required');const patch={};for(const k of keys)if(Object.prototype.hasOwnProperty.call(q,k))patch[k]=q[k];if(q.task==='photo'){if(!patch.photoData)throw Error('Choose photo');p.PrivatePhotoID=privateStudentPhoto(u.UserID,patch.photoData);}else{for(const [k,v] of Object.entries(ADMISSION_MAP))if(k in patch){const value=String(patch[k]).trim();if(value.length>300)throw Error('Field too long');if(k==='bloodGroup'&&value&&!/^(A|B|AB|O)[+-]$/.test(value))throw Error('Invalid blood group');if(k==='aadhaar'&&value&&!/^\d{12}$/.test(value))throw Error('Invalid Aadhaar');if(k==='ifsc'&&value&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value.toUpperCase()))throw Error('Invalid IFSC');if(['dob','enrollmentDate'].includes(k)&&value){const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value||value>fmt('yyyy-MM-dd'))throw Error('Invalid date');}p[v]=k==='ifsc'?value.toUpperCase():value;}if(p.DOB&&p.EnrollmentDate&&p.EnrollmentDate<p.DOB)throw Error('Admission date precedes birth');if(['personal','contact'].includes(q.task)){for(const k of ['Father','Mother','DOB'])if(!p[k]&&Object.keys(ADMISSION_MAP).some(x=>ADMISSION_MAP[x]===k&&x in patch))throw Error(k+' required');}if('name' in patch){if(!String(patch.name).trim())throw Error('Name required');u.FullName=String(patch.name).trim();}if('phone' in patch){if(!/^\d{10}$/.test(patch.phone))throw Error('Invalid phone');u.Phone=patch.phone;}if('email' in patch)u.Email=patch.email;for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(p[k]&&rows('Directory|Student_Admission',ADMISSION_FIELDS).some(r=>r[k]===p[k]&&admissionStudentId(r)!==u.UserID))throw Error(k+' already registered');}
  saveStudentAdmission(u.UserID,p,p,a.UserID);save(USERS,HEAD[USERS],u);audit(a,'STUDENT_PATCH',u.UserID+' '+q.task);return 'Student updated';}
 function studentBulk(a,q){if(a.Role!=='ADMIN')throw Error('Admin only');if(!Array.isArray(q.students)||q.students.length>25||!q.students.length)throw Error('Submit 1–25 students');return q.students.map((r,i)=>{try{admitStudent(a,{...r,edit:false,photoData:undefined});return {row:i+1,ok:true};}catch(e){return {row:i+1,ok:false,error:e.message};}});}
+
+// Android parity extensions; all retain the existing canonical sheets and API envelope.
+function validDate(value){const v=String(value||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v;}
+function saveHoliday(a,q){
+ if(a.Role!=='ADMIN')throw Error('Admin only');
+ if(!validDate(q.date)||!['Holiday','Week Off'].includes(q.type))throw Error('Choose a valid date and holiday type');
+ const old=rows('Holidays',HEAD.Holidays).filter(r=>r.Date===q.date).pop()||{};
+ save('Holidays',HEAD.Holidays,{_row:old._row,Date:q.date,Type:q.type,Note:q.note||''});audit(a,'HOLIDAY',q.date);return 'Holiday saved';
+}
+function attendanceGet(a,q){
+ if(a.Role!=='ADMIN')throw Error('Admin only');
+ if(!validDate(q.date))throw Error('Choose a valid date');
+ const who=users().find(x=>x.UserID===q.userId);if(!who||['ADMIN','PARENT'].includes(who.Role))throw Error('Select an eligible person');
+ const student=who.Role==='STUDENT',parts=q.date.split('-').map(Number),d=new Date(parts[0],parts[1]-1,parts[2],12);
+ const row=rows(monthTab(student?'Students':'Staff',d),student?STUDENT:STAFF).find(r=>r.Date===q.date&&r[student?'StudentID':'UserID']===who.UserID);
+ return {student,found:!!row,record:row||{}};
+}
+function studentAdminUpdate(a,q){
+ if(a.Role!=='ADMIN')throw Error('Admin only');
+ const u=users().find(x=>x.UserID===q.userId&&x.Role==='STUDENT');if(!u)throw Error('Student not found');
+ if(!activeClasses().includes(q.classes)||!['TRUE','FALSE'].includes(q.active)||!String(q.reason||'').trim())throw Error('Choose class, status and reason');
+ const old=u.Class_Or_Dept+' '+u.Active;
+ u.Class_Or_Dept=q.classes;u.Active=q.active;save(USERS,HEAD[USERS],u);audit(a,'STUDENT_CLASS_STATUS',u.UserID+' '+old+' -> '+q.classes+' '+q.active+'; '+String(q.reason).slice(0,100));
+ return 'Student class/status updated';
+}

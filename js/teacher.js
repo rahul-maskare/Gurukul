@@ -3,9 +3,13 @@ const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '';
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
+export function hasUnsavedRoll(){
+ return !$('roll').hidden&&[...$('list').children].some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));
+}
 
 $('load').onsubmit = async e => {
   e.preventDefault();
+  if(hasUnsavedRoll()&&!confirm('Discard unsaved attendance changes and reload the class?'))return;
   cls = new FormData($('load')).get('cls').trim();
   $('roll').hidden = true;
   say('');
@@ -26,11 +30,15 @@ $('load').onsubmit = async e => {
   } catch (err) { say(err.message); }
 };
 $('all').onclick = () => { $('list').querySelectorAll('select').forEach(s => {if(!s.value)s.value='Present';});updateRoll(); };
-$('load').oninput = () => $('roll').hidden = true;
+$('load').elements.cls.onchange = e => {
+  if(hasUnsavedRoll()&&!confirm('Discard unsaved attendance changes and switch class?')){e.target.value=cls;return;}
+  $('roll').hidden=true;
+};
 $('roll').onsubmit = async e => {
   e.preventDefault();
   const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value }));
   say('');
+  if(marks.some(m=>!m.status)){say('Mark all pending students before submitting.');return;}
   try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length)return; say(await api('mark', { cls, marks:changed })); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
 };
 

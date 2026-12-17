@@ -1,0 +1,44 @@
+const TABS=['home','mine','class','reports','office'];
+export const TAB_LABELS={home:'Home',mine:'My attendance',class:'Student attendance',reports:'Reports',office:'Administration'};
+// Shared tab access model; role/permissions remain enforced by Apps Script.
+export function allowedTabs(role,p={}){
+ const admin=role==='ADMIN',allow=k=>admin||p['deny_'+k]!==true;
+ const mine=!['','ADMIN','STUDENT','PARENT'].includes(role);
+ return {home:true,mine,class:admin||(role==='TEACHER'&&p.can_mark_student_attendance!==false&&allow('roster')&&allow('mark')),reports:!!role&&role!=='STUDENT'&&allow('report')&&(role!=='PARENT'||p.can_print_all_reports===true),office:admin};
+}
+export function createNavigation(){
+ let access={home:true},current='home',history=[];
+ const permitted=name=>TABS.includes(name)&&access[name]===true;
+ return {
+  current:()=>current,
+  setAccess(next){access={...next,home:true};history=history.filter(permitted);if(!permitted(current)){current='home';history=[];}return current;},
+  go(name){if(!permitted(name)||name===current)return false;if(name==='home')history=[];else {history.push(current);if(history.length>12)history.shift();}current=name;return true;},
+  back(){if(current==='home')return false;while(history.length){const prev=history.pop();if(permitted(prev)&&prev!==current){current=prev;return true;}}current='home';return true;}
+ };
+}
+function pendingClass(rosters){
+ return Object.entries(rosters||{}).map(([cls,students])=>({cls,total:Array.isArray(students)?students.length:0,pending:Array.isArray(students)?students.filter(s=>!s.status).length:0})).filter(v=>v.pending>0).sort((a,b)=>b.pending-a.pending||a.cls.localeCompare(b.cls))[0];
+}
+export function sameSchoolDay(last,now=Date.now()){
+ if(!last)return false;
+ const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
+ return fmt.format(new Date(last))===fmt.format(new Date(now));
+}
+// Pure local recommendations; no automatic check-in, checkout, or changes to records.
+export function nextAction({role,permissions={},attendance,rosters={},admission=false,manage=false,dayCurrent=true}){
+ const t=allowedTabs(role,permissions),allow=k=>role==='ADMIN'||permissions['deny_'+k]!==true;
+ if(dayCurrent&&t.mine&&attendance){
+  const checked=!!attendance['In Time'],ended=!!attendance['Out Time'],leave=['Absent','Comp-off','Half-Day','Leave'].includes(attendance.Mode);
+  if(!ended&&!leave&&!checked&&allow('checkin'))return {title:'Mark your attendance',detail:'Check in when you arrive at school.',label:'Open attendance',tab:'mine'};
+  if(!ended&&!leave&&checked&&allow('checkout'))return {title:'You are checked in',detail:'Check out when your work is finished.',label:'Open attendance',tab:'mine'};
+  if(!ended&&!leave&&!checked&&allow('leave'))return {title:'Attendance not marked',detail:'Review the available attendance or leave options.',label:'View options',tab:'mine'};
+ }
+ const cls=dayCurrent&&t.class&&pendingClass(rosters);
+ if(cls)return {title:cls.cls+' roll call',detail:cls.pending+' of '+cls.total+' students still unmarked in the last synced roster.',label:'Open roll call',tab:'class',cls:cls.cls};
+ if(dayCurrent&&t.class&&Object.keys(rosters).length&&Object.values(rosters).some(r=>Array.isArray(r)&&r.length))return {title:'All students marked',detail:'No unmarked students in the last synced roster.',label:'Review classes',tab:'class'};
+ if(manage)return {title:'Manage student records',detail:'Open profiles or print student ID cards.',label:'Student information',tile:'studentManageTile'};
+ if(admission)return {title:'Student admission',detail:'Register a new student.',label:'Registration',tile:'admissionTile'};
+ if(t.reports)return {title:'Attendance reports',detail:'View the monthly or yearly attendance records.',label:'View reports',tab:'reports'};
+ if(t.mine)return {title:'Review your attendance',detail:'Open today’s attendance status.',label:'Open attendance',tab:'mine'};
+ return null;
+}
