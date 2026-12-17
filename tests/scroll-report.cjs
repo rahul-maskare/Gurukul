@@ -28,6 +28,16 @@ async function fixture(root){
  const error=a.api('studentDetail',{userId:'S001'});await tick();pending.shift().reject(Error('Network failure'));await assert.rejects(error,/Network failure/);assert.equal(a.isBusy(),false);
  const report=a.api('report',{userId:'S001'},{silent:true,fresh:true});await tick();assert.equal(a.isBusy(),false);assert.equal(event('click').prevented,false);pending.shift().resolve({days:[]});await report;
  console.log('PASS '+path.basename(root)+': foreground scroll gestures not intercepted; click/write lock, nested cleanup, dialog move, failure recovery, non-blocking report read');
+ const before=apiCalls.length;
+ const fresh1=a.api('people',{role:'TEACHER'},{fresh:true}),fresh2=a.api('people',{role:'TEACHER'},{fresh:true});
+ await tick();assert.equal(apiCalls.length-before,1);assert.equal(pending.length,1);
+ pending.shift().resolve({users:[{id:'T1'}],classes:[]});const [one,two]=await Promise.all([fresh1,fresh2]);
+ assert.deepEqual(one,two);one.users[0].id='changed';assert.equal(two.users[0].id,'T1');
+ const fresh3=a.api('people',{role:'TEACHER'},{fresh:true});await tick();assert.equal(apiCalls.length-before,2);pending.shift().resolve({users:[],classes:[]});await fresh3;
+ const first=a.api('people',{role:'TEACHER'},{fresh:true}),different=a.api('people',{role:'EMPLOYEE'},{fresh:true});await tick();assert.equal(pending.length,2);
+ pending.shift().resolve({users:[],classes:[]});pending.shift().resolve({users:[],classes:[]});await Promise.all([first,different]);
+ console.log('PASS '+path.basename(root)+': two identical fresh reads use one transport; independent copies; later refresh and different filters remain fresh');
+ 
  const helper=new vm.SourceTextModule(fs.readFileSync(path.join(root,'js/report-view.js'),'utf8'),{context:ctx});await helper.link(()=>{throw Error('unexpected import')});await helper.evaluate();
  const {createReportView,reportPhoto}=helper.namespace;
  const states=[],view=createReportView({timeout:30,onState:s=>states.push(s)});
@@ -43,6 +53,12 @@ async function fixture(root){
  assert.match(app,/api\('report', request,\{fresh:true,silent:!official\}\)/);
  assert.match(app,/if\(official\)await photo/);assert.match(app,/officialPrint:true/);assert.match(app,/revision!==reportRevision\|\|key!==reportKey\(\)/);
  assert.match(css,/#requestLoading\{position:fixed!important[^\n]+pointer-events:none!important/);
+ assert.match(css,/#requestLoading\{position:fixed!important;inset:50% auto auto 50%!important;transform:translate\(-50%,-50%\)/);
+ assert.match(css,/#reportLoading\{position:fixed;inset:50% auto auto 50%;transform:translate\(-50%,-50%\)[^\n]+pointer-events:none/);
+ assert.match(css,/#reportLoading #reportCancel\{pointer-events:auto/);
+ assert.match(app,/\$\('reportLoading'\)\.hidden=!loading\|\|printingReport/);
+ assert.match(fs.readFileSync(path.join(root,'index.html'),'utf8'),/id="reportLoading" hidden/);
+ console.log('PASS '+path.basename(root)+': centered single foreground/report panels retain scroll pass-through and report cancellation');
  assert.match(css,/#sheet\{overflow:visible;max-width:100%;touch-action:pan-y\}/);
 }
 const watchdog=setTimeout(()=>{console.error('Test timed out');process.exit(1)},10000);

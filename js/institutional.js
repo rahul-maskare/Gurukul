@@ -1,7 +1,7 @@
-import {api} from './api.js?v=3.8';
-import {platformCall} from './web.js?v=3.8';
-import {schoolDate} from './intelligence.js?v=3.8';
-import {matchesText} from './organization.js?v=3.8';
+import {api} from './api.js?v=3.8.1';
+import {platformCall} from './web.js?v=3.8.1';
+import {schoolDate} from './intelligence.js?v=3.8.1';
+import {matchesText} from './organization.js?v=3.8.1';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);

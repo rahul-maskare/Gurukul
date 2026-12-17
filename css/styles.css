@@ -236,8 +236,18 @@ details{margin:6px 0}
 /* 3.8: keep native scrolling available during foreground operations.
    Only activation is guarded by JS; the status badge never intercepts touch. */
 @media screen{
- #requestLoading{position:fixed!important;inset:auto 12px max(96px,env(safe-area-inset-bottom)) auto!important;display:block!important;z-index:2147483647!important;width:max-content;max-width:calc(100vw - 24px);background:transparent!important;color:var(--ink);pointer-events:none!important;touch-action:auto!important}
- #requestLoading .loading-panel{display:flex;align-items:center;gap:9px;min-width:0!important;max-width:100%;padding:10px 14px!important;font-size:13px!important;text-align:left;border-radius:16px!important;box-shadow:0 4px 14px #0002!important}
+ #requestLoading{position:fixed!important;inset:50% auto auto 50%!important;transform:translate(-50%,-50%);display:block!important;z-index:2147483647!important;width:max-content;max-width:min(360px,calc(100vw - 32px));background:transparent!important;color:var(--ink);pointer-events:none!important;touch-action:auto!important}
+ /* Specificity beats the older theme's tinted overlay without a full-screen blur. */
+ body #requestLoading{background:transparent!important}
+ #requestLoading .loading-panel,#reportLoading .loading-panel{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0!important;max-width:100%;padding:14px 18px!important;font-size:14px!important;text-align:center;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px!important;box-shadow:0 4px 14px #0003!important;overflow-wrap:anywhere}
+ #reportLoading{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:2147483646;width:max-content;max-width:min(360px,calc(100vw - 32px));pointer-events:none;touch-action:auto}
+ #reportLoading[hidden]{display:none!important}
+ #reportLoading .loading-panel{flex-wrap:wrap}
+ #reportLoading .loading-panel::before{content:"";display:block;width:17px;height:17px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:gurukul-spin .9s linear infinite;flex:none}
+ #reportLoading #reportCancel{pointer-events:auto;flex-basis:100%;margin:0}
+ body:has(#requestLoading) #reportLoading{visibility:hidden}
+ @media(prefers-reduced-motion:reduce){#reportLoading .loading-panel::before{animation:none}}
+ :root[data-effects=reduced] #reportLoading .loading-panel::before{animation:none}
  #requestLoading .loading-panel::before{width:17px;height:17px;margin:0!important;flex:none}
  .report-load-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
  #reportProgress{font-size:14px;color:var(--ink)}

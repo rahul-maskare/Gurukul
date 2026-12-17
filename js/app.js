@@ -1,16 +1,16 @@
-import {createReportView,reportPhoto} from './report-view.js?v=3.8';
-import {recordChoices,matchesText} from './organization.js?v=3.8';
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.8';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.8';
-import './student-id-print.js?v=3.8';
-import { createSessionRestorer } from './startup.js?v=3.8';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.8';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.8';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.8';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.8';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.8';
-import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.8';
-import './promotion.js?v=3.8';
+import {createReportView,reportPhoto} from './report-view.js?v=3.8.1';
+import {recordChoices,matchesText} from './organization.js?v=3.8.1';
+import {receipt,finish,clearReceipt} from './feedback.js?v=3.8.1';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.8.1';
+import './student-id-print.js?v=3.8.1';
+import { createSessionRestorer } from './startup.js?v=3.8.1';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.8.1';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.8.1';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.8.1';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.8.1';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.8.1';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.8.1';
+import './promotion.js?v=3.8.1';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -170,6 +170,7 @@ $('reportType').onchange=()=>{const f=$('report').elements.month;const year=$('r
 let reportRevision=0,printingReport=false;
 const reportView=createReportView({onState:loading=>{
  $('showReport').disabled=loading;
+ $('reportLoading').hidden=!loading||printingReport;
  $('reportProgress').hidden=!loading||printingReport;
  $('reportCancel').hidden=!loading||printingReport;
 }});

@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.8';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.8.1';
 let pending=0, overlay=null, slowTimer=null, observer=null;
 export const isBusy=()=>pending>0;
 // Keep scrolling and native touch gestures available. Only activation/editing
@@ -147,7 +147,9 @@ export async function api(action,body={},options={}){
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;
- const share=reuse||action==='report'||institutionRead||(action==='exam'&&examShare.has(body.op));
+ // Fresh directory/status/roster reads still bypass saved data, but identical
+ // concurrent reads share one authorized request within the same generation.
+ const share=reusableReads.has(action)||action==='report'||institutionRead||(action==='exam'&&examShare.has(body.op));
  const examVersion=examGeneration,institutionVersion=institutionGeneration;
  const key=share?generation+':'+(action==='exam'?examVersion+':':action==='institution'?institutionVersion+':':'')+action+':'+JSON.stringify(body):null;
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));
