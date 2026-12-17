@@ -1,6 +1,6 @@
-import { logout } from './web.js?v=2.3.1';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=2.3.1';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=2.3.1';
+import { logout } from './web.js?v=2.4';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=2.4';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=2.4';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -121,11 +121,10 @@ let timer;
 const toast = $('msg');
 new MutationObserver(() => {
   clearTimeout(timer);
-  if (toast.matches(':popover-open')) toast.hidePopover();
+  if(typeof toast.hidePopover==='function'&&toast.matches(':popover-open'))toast.hidePopover();
   const text = toast.textContent;
   if (!text) return;
-  toast.showPopover();
-  if (!text.endsWith('…')) timer = setTimeout(() => toast.hidePopover(), 6000);
+  if(typeof toast.showPopover==='function'){toast.showPopover();if(!text.endsWith('…'))timer=setTimeout(()=>toast.hidePopover(),6000);}else{toast.classList.add('notification-fallback');timer=setTimeout(()=>toast.classList.remove('notification-fallback'),6000);}
 }).observe(toast, { childList: true });
 
 window.gurukulBack=()=>{

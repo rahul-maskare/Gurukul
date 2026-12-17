@@ -213,3 +213,9 @@
     #bottomNav button small{font-size:10px;}
   }
 }
+
+@media screen {
+ .operation-receipt{display:block;padding:13px 15px;margin:12px 0 18px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:13px;background:var(--accent-soft);color:var(--ink);font-weight:600;font-size:14px;overflow-wrap:anywhere}
+ .operation-receipt[data-kind=error],.operation-receipt[data-kind=warning]{border-left-color:var(--danger);background:var(--alert-bg);color:var(--ink)}
+}
+@media screen {#msg.notification-fallback{display:block;position:fixed;inset:auto 14px 90px;z-index:2000}}

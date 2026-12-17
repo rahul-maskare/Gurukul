@@ -34,3 +34,5 @@
   .web-login h1{font-size:25px}
  }
 }
+
+@media screen {#login .remember-device{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500}#login .remember-device input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}}

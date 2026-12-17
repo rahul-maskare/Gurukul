@@ -1,16 +1,29 @@
-import './student-id-print.js?v=2.3.1';
-import { createSessionRestorer } from './startup.js?v=2.3.1';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=2.3.1';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=2.3.1';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=2.3.1';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=2.3.1';
-import { hasUnsavedRoll } from './teacher.js?v=2.3.1';
+import {receipt,finish,clearReceipt} from './feedback.js?v=2.4';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=2.4';
+import './student-id-print.js?v=2.4';
+import { createSessionRestorer } from './startup.js?v=2.4';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=2.4';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=2.4';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=2.4';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=2.4';
+import { hasUnsavedRoll } from './teacher.js?v=2.4';
 const $ = id => document.getElementById(id);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
 const say = t => $('msg').textContent = t;
-const run = fn => async e => { e?.preventDefault(); say(''); try { say(await fn(e) || '');
-  if (['user', 'csv', 'promote', 'pupil'].includes(e?.target?.id)) await pickers();
-} catch (err) { say(err.message); } };
+const run = fn => async e => {
+ e?.preventDefault();say('');
+ const f=e?.currentTarget?.tagName==='FORM'?e.currentTarget:null;
+ const confirmed=f&&['holiday','config','reset','override','classManager','perms','csv','studentAdminForm','leave'].includes(f.id);
+ if(confirmed)clearReceipt(f);
+ try{
+  const message=await fn(e);
+  if(message&&confirmed){
+   let suffix='';
+   if(f.id==='csv')try{await pickers();}catch{suffix=' — refresh the directory manually.';}
+   finish(f,String(message)+suffix,{reset:['holiday','reset','classManager'].includes(f.id)});
+  }else if(message)say(message);
+ }catch(err){if(confirmed)receipt(f,err.message,'error');else say(err.message);}
+};
 const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k in o ? o[k] + ',' + v : v; return o; };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => platformCall('location',[],120000);
@@ -24,7 +37,7 @@ $('passwordToggle').onclick=()=>{
 };
 $('login').onsubmit=async e=>{
  e.preventDefault();$('loginError').hidden=true;
- try{const u=await api('login',{...form($('login')),sessionOnly:true});$('login').elements.password.value='';await enter(u);}
+ try{const u=await api('login',{...form($('login')),sessionOnly:true,rememberDevice:$('rememberDevice').checked});$('login').elements.password.value='';await enter(u);}
  catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
@@ -98,7 +111,7 @@ function applyAccess(){
 function renderNextAction(){
  if(!signedInUser){$('smartCard').hidden=true;return;}
  const data=currentSnapshot()||signedInUser.snapshot||{};
- recommendation=nextAction({role,permissions:signedInUser.perms,attendance:latestAttendance,rosters:data.rosters,admission:!$('admissionTile').hidden,manage:!$('studentManageTile').hidden,dayCurrent:sameSchoolDay(syncState().updatedAt)});
+ recommendation=nextAction({role,permissions:signedInUser.perms,attendance:latestAttendance,rosters:data.rosters,admission:!$('admissionTile').hidden,manage:!$('studentManageTile').hidden,dayCurrent:sameSchoolDay(syncState().updatedAt),shiftEnd:signedInUser.config?.SHIFT_END});
  $('smartCard').hidden=!recommendation;
  if(!recommendation)return;
  $('smartTitle').textContent=recommendation.title;
@@ -241,6 +254,7 @@ $('csv').onsubmit = run(async () => {
     $('created').value = 'UserID, Name, Password\n' + created.map(c => `${c.id}, ${c.name}, ${c.password}`).join('\n');
     $('m-created').showModal();
   }
+  if(!skipped.length)$('csv').reset();
   return `${saved} imported` + (skipped.length ? `. Skipped (check ID, role and class): ${skipped.join(', ')}` : '');
 });
 
@@ -272,7 +286,7 @@ $('permSearch').oninput=()=>{const sel=$('perms').elements.userId, keep=sel.valu
 $('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name.startsWith('allow_')?p['deny_'+b.name.slice(6)]!==true:b.name==='can_mark_student_attendance'?p[b.name]!==false:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
 boxes().forEach(b=>b.onchange=updatePermUI);
 $('permReset').onclick=()=>{if(permBaseline)boxes().forEach(b=>b.checked=permBaseline[b.name]);updatePermUI();};
-$('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').elements.userId.value||$('permSave').disabled)return;const result=await api('perms',{...form($('perms')),positivePermissions:true,access:Object.fromEntries(boxes().map(b=>[b.name,b.checked]))});permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));updatePermUI();return result;});
+$('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').elements.userId.value||$('permSave').disabled)return;const result=await api('perms',{...form($('perms')),positivePermissions:true,access:Object.fromEntries(boxes().map(b=>[b.name,b.checked]))});$('perms').reset();permBaseline=null;permLoadedId='';boxes().forEach(b=>b.checked=false);updatePermUI();return result;});
 
 function ask(text) {
   const box = $('ask');
@@ -341,7 +355,7 @@ function renderDirectory(){
 $('directoryRole').onchange=renderDirectory;$('directorySearch').oninput=debounce(renderDirectory);$('directoryFilter').onsubmit=e=>e.preventDefault();$('directoryRefresh').onclick=run(async()=>{await pickers({fresh:true});return 'Directory refreshed';});$('m-directory').addEventListener('toggle',e=>{if(e.newState==='open'&&role==='ADMIN')pickers({ifChanged:true}).catch(err=>say(err.message));});
 function refreshClassManager(){const s=$('classExisting'),keep=s.value;s.replaceChildren(new Option('New class',''),...directoryClasses.map(c=>new Option(c,c)));s.value=directoryClasses.includes(keep)?keep:'';$('className').value=s.value;$('classDelete').disabled=true;$('className').disabled=!!s.value;}
 $('classExisting').onchange=()=>{$('className').value=$('classExisting').value;$('classDelete').disabled=true;$('className').disabled=!!$('classExisting').value;};
-async function changeClass(operation){if(role!=='ADMIN')throw Error('Admin only');const oldName=$('classExisting').value,name=$('className').value.trim();if(operation!=='delete'&&!name)throw Error('Enter class name');if(operation!=='delete'&&directoryClasses.some(c=>c.toLowerCase()===name.toLowerCase()&&c!==oldName))throw Error('Class already exists');await api('classManage',{operation,oldName,name});await pickers();$('classMessage').textContent='Class list updated.';}
+async function changeClass(operation){if(role!=='ADMIN')throw Error('Admin only');const oldName=$('classExisting').value,name=$('className').value.trim();if(operation!=='delete'&&!name)throw Error('Enter class name');if(operation!=='delete'&&directoryClasses.some(c=>c.toLowerCase()===name.toLowerCase()&&c!==oldName))throw Error('Class already exists');await api('classManage',{operation,oldName,name});let message='Class list updated successfully';try{await pickers();}catch{message+=' — refresh the directory manually.';}$('classMessage').textContent='';return message;}
 $('classManager').onsubmit=run(()=>{if($('classExisting').value)throw Error('Existing class names are protected. Select New class.');return changeClass('add');});
 $('classDelete').onclick=run(async()=>{if($('classExisting').value&&await ask('Delete this class?'))await changeClass('delete');});
 
@@ -355,20 +369,20 @@ $('admissionTile').addEventListener('click',async()=>{
  try{if(role!=='ADMIN')await loadAdmissionClasses();$('registerStudentButton').disabled=false;}catch(e){$('registrationMessage').textContent=e.message;}
 });
 $('pupil').onsubmit=async e=>{
- e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='';
- try{const data=await withPhoto(f);data.edit=!!f.dataset.editId;const result=await api('admitStudent',data);m.textContent=result;say(result);f.reset();delete f.dataset.editId;f.elements.userId.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';$('roll').hidden=true;try{await pickers();}catch(err){m.textContent=result+' — refresh attendance list manually.';}}catch(err){m.textContent=err.message;}finally{b.disabled=false;}
+ e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='';clearReceipt(f);
+ try{const data=await withPhoto(f);data.edit=!!f.dataset.editId;const clean=normalizeAdmission(data),issues=admissionAdvice(clean);if(issues.length)throw Error(issues[0]);const result=await api('admitStudent',clean);f.reset();delete f.dataset.editId;f.elements.userId.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';f.elements.enrollmentDate.value=schoolDate();updateAdmissionProgress();$('roll').hidden=true;let message=clean.edit?'Student information updated successfully':'Student registered successfully';try{await pickers();}catch(err){message+=' — refresh attendance list manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}
 };
 
 let managedTask='';
 function renderManagedUsers(preferred){const sel=$('manageSelect'),keep=preferred??sel.value,q=$('manageSearch').value.toLowerCase().trim();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.id,u.name,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(new Option('Select user',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';showManagedUser();}
-function showManagedUser(){const u=directoryUsers.find(x=>x.id===$('manageSelect').value);$('manageActions').hidden=!u;$('manageUserForm').hidden=true;managedTask='';$('manageSummary').textContent=u?`${u.name} • ${u.role} • ${u.on?'Active':'Inactive'} • ${u.phone||''}`:'';const img=$('managePhoto');img.hidden=!u?.photo;if(u?.photo)img.src=u.photo;else img.removeAttribute('src');$('manageMessage').textContent='';}
-function openManagedUser(id){$('manageSearch').value='';renderManagedUsers(id);$('m-manage-users').showModal();}
+async function showManagedUser(){const u=directoryUsers.find(x=>x.id===$('manageSelect').value);$('manageActions').hidden=!u;$('manageUserForm').hidden=true;managedTask='';$('manageSummary').textContent=u?`${u.name} • ${u.role} • ${u.on?'Active':'Inactive'} • ${u.phone||''}`:'';const img=$('managePhoto');img.hidden=!u?.photo;if(u?.photo)img.src=u.photo;else img.removeAttribute('src');$('manageMessage').textContent='';if(u?.hasPhoto&&!u.photo&&$('m-manage-users').open){try{const r=await api('staffPhoto',{userId:u.id},{fresh:true});if($('manageSelect').value===u.id&&r.photo){img.src=r.photo;img.hidden=false;}}catch{/* photo is optional */}}}
+function openManagedUser(id){$('manageSearch').value='';$('m-manage-users').showModal();renderManagedUsers(id);}
 $('manageSearch').oninput=debounce(()=>renderManagedUsers());$('manageSelect').onchange=showManagedUser;
-$('user').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('userCreateMessage');if(b.disabled)return;b.disabled=true;m.textContent='';try{const data=await withPhoto(f);const result=await api('saveUser',{...data,mode:'create'});f.reset();m.textContent=result;try{await pickers();}catch(err){m.textContent=result+' — refresh directory manually.';}}catch(err){m.textContent=err.message;}finally{b.disabled=false;}};
+$('user').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('userCreateMessage');if(b.disabled)return;b.disabled=true;m.textContent='';clearReceipt(f);try{const data=await withPhoto(f);const result=await api('saveUser',{...data,mode:'create'});f.reset();let message=String(result);try{await pickers();}catch(err){message+=' — refresh directory manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}};
 for(const b of document.querySelectorAll('[data-user-task]'))b.onclick=async()=>{const u=directoryUsers.find(x=>x.id===$('manageSelect').value);if(!u)return;const task=b.dataset.userTask;const m=$('manageMessage');m.textContent='';if(task==='permissions'||task==='device'){const f=$(task==='permissions'?'perms':'reset');if(task==='permissions'){$('permSearch').value='';$('permSearch').oninput();}f.elements.userId.value=u.id;$(task==='permissions'?'m-perms':'m-reset').showModal();if(task==='permissions')f.elements.userId.dispatchEvent(new Event('change'));return;}managedTask=task;const f=$('manageUserForm');f.reset();for(const field of f.querySelectorAll('[data-user-fields]')){field.hidden=field.dataset.userFields!==task;field.disabled=field.hidden;}for(const [k,v] of Object.entries({name:u.name,email:u.email,phone:u.phone,role:u.role,active:u.on?'TRUE':'FALSE'}))f.elements[k].value=v??'';f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c,false,String(u.classes||'').split(',').map(x=>x.trim()).includes(c))));$('manageTaskTitle').textContent=b.textContent;f.hidden=false;};
-$('manageUserForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('manageMessage'),id=$('manageSelect').value,task=managedTask;if(b.disabled||!id||!task)return;b.disabled=true;m.textContent='';try{const data=await withPhoto(f);if(task==='password'&&data.password!==data.confirmPassword)throw Error('Passwords do not match');delete data.confirmPassword;const result=await api('saveUser',{...data,userId:id,mode:'update',task});f.reset();f.hidden=true;try{await pickers();renderManagedUsers(id);}catch(err){m.textContent=result+' — refresh directory manually.';return;}m.textContent=result;}catch(err){m.textContent=err.message;}finally{b.disabled=false;}};
+$('manageUserForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('manageMessage'),id=$('manageSelect').value,task=managedTask;if(b.disabled||!id||!task)return;b.disabled=true;m.textContent='';clearReceipt(f);try{const data=await withPhoto(f);if(task==='password'&&data.password!==data.confirmPassword)throw Error('Passwords do not match');delete data.confirmPassword;const result=await api('saveUser',{...data,userId:id,mode:'update',task});f.reset();f.hidden=true;let message=String(result);try{await pickers();renderManagedUsers(id);}catch(err){message+=' — refresh directory manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}};
 
-function updateAdmissionProgress(){const f=$('pupil'), required=[...f.querySelectorAll('[required]')], count=required.filter(x=>x.value.trim()&&x.validity.valid).length;$('admissionProgress').textContent=`${count} of ${required.length} required fields complete`; }
+function updateAdmissionProgress(){const f=$('pupil'),required=[...f.querySelectorAll('[required]')],count=required.filter(x=>String(x.value).trim()&&x.validity.valid).length,issues=admissionAdvice(form(f));$('admissionProgress').textContent=count+' of '+required.length+' required fields complete'+(issues.length?' · '+issues[0]:count===required.length?' · Ready to register':'');}
 $('pupil').addEventListener('input',updateAdmissionProgress);
 $('m-pupil').addEventListener('close',()=>{$('pupil').reset();delete $('pupil').dataset.editId;});
 
@@ -382,17 +396,17 @@ $('studentManageTile').onclick=()=>openStudentManager();$('studentManageClass').
 async function selectStudent(){clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;try{studentRecord=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);}a.hidden=false;}catch(e){$('studentManageMessage').textContent=e.message;}}
 $('studentManageSelect').onchange=selectStudent;
 function editStudentGroup(task){$('studentAdminForm').hidden=true;studentTask=task;const f=$('studentPatchFields');f.replaceChildren();$('studentPatchTitle').textContent=studentLabels[task];if(task==='photo'&&studentRecord.photo){const im=document.createElement('img');im.src=studentRecord.photo;im.style.width='90px';f.append(im);}for(const k of studentGroups[task]){const l=document.createElement('label');l.textContent=studentLabels[k];const i=document.createElement(k==='bloodGroup'?'select':'input');i.name=k;if(k==='bloodGroup'){i.replaceChildren(...['','A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v=>new Option(v||'Not recorded',v)));i.value=studentRecord.data[k]||'';l.append(i);f.append(l);continue;}i.type=k==='photoFile'?'file':['dob','enrollmentDate'].includes(k)?'date':k==='email'?'email':'text';if(i.type==='file'){i.accept='image/jpeg,image/png';i.required=true;}else{i.value=studentRecord.data[k]||'';i.maxLength=300;}l.append(i);f.append(l);}$('studentPatchForm').hidden=false;}
-$('studentPatchForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const data=await withPhoto(f);await api('studentPatch',{...data,userId:$('studentManageSelect').value,task:studentTask});$('studentPatchForm').hidden=true;await selectStudent();say('Student information updated');}catch(err){$('studentManageMessage').textContent=err.message;}finally{b.disabled=false;}};
+$('studentPatchForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const data=await withPhoto(f);const result=await api('studentPatch',{...data,userId:$('studentManageSelect').value,task:studentTask});f.reset();$('studentPatchFields').replaceChildren();f.hidden=true;await selectStudent();receipt(f,String(result||'Student information updated successfully'));}catch(err){$('studentManageMessage').textContent=err.message;}finally{b.disabled=false;}};
 async function printStudentCard(){if(!canPrintCards()||!studentRecord)return;const id=$('studentManageSelect').value;try{
  const message=await withBusy(async()=>{const record=await api('studentCard',{userId:id},{fresh:true});const t=record.data,c=signedInUser.config||{};
  const data={school:{name:'Gurukul School Devtola',motto:c.ID_CARD_MOTTO||'A home of quality & morality',logoUrl:new URL('../assets/logo.webp',import.meta.url).href,principalSignatureUrl:c.ID_CARD_SIGNATURE_URL||''},student:{studentId:id,fullName:t.name,fatherName:t.father,dateOfBirth:t.dob,bloodGroup:t.bloodGroup,phone:t.phone,address:t.address,photoUrl:record.photo}};
  return window.printStudentIDCard(data);});say(message);
  }catch(e){say(e.message);}
 }
-$('studentAdminForm').onsubmit=run(async()=>{const f=$('studentAdminForm');if(!await ask('Update the selected student’s current class/status? Previous attendance will be retained.'))return;const result=await api('studentAdminUpdate',{...form(f),userId:$('studentManageSelect').value});f.hidden=true;await pickers();await openStudentManager($('studentManageSelect').value);return result;});
+$('studentAdminForm').onsubmit=run(async()=>{const f=$('studentAdminForm');if(!await ask('Update the selected student’s current class/status? Previous attendance will be retained.'))return;const result=await api('studentAdminUpdate',{...form(f),userId:$('studentManageSelect').value});f.reset();f.hidden=true;const selected=$('studentManageSelect').value;try{await pickers();studentDirectory=await api('studentList');studentFilter();$('studentManageSelect').value=selected;await selectStudent();}catch{}return result;});
 const bulkFields=['userId','name','classes','dob','father','mother','phone','email','address','enrollment','enrollmentDate','roll','sssm','pen','apaar','caste','aadhaar','health','casteCertificate','domicileCertificate','bank','ifsc','bloodGroup'];
 $('studentBulkTile').onclick=()=>{$('studentBulkResult').textContent='';$('m-student-bulk').showModal();};$('studentBulkTemplate').onclick=run(()=>platformCall('saveTemplate',[bulkFields.join('\t')+'\n'],120000));
-$('studentBulkForm').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');if(b.disabled)return;b.disabled=true;try{const lines=$('studentBulkText').value.replace(/\r/g,'').split('\n').filter(x=>x.trim());const head=lines.shift().split('\t').map(x=>x.trim());if(head.some(x=>!bulkFields.includes(x))||new Set(head).size!==head.length)throw Error('Use the template headers');const students=lines.map(line=>{const cells=line.split('\t');if(cells.length>head.length)throw Error('Too many columns');return Object.fromEntries(head.map((k,i)=>[k,cells[i]||'']));});if(students.length<1||students.length>25)throw Error('Submit 1–25 rows at a time.');if(!await ask('Register '+students.length+' students? Existing IDs will not be overwritten.'))return;const result=await api('studentBulk',{students});$('studentBulkResult').textContent=result.map(r=>'Row '+r.row+': '+(r.ok?'Registered':r.error)).join('\n');await pickers();}catch(err){$('studentBulkResult').textContent=err.message;}finally{b.disabled=false;}};
+$('studentBulkForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const lines=$('studentBulkText').value.replace(/\r/g,'').split('\n').filter(x=>x.trim());const header=lines.shift()||'',head=header.split('\t').map(x=>x.trim());if(head.some(x=>!bulkFields.includes(x))||new Set(head).size!==head.length)throw Error('Use the template headers');const students=lines.map(line=>{const cells=line.split('\t');if(cells.length>head.length)throw Error('Too many columns');return normalizeAdmission(Object.fromEntries(head.map((k,i)=>[k,cells[i]||''])));});if(students.length<1||students.length>25)throw Error('Submit 1–25 rows at a time.');if(!await ask('Register '+students.length+' students? Existing IDs will not be overwritten.'))return;const result=await api('studentBulk',{students});const outcome=bulkOutcome(header,lines,result);$('studentBulkText').value=outcome.retry;$('studentBulkResult').textContent=result.filter(r=>!r.ok).map(r=>'Row '+r.row+': '+r.error).join('\n');let message=outcome.message;try{await pickers();}catch{message+=' Refresh the directory manually.';}receipt(f,message,outcome.failed?'warning':'success');}catch(err){$('studentBulkResult').textContent=err.message;}finally{b.disabled=false;}};
 
 // Accessible choice chips mirror the original multi-select, preserving FormData.
 function classChoices(sel){let panel=sel.nextElementSibling;if(!panel?.classList.contains('class-choices')){panel=document.createElement('div');panel.className='class-choices';panel.setAttribute('role','group');panel.setAttribute('aria-label','Assigned classes');sel.after(panel);sel.classList.add('choice-source');}panel.replaceChildren(...[...sel.options].map(o=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=o.selected;c.onchange=()=>{o.selected=c.checked;};l.append(c,document.createTextNode(o.text));return l;}));}
@@ -434,5 +448,12 @@ $('loadCorrection').onclick=run(async()=>{
  f.elements.remarks.value=row.Remarks||'';f.elements.reason.value='';$('correctionCurrent').textContent=current.found?'Current: '+[row.Status||row.Mode,row['In Time'],row['Out Time'],row.Remarks].filter(Boolean).join(' • '):'No recorded attendance for this date.';
  $('saveCorrection').disabled=false;
 });
-correction.onsubmit=run(async()=>{if(correctionKey!==selectedCorrection())throw Error('Load the selected record first.');if(!await ask('Save this attendance correction?'))return;const result=await api('override',form(correction));resetCorrection();return result;});
+correction.onsubmit=run(async()=>{if(correctionKey!==selectedCorrection())throw Error('Load the selected record first.');if(!await ask('Save this attendance correction?'))return;const result=await api('override',form(correction));correction.reset();resetCorrection();return result;});
 $('reset').onsubmit=run(async()=>{if(!await ask('Reset this user’s registered device?'))return;return api('resetDevice',form($('reset')));});
+
+// Remove sensitive inputs from closed dialogs; never clear a failed form while it is open.
+$('m-student-manage').addEventListener('close',()=>{clearStudentSelection();$('studentPatchFields').replaceChildren();$('studentPatchForm').reset();$('studentAdminForm').reset();$('studentManageSelect').value='';$('studentManageMessage').textContent='';clearReceipt($('studentPatchForm'));});
+$('m-manage-users').addEventListener('close',()=>{$('manageUserForm').reset();$('managePhoto').removeAttribute('src');$('managePhoto').hidden=true;clearReceipt($('manageUserForm'));});
+$('m-created').addEventListener('close',()=>{$('created').value='';});
+for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',()=>d.querySelector(':scope > .operation-receipt')?.remove());
+for(const f of document.querySelectorAll('form'))f.addEventListener('input',()=>clearReceipt(f));

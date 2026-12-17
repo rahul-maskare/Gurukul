@@ -1,18 +1,20 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
-import {API_URL} from './config.js?v=2.3.1';
+import {API_URL} from './config.js?v=2.4';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
-let token=read('token'),device=read('deviceId'),epoch=0,closed=false,validated=false;
+const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
+const writeTab=(k,v)=>{try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k);}catch{}};
+let token=readTab('gurukulTabToken')||read('token'),device=read('deviceId'),epoch=0,closed=false,validated=false,remember=!readTab('gurukulTabToken');
 const active=new Set();
 export function hasSession(){return !!token&&!closed;}
 export function isSessionValidated(){return hasSession()&&validated;}
 export function consumeInitial(){return null;}
 export function rememberedId(){return read('gurukulUserId');}
-function clear(){validated=false;closed=true;epoch++;token='';write('token','');for(const controller of active)controller.abort();}
+function clear(){validated=false;closed=true;epoch++;token='';write('token','');writeTab('gurukulTabToken','');for(const controller of active)controller.abort();}
 export function logout(){if(closed)return;clear();location.reload();}
 const identity=t=>String(t||'').split('.')[1];
 addEventListener('storage',e=>{
- if(e.key!=='token')return;
+ if(e.key!=='token'||!remember)return;
  if(!e.newValue||identity(e.newValue)!==identity(token)){validated=false;closed=true;epoch++;token='';for(const c of active)c.abort();location.reload();}
  else if(!closed)token=e.newValue;
 });
@@ -20,12 +22,14 @@ async function request(action,raw,timeout){
  const body=JSON.parse(raw||'{}');
  if(action==='login'){
    if(!device){device=crypto.randomUUID();write('deviceId',device);}
-   body.deviceId=device;
+   remember=body.rememberDevice!==false;delete body.rememberDevice;
  }else if(!hasSession())throw Error('Session expired. Log in again.');
  // Renew shortly before expiry. Session responses carry a fresh, scoped snapshot.
  const expires=Number(token.split('.')[0]);
  const renewal=action==='bootstrap'&&Number.isFinite(expires)&&expires-Date.now()<600000;
  const route=renewal?'session':action;
+ // New sessions use a device-bound signed token; old token requests remain compatible.
+ body.deviceBound=true;body.deviceId=device;
  const version=epoch, controller=new AbortController();active.add(controller);
  const timer=setTimeout(()=>controller.abort(),timeout);
  try{
@@ -40,7 +44,7 @@ async function request(action,raw,timeout){
    const data=out.data;
    if(route==='login'||route==='session'){
      if(!data?.token||!data.role||data.role==='STUDENT')throw Error('Invalid account session.');
-     token=data.token;validated=true;write('token',token);write('gurukulUserId',data.userId||body.userId||'');
+     token=data.token;validated=true;if(remember){write('token',token);writeTab('gurukulTabToken','');}else{write('token','');writeTab('gurukulTabToken',token);}write('gurukulUserId',data.userId||body.userId||'');
      if(renewal){if(!data.snapshot)throw Error('The server needs the current Gurukul backend.');return data.snapshot;}
      const {token:privateToken,...user}=data;return user;
    }

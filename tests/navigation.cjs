@@ -17,5 +17,6 @@ test('Revoked roll call does not appear in recommendations',()=>{const a=nextAct
 test('No authorized feature produces no fabricated recommendation',()=>{assert.equal(nextAction({role:'PARENT'}),null);});
 test('School-day boundary uses India time rather than UTC',()=>{assert.equal(sameSchoolDay(Date.parse('2026-12-16T18:29:00Z'),Date.parse('2026-12-16T18:31:00Z')),false);assert.equal(sameSchoolDay(Date.parse('2026-12-16T19:00:00Z'),Date.parse('2026-12-17T10:00:00Z')),true);});
 test('Previous-day snapshot cannot produce a daily roll-call recommendation',()=>{const a=nextAction({role:'ADMIN',rosters:{A:[{status:''}]},manage:true,dayCurrent:false});assert.equal(a.tile,'studentManageTile');});
+test('During working hours a checked-in teacher prioritizes pending roll call; near shift end suggests checkout',()=>{const p={role:'TEACHER',attendance:{'In Time':'9:00 AM'},rosters:{A:[{status:''}]},shiftEnd:'16:00'};assert.equal(nextAction({...p,now:Date.parse('2026-12-17T05:00:00Z')}).tab,'class');assert.equal(nextAction({...p,now:Date.parse('2026-12-17T10:25:00Z')}).tab,'mine');});
 console.log(count+' navigation and recommendation cases passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

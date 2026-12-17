@@ -25,16 +25,21 @@ export function sameSchoolDay(last,now=Date.now()){
  return fmt.format(new Date(last))===fmt.format(new Date(now));
 }
 // Pure local recommendations; no automatic check-in, checkout, or changes to records.
-export function nextAction({role,permissions={},attendance,rosters={},admission=false,manage=false,dayCurrent=true}){
+export function nextAction({role,permissions={},attendance,rosters={},admission=false,manage=false,dayCurrent=true,shiftEnd='',now=Date.now()}){
  const t=allowedTabs(role,permissions),allow=k=>role==='ADMIN'||permissions['deny_'+k]!==true;
+ const cls=dayCurrent&&t.class&&pendingClass(rosters);
+ const end=/^(\d{2}):(\d{2})$/.exec(String(shiftEnd));
+ let beforeEnd=false;
+ if(end){const clock=Object.fromEntries(new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now)).map(p=>[p.type,p.value]));beforeEnd=Number(clock.hour)*60+Number(clock.minute)<Number(end[1])*60+Number(end[2])-15;}
+ const classAdvice=()=>({title:cls.cls+' roll call',detail:cls.pending+' of '+cls.total+' students still unmarked in the last synced roster.',label:'Open roll call',tab:'class',cls:cls.cls});
  if(dayCurrent&&t.mine&&attendance){
   const checked=!!attendance['In Time'],ended=!!attendance['Out Time'],leave=['Absent','Comp-off','Half-Day','Leave'].includes(attendance.Mode);
   if(!ended&&!leave&&!checked&&allow('checkin'))return {title:'Mark your attendance',detail:'Check in when you arrive at school.',label:'Open attendance',tab:'mine'};
+  if(!ended&&!leave&&checked&&cls&&beforeEnd)return classAdvice();
   if(!ended&&!leave&&checked&&allow('checkout'))return {title:'You are checked in',detail:'Check out when your work is finished.',label:'Open attendance',tab:'mine'};
   if(!ended&&!leave&&!checked&&allow('leave'))return {title:'Attendance not marked',detail:'Review the available attendance or leave options.',label:'View options',tab:'mine'};
  }
- const cls=dayCurrent&&t.class&&pendingClass(rosters);
- if(cls)return {title:cls.cls+' roll call',detail:cls.pending+' of '+cls.total+' students still unmarked in the last synced roster.',label:'Open roll call',tab:'class',cls:cls.cls};
+ if(cls)return classAdvice();
  if(dayCurrent&&t.class&&Object.keys(rosters).length&&Object.values(rosters).some(r=>Array.isArray(r)&&r.length))return {title:'All students marked',detail:'No unmarked students in the last synced roster.',label:'Review classes',tab:'class'};
  if(manage)return {title:'Manage student records',detail:'Open profiles or print student ID cards.',label:'Student information',tile:'studentManageTile'};
  if(admission)return {title:'Student admission',detail:'Register a new student.',label:'Registration',tile:'admissionTile'};

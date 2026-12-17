@@ -142,7 +142,10 @@ function doPost(e) {
   try {
     lock.waitLock(20000);
     requestRows = new Map();
-    const q = JSON.parse(e.postData.contents);
+    const raw=e?.postData?.contents;
+    if(typeof raw!=='string'||raw.length>2000000)throw Error('Invalid or oversized request');
+    const q = JSON.parse(raw);
+    if(!q||typeof q!=='object'||Array.isArray(q)||typeof q.action!=='string')throw Error('Invalid request');
     const started = Date.now();
     const result = route(q);
     console.log(JSON.stringify({action:String(q.action).slice(0,40),ms:Date.now()-started,ok:true}));
@@ -156,9 +159,10 @@ const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType
 
 function route(q) {
   if (q.action === 'login') return login(q);
-  const [exp, id, sig] = String(q.token || '').split('.');
+  const [exp, id, sig, version, extra] = String(q.token || '').split('.');
   const u = users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
-  if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || sig !== sign(exp + '.' + id, u)) throw Error('Session expired. Log in again.');
+  if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || extra!==undefined || (version!==undefined&&version!=='v2') || sig !== sign(exp + '.' + id+(version==='v2'?'.v2':''), u)) throw Error('Session expired. Log in again.');
+  if((version==='v2'||q.deviceBound===true)&&['TEACHER','EMPLOYEE'].includes(u.Role)&&(!u.DeviceID||String(q.deviceId||'')!==String(u.DeviceID)))throw Error('Session expired. Registered device does not match.');
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   enforceAction(u,q);
   if (u.Role === 'ADMIN' && ['status','checkin','checkout','leave'].includes(q.action)) throw Error('Administrator accounts are management only. Use a separate staff ID.');
@@ -172,7 +176,7 @@ function route(q) {
     case 'studentAdminUpdate': admin(); return studentAdminUpdate(u,q);
     case 'roster': return roster(u, q);
     case 'mark': return mark(u, q);
-    case 'session': return q.sessionOnly===true?session(u):{...session(u), snapshot:bootstrap(u)};
+    case 'session': return q.sessionOnly===true?session(u,q):{...session(u,q), snapshot:bootstrap(u)};
     case 'status': return today(u).row;
     case 'checkin': return checkin(u, q);
     case 'checkout': return checkout(u);
@@ -181,6 +185,7 @@ function route(q) {
     case 'studentList': return studentList(u);
     case 'studentDetail': return studentDetail(u,q);
     case 'studentCard': return studentCard(u,q);
+    case 'staffPhoto': return staffPhoto(u,q);
     case 'studentPatch': return studentPatch(u,q);
     case 'studentBulk': admin(); return studentBulk(u,q);
     case 'admissionGet': admin(); return admissionGet(u,q);
@@ -211,18 +216,19 @@ function login(q) {
   }
   cache.remove(key);
   logLogin(q.userId, 'OK', '');
-  return q.sessionOnly===true?session(u):{...session(u), snapshot:bootstrap(u)};
+  return q.sessionOnly===true?session(u,q):{...session(u,q), snapshot:bootstrap(u)};
 }
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
-function session(u) {
+function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(u.Role==='ADMIN')keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
+function session(u,q={}) {
   const body = (Date.now() + 30 * 86400000) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
-  const c = config();
-  return { token: body + '.' + sign(body, u), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: perms(u), photo: u.PhotoUrl, academicSession: currentSession(), attendance: ['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row };
+  const c = clientConfig(u), bound=q.deviceBound===true&&['TEACHER','EMPLOYEE'].includes(u.Role);
+  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: perms(u), photo: staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row };
 }
 
 // Only scoped directory and current attendance metadata; no sensitive profiles or image blobs.
 function bootstrap(u){
- const p=perms(u), admin=u.Role==='ADMIN', directory=people(u), c=config();
+ const p=perms(u), admin=u.Role==='ADMIN', directory=people(u), c=clientConfig(u);
  const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
  if(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses))out.admissionClasses=activeClasses();
  if(admin||((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList))out.studentList=studentList(u);
@@ -289,6 +295,7 @@ function report(u, q) {
   if (['ADMIN','PARENT'].includes(who.Role)) throw Error('Attendance is disabled for this role');
   const student = who.Role === 'STUDENT';
   if (id !== u.UserID && u.Role !== 'ADMIN' && perms(u).can_print_all_reports!==true && !(student && who.Active==='TRUE' && u.Role === 'TEACHER' && classes(u).includes(who.Class_Or_Dept))) throw Error('Not allowed');
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(q.month||'')))throw Error('Choose a valid month');
   const [y, m] = q.month.split('-').map(Number), c = config(), hol = rows('Holidays');
   if (y < 2020 || y > Number(fmt('yyyy')) + 1) throw Error('Choose a valid year');
   const first = new Date(y, m - 1, 1, 12);
@@ -311,7 +318,7 @@ function report(u, q) {
   }
   sum.total=days.length;
   const marked = sum.Present + sum.Absent + sum.Leave;
-  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:student?(q.skipPhoto?'':centralStudentPhoto(who,studentAdmission(who.UserID,currentSession()))):who.PhotoUrl,role:who.Role}, days, sum };
+  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:q.skipPhoto?'':student?centralStudentPhoto(who,studentAdmission(who.UserID,currentSession())):staffPhotoValue(who),role:who.Role}, days, sum };
 }
 function requireAdmission(u) {
   if (u.Role !== 'ADMIN' && (perms(u).can_admit_students !== true || perms(u).deny_admitStudent === true)) throw Error('Admission permission required');
@@ -360,7 +367,7 @@ function admitStudent(a,q) {
   if(a.Role!=='ADMIN'&&q.edit)throw Error('Use selective profile update');
   if(q.photoData) profile.PrivatePhotoID=privateStudentPhoto(id,q.photoData);
   saveStudentAdmission(id,prior,profile,a.UserID);
-  save(USERS,HEAD[USERS],u); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated':'Student admitted';
+  save(USERS,HEAD[USERS],u); audit(a,old?'STUDENT_UPDATE':'STUDENT_ADMISSION',id); return old?'Student updated successfully':'Student registered successfully';
 }
 function saveUser(a, q) {
   const id=String(q.userId||'').trim(), mode=q.mode, existing=users().find(x=>x.UserID===id);
@@ -414,7 +421,7 @@ function roster(u, q) {
   const done = rows(monthTab('Students', new Date()), STUDENT).filter(r => r.Date === date);
   return list.map(s => {
     const r = done.find(x => x.StudentID === s.UserID) || {};
-    return { id: s.UserID, name: s.FullName, photo: s.PhotoUrl, status: r.Status || '', remarks: r.Remarks || '' };
+    return { id: s.UserID, name: s.FullName, photo: legacyPhoto(s.PhotoUrl), status: r.Status || '', remarks: r.Remarks || '' };
   });
 }
 function mark(u, q) {
@@ -444,7 +451,7 @@ const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : S
 function people(u) {
   const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports===true;
   const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
-  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : own };
+  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:legacyPhoto(x.PhotoUrl),hasPhoto:!!x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : own };
 }
 function importUsers(a, q) {
   const all = users(), skipped = [], created = [];
@@ -456,7 +463,7 @@ function importUsers(a, q) {
     if (!id || safe(id) !== id || !s.fullname || !ROLES.includes(role) || ['ADMIN','STUDENT'].includes(role) || (old && old.Role !== role) ||
         (!staffDept && cl.some(c => !activeClasses().includes(c))) || (role === 'STUDENT' && cl.length !== 1) || (pass && pass.length < 8)) return skipped.push(id || '(no ID)');
     const u = old || { UserID: id, Role: role, Permissions_JSON: '{}' };
-    Object.assign(u, { FullName: s.fullname, Class_Or_Dept: cl.join(',') || u.Class_Or_Dept, Email: s.email || s.parentemail || u.Email, Phone: s.phone || s.parentphone || u.Phone, PhotoUrl: s.photourl || u.PhotoUrl, Active: 'TRUE' });
+    Object.assign(u, { FullName: s.fullname, Class_Or_Dept: cl.join(',') || u.Class_Or_Dept, Email: s.email || s.parentemail || u.Email, Phone: s.phone || s.parentphone || u.Phone, PhotoUrl: u.PhotoUrl||'', Active: 'TRUE' });
     let secret = pass;
     if (!old && !secret) { secret = Utilities.getUuid().slice(0, 8); created.push({ id, name: s.fullname, password: secret }); }
     if (secret) u.PasswordHash = hash(secret);
@@ -538,14 +545,20 @@ function permissions(a, q) {
   return 'Permissions saved';
 }
 const RECIP = ['Timestamp','Title','UserID','Name','Role','Channels'];
-function savePhoto(id, dataUrl) {
-  const m = String(dataUrl).length < 450000 && /^data:image\/(jpeg|png);base64,([A-Za-z0-9+\/=]+)$/.exec(dataUrl);
-  if (!m) throw Error('Photo must be a JPEG or PNG under about 300 KB');
-  const dir = folder('Photos');
-  const file = dir.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), 'image/' + m[1], id + (m[1] === 'png' ? '.png' : '.jpg')));
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w300';
+// New staff photos use a private folder, never public Drive sharing.
+function legacyPhoto(v){const url=String(v||'');return /^https:\/\//i.test(url)?url:'';}
+function staffPhotoValue(u){
+ const ref=String(u.PhotoUrl||'');
+ if(!ref.startsWith('private:'))return legacyPhoto(ref);
+ try{const b=DriveApp.getFileById(ref.slice(8)).getBlob(),type=b.getContentType();if(!['image/jpeg','image/png'].includes(type))return '';return 'data:'+type+';base64,'+Utilities.base64Encode(b.getBytes());}catch(e){return '';}
 }
+function savePhoto(id,dataUrl){return 'private:'+privateMediaPhoto(id,dataUrl,'PRIVATE_STAFF_PHOTOS','Gurukul private staff photos');}
+function staffPhoto(a,q){
+ if(a.Role!=='ADMIN'&&a.UserID!==q.userId)throw Error('Photo access denied');
+ const u=users().find(r=>r.UserID===q.userId&&r.Role!=='STUDENT');if(!u)throw Error('User not found');
+ return {photo:staffPhotoValue(u)};
+}
+
 function setupFolders() {
   const y = Number(fmt('yyyy'));
   Object.keys(DBS).forEach(k => openDb(k, DBS[k][2] ? y : null));
@@ -663,12 +676,13 @@ function requireGrant(u,key){if(u.Role!=='ADMIN'&&!perms(u)[key])throw Error('Pe
 function temporaryRows(){return rows('Classes|Temporary_Allotments',TEMP_ALLOT);}
 function activeTemporary(date){date=date||fmt('yyyy-MM-dd');return temporaryRows().filter(r=>r.Active==='TRUE'&&r.StartDate<=date&&date<=r.EndDate);}
 function temporaryRevoke(u,q){requireGrant(u,'can_manage_teachers');const r=temporaryRows().find(r=>r.AssignmentID===q.id&&r.Active==='TRUE');if(!r)throw Error('Assignment not found');r.Active='FALSE';save('Classes|Temporary_Allotments',TEMP_ALLOT,r);audit(u,'TEMP_REVOKE',q.id);return 'Temporary assignment revoked';}
-function privateStudentPhoto(id,data){
+function privateStudentPhoto(id,data){return privateMediaPhoto(id,data,'PRIVATE_STUDENT_PHOTOS','Gurukul private student photos');}
+function privateMediaPhoto(id,data,key,folderName){
  const m=/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(data));
  if(!m||data.length>400000)throw Error('Invalid or oversized photo');
- const key='PRIVATE_STUDENT_PHOTOS';let fid=props().getProperty(key);let dir=fid?DriveApp.getFolderById(fid):DriveApp.createFolder('Gurukul private student photos');
+ let fid=props().getProperty(key);let dir=fid?DriveApp.getFolderById(fid):DriveApp.createFolder(folderName);
  if(!fid)props().setProperty(key,dir.getId());
- if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE||dir.getEditors().length||dir.getViewers().length)throw Error('Student photo folder must be private');
+ if(dir.getSharingAccess()!==DriveApp.Access.PRIVATE||dir.getEditors().length||dir.getViewers().length)throw Error('Photo folder must be private');
  const f=dir.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]),'image/'+m[1],id));return f.getId();
 }
 function canEditStudent(a){return a.Role==='ADMIN'||(a.Role==='TEACHER'&&perms(a).can_edit_student_profiles===true);}

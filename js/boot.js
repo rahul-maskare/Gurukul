@@ -9,7 +9,7 @@
  if(!retry.onclick)retry.onclick=()=>location.reload();
  if(!swap.onclick)swap.onclick=()=>{
   if(!confirm('Sign out of this device and use another account?'))return;
-  try{localStorage.removeItem('token');}catch{}
+  try{localStorage.removeItem('token');sessionStorage.removeItem('gurukulTabToken');}catch{}
   location.reload();
  };
  const warn=()=>{

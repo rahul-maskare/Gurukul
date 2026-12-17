@@ -1,4 +1,6 @@
-# Gurukul School Devtola — Web 2.3.1 Modern UI — session recovery
+See **RELEASE_NOTES.md** for the current 2.4 deployment order, security changes, form automation and test limitations. The historical 2.3.1 session recovery behavior is retained.
+
+# Gurukul School Devtola — Web 2.4 — secure smart workflow
 This update adapts the original Gurukul Android 2.3 visual system to browsers. It is a distinct school-branded interface, with responsive light/dark themes, role-aware home, smart next-action guidance, searchable navigation drawer, previous-screen button, mobile quick navigation, consistent fields, and a dedicated sign-in page. The school logo is centralized at website/assets/logo.webp.
 
 ## Deploy

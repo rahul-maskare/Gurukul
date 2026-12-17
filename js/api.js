@@ -1,9 +1,9 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2.3.1';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2.4';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
  if(++pending!==1)return;
- const toast=document.getElementById('msg');if(toast){toast.textContent='';if(toast.matches(':popover-open'))toast.hidePopover();}
+ const toast=document.getElementById('msg');if(toast){toast.textContent='';if(typeof toast.hidePopover==='function'&&toast.matches(':popover-open'))toast.hidePopover();}
  overlay=document.createElement('div');overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
  overlay.tabIndex=-1;overlay.id='requestLoading';
  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#102b39bb;display:grid;place-items:center;color:white;font:600 18px system-ui;';
@@ -21,7 +21,7 @@ async function request(action,body={},silent=false){
 }
 let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0;
 const ttl=60000;
-const reads=new Set(['people','studentList','admissionClasses','roster','status','studentDetail','studentCard','report','admissionGet','attendanceGet']);
+const reads=new Set(['people','studentList','admissionClasses','roster','status','studentDetail','studentCard','staffPhoto','report','admissionGet','attendanceGet']);
 const reusableReads=new Set(['people','studentList','admissionClasses','roster','status']);
 const inFlight=new Map();
 const dateKey=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

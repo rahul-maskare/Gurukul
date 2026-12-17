@@ -1,4 +1,5 @@
-import { api } from './api.js?v=2.3.1';
+import {receipt} from './feedback.js?v=2.4';
+import { api } from './api.js?v=2.4';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '';
@@ -39,7 +40,7 @@ $('roll').onsubmit = async e => {
   const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value }));
   say('');
   if(marks.some(m=>!m.status)){say('Mark all pending students before submitting.');return;}
-  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length)return; say(await api('mark', { cls, marks:changed })); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
+  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await api('mark', { cls, marks:changed });receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
 };
 
 
