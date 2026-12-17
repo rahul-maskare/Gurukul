@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2.4';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2.5';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){

@@ -1,5 +1,6 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL} from './config.js?v=2.4';
+import {secureRequest} from './secure-transport.js?v=2.5';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
@@ -33,11 +34,7 @@ async function request(action,raw,timeout){
  const version=epoch, controller=new AbortController();active.add(controller);
  const timer=setTimeout(()=>controller.abort(),timeout);
  try{
-   const res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-     body:JSON.stringify({...body,action:route,token:action==='login'?'':token}),
-     signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'follow'});
-   if(!res.ok)throw Error('Server HTTP '+res.status);
-   let out;try{out=await res.json();}catch{throw Error('Invalid server response. Check Apps Script deployment.');}
+   const out=await secureRequest(API_URL,{...body,action:route,token:action==='login'?'':token},controller.signal);
    if(controller.signal.aborted)throw Error('Request timed out. Retry connection.');
    if(version!==epoch||closed)throw Error('Session closed');
    if(!out||out.ok!==true)throw Error(out?.error||'Request failed');

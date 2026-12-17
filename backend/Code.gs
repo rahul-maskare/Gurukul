@@ -139,21 +139,35 @@ function initialSetup() {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
+  let secured=null,locked=false,legacy=false;
   try {
-    lock.waitLock(20000);
-    requestRows = new Map();
     const raw=e?.postData?.contents;
-    if(typeof raw!=='string'||raw.length>2000000)throw Error('Invalid or oversized request');
-    const q = JSON.parse(raw);
-    if(!q||typeof q!=='object'||Array.isArray(q)||typeof q.action!=='string')throw Error('Invalid request');
-    const started = Date.now();
-    const result = route(q);
+    if(typeof raw!=='string'||raw.length>2800000)throw Error('Invalid request');
+    const envelope=JSON.parse(raw);
+    if(!envelope||typeof envelope!=='object'||Array.isArray(envelope)||typeof envelope.action!=='string')throw Error('Invalid request');
+    if(envelope.action==='secureKey')return json(gurukulPublicKey_());
+    lock.waitLock(20000);locked=true;
+    requestRows = new Map();
+    if(envelope.action==='secure'){
+      secured=gurukulOpen_(envelope);
+    }else if(PropertiesService.getScriptProperties().getProperty('GURUKUL_TRANSPORT_ALLOW_PLAINTEXT')!=='true'){
+      throw Error('Encrypted transport required');
+    }else if(raw.length>2000000)throw Error('Invalid request');
+    else legacy=true;
+    const q=secured?secured.body:envelope;
+    const started=Date.now();
+    const result=route(q);
     console.log(JSON.stringify({action:String(q.action).slice(0,40),ms:Date.now()-started,ok:true}));
-    return json({ ok: true, data: result });
+    const response={ok:true,data:result};
+    if(secured){const seal=secured.seal;secured=null;return json(seal(response));}
+    return json(response);
   } catch (err) {
-    console.warn("Request rejected: " + (err.name || "Error"));
-    return json({ ok: false, error: err.message });
-  } finally { requestRows=null; lock.releaseLock(); }
+    console.warn('Request rejected');
+    if(secured){try{return json(secured.seal({ok:false,error:String(err.message||'Request failed')}));}catch(_){}}
+    if(legacy)return json({ok:false,error:String(err.message||'Request failed')});
+    // Never return unencrypted business errors to an encrypted client.
+    return json({ok:false,error:GURUKUL_TRANSPORT_ERROR_});
+  } finally {if(locked){requestRows=null;lock.releaseLock();}}
 }
 const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 
