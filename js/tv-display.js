@@ -1,5 +1,5 @@
-import {api} from './api.js?v=3.9';
-import {logout} from './web.js?v=3.9';
+import {api} from './api.js?v=3.10';
+import {logout} from './web.js?v=3.10';
 const $=id=>document.getElementById(id),tr=globalThis.GurukulI18n;
 const text=(el,v)=>tr?tr.text(el,v):(el.textContent=v,el);
 function n(tag,value,cls=''){const e=document.createElement(tag);if(value!==undefined)text(e,String(value));if(cls)e.className=cls;return e;}
@@ -25,7 +25,7 @@ export function gridLayout(count,width,height){
 }
 let access=null,active=false,epoch=0,busy=false,data=null,verifiedAt=0,refreshTimer,clockTimer,wake=null,wakeRequest=false;
 const content=$('tvContent'),notice=$('tvStatus'),panel=$('ins-tv'),grid=$('tvClasses');
-function clearData(){data=null;verifiedAt=0;content.hidden=true;panel.dataset.tvWaiting="true";$('tvOverview').replaceChildren();grid.replaceChildren();$('tvLegend').replaceChildren();$('tvClassCount').textContent='';$('tvVerified').textContent='';}
+function clearData(){data=null;verifiedAt=0;content.hidden=true;panel.dataset.tvWaiting="true";$('tvOverview').replaceChildren();grid.replaceChildren();$('tvLegend').replaceChildren();$('tvClassCount').textContent='';$('tvVerified').textContent='';$('tvRecognition').textContent='';}
 function state(label,kind='normal'){text(notice,label);notice.dataset.kind=kind;}
 function ring(v,total){
  const el=n('div',undefined,'tv-ring'),center=n('div',undefined,'tv-ring-center'),rate=attendanceRate(v.Present,total);
@@ -74,6 +74,7 @@ function renderClasses(){
 function render(){
  const c=data.counts,b=data.breakdown,total=c.students+c.teachers+c.employees,f=data.staffFlow;
  content.hidden=false;panel.dataset.tvWaiting="false";$('tvOverview').replaceChildren(card(data.scope==='institution'?'Whole-school total':'Authorized total',total,c,f?{open:f.teachers.open+f.employees.open,closed:f.teachers.closed+f.employees.closed,missing:f.teachers.missing+f.employees.missing}:null),card('Students',c.students,b.students),card('Teachers',c.teachers,b.teachers,f?.teachers),card('Employees',c.employees,b.employees,f?.employees));
+ $('tvRecognition').textContent=data.recognition?'Staff best · '+data.recognition.month+' · '+data.recognition.score+'/100 · '+data.recognition.winnerCount+' recipient(s)':'';
  $('tvVerified').textContent='Last verified: '+data.date+' · '+data.time+' IST';renderClasses();
 }
 const numeric=(v,k)=>typeof v?.[k]==='number'&&Number.isSafeInteger(v[k])&&v[k]>=0;
@@ -86,6 +87,7 @@ export function valid(d){
  if(!kinds.every(k=>numeric(c,k)&&validCounts(b?.[k],c[k])))return false;
  if(!validCounts(c,kinds.reduce((a,k)=>a+c[k],0))||!countKeys.every(k=>c[k]===kinds.reduce((a,t)=>a+b[t][k],0)))return false;
  if(!d.groups.every(g=>typeof g.name==='string'&&g.name.trim()&&numeric(g,'people')&&validCounts(g,g.people))||new Set(d.groups.map(g=>g.name)).size!==d.groups.length||d.groups.reduce((a,g)=>a+g.people,0)!==c.students||!countKeys.every(k=>b.students[k]===d.groups.reduce((a,g)=>a+g[k],0)))return false;
+ if(d.recognition!=null&&(!/^20\d{2}-\d{2}$/.test(d.recognition.month)||!Number.isFinite(d.recognition.score)||d.recognition.score<0||d.recognition.score>100||!numeric(d.recognition,'winnerCount')||!d.recognition.winnerCount||d.scope!=='institution'))return false;
  return ['teachers','employees'].every(k=>{const f=d.staffFlow?.[k];return ['open','closed','missing'].every(x=>numeric(f,x))&&f.open+f.closed+f.missing===b[k].Present;});
 }
 function clock(){

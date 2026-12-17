@@ -249,7 +249,12 @@ function insTvSummary_(u){
    if(row.Active==='TRUE'&&name&&(!permitted||permitted.has(name))&&!groups.has(name))groups.set(name,{name,people:0,...project({})});
   }
  }
- return {date:d.date,time:d.time,school:SCHOOL_NAME,scope:whole?'institution':'restricted',
+ // Recognition is an optional aggregate; a damaged award record must not
+ // prevent the live attendance wallboard from loading.
+ let awards=[];if(whole&&insRelease_().performance)try{awards=insRows_('Employee_Awards').filter(a=>a.category==='Best Employee of the Month'&&a.cohort==='common-staff-v1'&&a.status==='FINALIZED'&&a.month===insPrevMonth_(fmt('yyyy-MM'))&&Number.isFinite(a.score)&&a.score>=0&&a.score<=100);}catch(_){}
+
+ const recognition=awards.length?{month:awards[0].month,score:Math.max(...awards.map(a=>a.score)),winnerCount:awards.length}:null;
+ return {date:d.date,time:d.time,school:SCHOOL_NAME,scope:whole?'institution':'restricted',recognition,
   counts:{students:d.counts.students,teachers:d.counts.teachers,employees:d.counts.employees,...project(d.counts)},
   breakdown:Object.fromEntries(Object.entries(d.breakdown).map(([k,v])=>[k,project(v)])),
   staffFlow:d.tvFlow,groups:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))};
@@ -412,21 +417,95 @@ function insRank_(scores){
  for(const r of eligible){const key=[r.role,r.ruleId,r.mask].join('|'),old=counts.get(key)||{count:0,last:null,rank:0};old.count++;if(old.last!==r.score){old.rank=old.count;old.last=r.score;}counts.set(key,old);ranked.push({...r,rank:old.rank,cohort:key});}
  return ranked;
 }
+// Common staff comparison deliberately does not reuse incompatible role-policy
+// point totals. Ratios share the same weights and are based on verified records.
+const INS_COMMON_STAFF_WEIGHTS={attendance:50,punctuality:25,hours:25};
+function insRankComparable_(records){
+ const eligible=records.filter(r=>r.eligible&&Number.isFinite(r.score)).sort((a,b)=>b.score-a.score||String(a.userId).localeCompare(String(b.userId))),ranks=new Map();let last=null,rank=0;
+ eligible.forEach((r,i)=>{if(last===null||r.score!==last){rank=i+1;last=r.score;}ranks.set(r.userId,rank);});
+ return records.map(r=>({...r,rank:ranks.get(r.userId)??null})).sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||String(a.userId).localeCompare(String(b.userId)));
+}
+function insCommonStaff_(scores){
+ return insRankComparable_(scores.filter(r=>!['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(r.role)).map(r=>{
+  const metrics={},ratios={};let eligible=r.unresolved===0;
+  for(const [key,weight] of Object.entries(INS_COMMON_STAFF_WEIGHTS)){
+   const m=r.metrics?.[key],valid=!!m&&Number.isFinite(m.achieved)&&Number.isFinite(m.target)&&m.target>0&&m.achieved>=0&&m.target>=m.achieved;
+   if(!valid)eligible=false;
+   const ratio=valid?Math.min(1,m.achieved/m.target):null;ratios[key]=ratio;
+   metrics[key]={percentage:ratio===null?null:insRound_(100*ratio),weight};
+  }
+  // A present record without a verified punctuality observation is incomplete.
+  if(r.metrics?.punctuality?.target!==r.metrics?.attendance?.achieved)eligible=false;
+  return {userId:r.userId,role:r.role,eligible,score:eligible?insRound_(Object.keys(ratios).reduce((n,k)=>n+ratios[k]*INS_COMMON_STAFF_WEIGHTS[k],0)):null,metrics,reason:eligible?'':'Incomplete or non-comparable attendance / work hours'};
+ }));
+}
+function insRankingStaff_(x){return insStaff_(x)&&x.Active==='TRUE'&&!insDisplayOnly_(x);}
+function insStaffComparison_(scores,population,whole){
+ const ranked=insCommonStaff_(scores),eligible=ranked.filter(r=>r.rank!==null),leaders=eligible.filter(r=>r.rank===1);
+ return {scope:whole?'Institution':'Authorized staff only',total:ranked.length,eligible:eligible.length,leaderCount:leaders.length,complete:ranked.length>0&&ranked.length===eligible.length,weights:INS_COMMON_STAFF_WEIGHTS,data:ranked.slice(0,100).map(r=>({...r,person:insPerson_(population.get(r.userId))})),leaders:leaders.slice(0,20).map(r=>({...r,person:insPerson_(population.get(r.userId))}))};
+}
+// Student rank tables are isolated by current class and authorized roster. An
+// attendance rank is never inferred from missing roll calls. Combined ranks
+// require a single published exam and comparable subject maxima.
+function insStudentRanks_(u,q){
+ insRequire_(u,'analytics');if(!insRelease_().attendance)throw Error('Attendance module is not released');
+ const days=insPeriod_(q),name=insText_(q.className,'class',80),mode=q.mode||'attendance';
+ if(!['attendance','combined'].includes(mode))throw Error('Invalid ranking mode');
+ const all=users().filter(p=>p.Role==='STUDENT'&&p.Active==='TRUE'&&p.Class_Or_Dept===name),people=all.filter(p=>insScope_(u,'analytics',p));
+ if(!people.length)throw Error('No authorized students in this class');
+ const classRow=rows('Classes|Class_Master',CLASS_HEAD).find(r=>r.Name===name&&r.Active==='TRUE');
+ const ids=new Set(people.map(p=>p.UserID)),admissions=new Map();
+ for(const r of rows('Directory|Student_Admission',ADMISSION_FIELDS)){const id=admissionStudentId(r);if(ids.has(id)&&(/^20\d{2}-\d{2}-\d{2}$/.test(r.EnrollmentDate||''))){const prev=admissions.get(id);if(!prev||r.EnrollmentDate<prev)admissions.set(id,r.EnrollmentDate);}}
+ const index=insAttendanceIndex_(days,'Students'),hol=new Map(rows('Holidays').map(r=>[r.Date,r.Type])),published=new Map(),signatures=new Set();
+ let exam=null;
+ if(mode==='combined'){
+  if(!insRelease_().exam||!insRelease_().marks||!insRelease_().exam_results||!classRow||!insAllowed_(u,'marks'))throw Error('Published results are not available for this class');
+  exam=ex3Read_('Exams').find(e=>e.id===q.examId&&Array.isArray(e.classIds)&&e.classIds.includes(classRow.ClassID)&&e.end<=fmt('yyyy-MM-dd'));
+  if(!exam||!ex3Can_(u,'result.view',{sessionId:exam.sessionId,examId:exam.id,classId:classRow.ClassID}))throw Error('Choose an authorized examination for this class');
+  const allowedPeople=new Map(people.map(p=>[p.UserID,p]));
+  for(const pub of ex3Read_('Publications')){
+   if(pub.status!=='PUBLISHED'||pub.examId!==exam.id||pub.classId!==classRow.ClassID||!ids.has(pub.studentId)||!ex3Can_(u,'result.view',ex3Ctx_(pub)))continue;
+   if(u.Role!=='ADMIN'&&insGrant_(u).marks&&!insScope_(u,'marks',allowedPeople.get(pub.studentId)))continue;
+   const components=ex3Components_(pub.examId,pub.classId,pub.section);
+   if(!components.length||!components.every(c=>ex3Can_(u,'result.view',{...ex3Ctx_(pub),subjectId:c.subjectId})))continue;
+   const snap=pub.snapshot;
+   if(!snap?.complete||!['PASS','FAIL'].includes(snap.status)||!Number.isFinite(snap.percentage)||snap.percentage<0||snap.percentage>100||!Number.isFinite(snap.max)||snap.max<=0||!Array.isArray(snap.subjects)||!snap.subjects.length)continue;
+   const signature=JSON.stringify([snap.max,snap.subjects.map(x=>[x.subjectId,x.max]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+   if(published.has(pub.studentId)){published.set(pub.studentId,null);continue;}
+   published.set(pub.studentId,{percentage:snap.percentage,signature});signatures.add(signature);
+  }
+ }
+ const comparable=signatures.size<=1;
+ const results=people.map(p=>{
+  let present=0,absent=0,excluded=0,pending=0,conflict=0;
+  for(const day of days){if(insOff_(day,hol)||admissions.get(p.UserID)>day){excluded++;continue;}
+   const r=index.get(p.UserID+'|'+day),st=r?.Class&&r.Class!==name?'Conflict':insState_(r,'');
+   if(st==='Present')present++;else if(st==='Absent')absent++;else if(['Leave','Half-Day','Comp-off'].includes(st))excluded++;else if(st==='Conflict')conflict++;else pending++;
+  }
+  const observed=present+absent,attendance=observed?100*present/observed:null,academic=published.get(p.UserID)?.percentage??null;
+  const eligible=attendance!==null&&!pending&&!conflict&&(mode==='attendance'||comparable&&academic!==null);
+  const score=eligible?insRound_(mode==='attendance'?attendance:0.4*attendance+0.6*academic):null;
+  return {userId:p.UserID,person:insPerson_(p),present,absent,excluded,pending,conflict,attendance:attendance===null?null:insRound_(attendance),academic:academic===null?null:insRound_(academic),eligible,score,reason:eligible?'':pending||conflict?'Attendance incomplete or conflicting':attendance===null?'No comparable attendance':!comparable?'Exam subject maxima differ across students':'No authorized complete published result'};
+ });
+ const ranked=insRankComparable_(results),offset=Math.max(0,Math.min(ranked.length,Math.trunc(Number(q.offset)||0))),total=ranked.length;
+ return {className:name,mode,start:days[0],end:days[days.length-1],exam:exam?{id:exam.id,name:exam.name}:null,weights:mode==='combined'?{attendance:40,academic:60}:{attendance:100},total,eligible:ranked.filter(r=>r.eligible).length,scope:people.length===all.length?'Entire current class':'Authorized students in this class only',offset,data:ranked.slice(offset,offset+100),note:'Provisional ranks among eligible current-class students only; ties share rank. Holidays, recorded leave and pre-admission dates are excluded; incomplete or conflicting records are not ranked. Combined ranking requires comparable published results.'};
+}
 function insPerformance_(u,q){
- insRequire_(u,'performance');if(!insRelease_().attendance)throw Error('Attendance data is not released');const month=q.month||fmt('yyyy-MM'),ctx=insScoreContext_(month),history=insRows_('Performance_Scores'),people=users().filter(x=>insStaff_(x)&&x.Active==='TRUE'&&insScope_(u,'performance',x)),byId=new Map(people.map(x=>[x.UserID,x]));
+ insRequire_(u,'performance');if(!insRelease_().attendance)throw Error('Attendance data is not released');const month=q.month||fmt('yyyy-MM'),ctx=insScoreContext_(month),history=insRows_('Performance_Scores'),people=users().filter(x=>insRankingStaff_(x)&&insScope_(u,'performance',x)),byId=new Map(people.map(x=>[x.UserID,x]));
  const scores=people.map(p=>{const old=history.find(r=>r.userId===p.UserID&&r.month===month&&r.status==='FINALIZED');return old||insScore_(p,month,ctx,history);}),ranks=new Map(insRank_(scores).map(x=>[x.userId,x]));
  const data=scores.map(x=>({...insPublic_(x),...ranks.has(x.userId)?{rank:ranks.get(x.userId).rank,cohort:ranks.get(x.userId).cohort}:{rank:null},person:insPerson_(byId.get(x.userId))})).sort((a,b)=>(b.score??-1)-(a.score??-1));
  const awards=insRows_('Employee_Awards').filter(r=>r.month===month&&byId.has(r.userId)).map(insPublic_);
- return {month,scope:u.Role==='ADMIN'?'Institution':'Authorized scope — ranks within this scope',data:data.slice(0,100),total:data.length,awards};
+ return {month,scope:u.Role==='ADMIN'?'Institution':'Authorized scope — ranks within this scope',data:data.slice(0,100),total:data.length,awards,comparison:insStaffComparison_(scores,byId,u.Role==='ADMIN'||insGrant_(u).performance?.scope==='institution')};
 }
 function insAnalyticsOptions_(u){
  insRequire_(u,'analytics');const people=users().filter(x=>x.Active==='TRUE'&&insScope_(u,'analytics',x)&&(x.Role==='STUDENT'||insStaff_(x))).map(insPerson_);
- if(!insRelease_().marks||!insRelease_().exam||!insRelease_().exam_marks)return {people,subjects:[],exams:[],sections:[]};
+ if(!insRelease_().marks||!insRelease_().exam||!insRelease_().exam_marks)return {people,subjects:[],exams:[],rankExams:[],sections:[]};
  const subjects=ex3Read_('Subjects').filter(x=>u.Role==='ADMIN'||ex3Can_(u,'marks.view',{subjectId:x.id})).map(x=>({id:x.id,name:x.name}));
  const exams=ex3Read_('Exams').filter(x=>u.Role==='ADMIN'||ex3Can_(u,'marks.view',{sessionId:x.sessionId,examId:x.id})).map(x=>({id:x.id,name:x.name}));
  const personIds=new Set(people.map(p=>p.id));
  const sections=[...new Set(ex3Read_('Enrollments').filter(x=>personIds.has(x.studentId)&&(u.Role==='ADMIN'||ex3Can_(u,'marks.view',ex3Ctx_(x)))).map(x=>x.section).filter(Boolean))];
- return {people,subjects,exams,sections};
+ const rankExams=insRelease_().exam_results?ex3Read_('Exams').filter(x=>ex3Can_(u,'result.view',{sessionId:x.sessionId,examId:x.id})).map(x=>({id:x.id,name:x.name})):[];
+ return {people,subjects,exams,rankExams,sections};
 }
 function insAcademic_(u,q){
  insRequire_(u,'analytics');if(!insRelease_().exam||!insRelease_().marks||!insRelease_().exam_marks)return {available:false,reason:'Academic module not released'};
@@ -464,9 +543,20 @@ function institutionalDailyJob(){
  const lock=LockService.getScriptLock();lock.waitLock(30000);requestRows=new Map();
  try{
   if(!insRelease_().performance||!insRelease_().attendance)return;
-  const month=insPrevMonth_(fmt('yyyy-MM')),jobId='performance:'+month,oldJob=insGet_('Institution_Job_Log',jobId);if(oldJob?.status==='COMPLETE')return;
-  const ctx=insScoreContext_(month),history=insRows_('Performance_Scores'),people=users().filter(x=>insStaff_(x)&&x.Active==='TRUE');
+  const month=insPrevMonth_(fmt('yyyy-MM')),jobId='performance:'+month,oldJob=insGet_('Institution_Job_Log',jobId);const bestJobId='staff-best-v1:'+month,bestJob=insGet_('Institution_Job_Log',bestJobId);if(oldJob?.status==='COMPLETE'&&bestJob?.status==='COMPLETE')return;
+  const ctx=insScoreContext_(month),history=insRows_('Performance_Scores'),people=users().filter(insRankingStaff_);
   const scores=people.map(p=>history.find(r=>r.userId===p.UserID&&r.month===month&&r.status==='FINALIZED')||insScore_(p,month,ctx,history)),ranked=insRank_(scores);
+  const combined=insCommonStaff_(scores);
+  if(bestJob?.status!=='COMPLETE'){
+   if(combined.length&&combined.every(r=>r.eligible)){
+    for(const r of combined.filter(x=>x.rank===1)){
+     const id=JSON.stringify([r.userId,month,'common-staff-v1','Best Employee of the Month']);
+     if(!insGet_('Employee_Awards',id))insWrite_('Employee_Awards',{id,userId:r.userId,month,category:'Best Employee of the Month',score:r.score,rank:1,coverage:100,cohort:'common-staff-v1',status:'FINALIZED',generated:insNow_()});
+    }
+    insWrite_('Institution_Job_Log',{...bestJob,id:bestJobId,status:'COMPLETE',count:combined.length});audit({UserID:'SYSTEM',Role:'ADMIN'},'STAFF_BEST_RECONCILE',month);
+   }else insWrite_('Institution_Job_Log',{...bestJob,id:bestJobId,status:'PENDING_DATA',count:combined.length});
+  }
+  if(oldJob?.status==='COMPLETE')return;
   // When eligible cohorts contain comparable measured metrics only. Do not finalize if any current staff has unresolved records.
   if(!scores.length||scores.some(s=>s.unresolved||!s.eligible)){insWrite_('Institution_Job_Log',{...oldJob,id:jobId,status:'PENDING_DATA',count:scores.length});return;}
   for(const s of scores){const old=history.find(x=>x.id===s.id);if(!old||old.status!=='FINALIZED')insWrite_('Performance_Scores',{...s,_row:old?._row,status:'FINALIZED'});}
@@ -521,6 +611,7 @@ function insRoute_(u,q){
   case 'taskSave':return insTaskSave_(u,q);
   case 'taskSubmit':case 'taskReview':return insTaskUpdate_(u,q);
   case 'performance':return insPerformance_(u,q);
+  case 'studentRanks':return insStudentRanks_(u,q);
   case 'performancePolicy':return insRuleSave_(u,q);
   case 'awardPrint':insRequire_(u,'performance','print');{const award=insGet_('Employee_Awards',q.id);if(!award||award.status!=='FINALIZED')throw Error('Finalized award not found');const p=insTarget_(u,'performance',award.userId,true,'print');return {award:insPublic_(award),person:insPerson_(p),school:{name:SCHOOL_NAME,branch:config().BRANCH_NAME||''}};}
   default:throw Error('Unknown institutional operation');

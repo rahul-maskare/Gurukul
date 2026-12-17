@@ -548,6 +548,20 @@ Not available|उपलब्ध नहीं
 TV Analytical Dashboard|टीवी विश्लेषण डैशबोर्ड
 Active students · % present|सक्रिय विद्यार्थी · % उपस्थित
 Whole-school total|पूरे विद्यालय का कुल
+Teachers & employees · combined ranking|शिक्षक एवं कर्मचारी · संयुक्त रैंकिंग
+Class-wise student ranking|कक्षावार विद्यार्थी रैंकिंग
+Staff comparison|कर्मचारी तुलना
+Compare teachers & employees|शिक्षक एवं कर्मचारी की तुलना करें
+Calculate class ranks|कक्षा की रैंकिंग की गणना करें
+Ranking basis|रैंकिंग का आधार
+Attendance only|केवल उपस्थिति
+Attendance + published exam|उपस्थिति और प्रकाशित परीक्षा
+Published examination|प्रकाशित परीक्षा
+Role-specific evaluation|भूमिका आधारित मूल्यांकन
+Best Employee of the Month · Finalized|महीने का श्रेष्ठ कर्मचारी · अंतिम
+Best Employee of the Month · Provisional|महीने का श्रेष्ठ कर्मचारी · अस्थायी
+Ranked students|रैंक किए गए विद्यार्थी
+Eligible staff|पात्र कर्मचारी
 Authorized total|अधिकृत कुल
 Present / active people|उपस्थित / सक्रिय व्यक्ति
 Leave / half-day|अवकाश / अर्ध दिवस
