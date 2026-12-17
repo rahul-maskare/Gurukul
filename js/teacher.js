@@ -1,7 +1,7 @@
-import {receipt} from './feedback.js?v=3.1';
-import { api,withBusy } from './api.js?v=3.1';
-import {platformCall} from './web.js?v=3.1';
-import {canRemote,attendanceBody} from './attendance-access.js?v=3.1';
+import {receipt} from './feedback.js?v=3.2';
+import { api,withBusy } from './api.js?v=3.2';
+import {platformCall} from './web.js?v=3.2';
+import {canRemote,attendanceBody} from './attendance-access.js?v=3.2';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '', actorRole='', actorPerms={};

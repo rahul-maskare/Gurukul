@@ -1,6 +1,6 @@
-import { logout } from './web.js?v=3.1';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.1';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.1';
+import { logout } from './web.js?v=3.2';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.2';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.2';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();

@@ -32,26 +32,28 @@ function ex3Date_(v,label){const s=ex3Text_(v,label,10);if(!/^\d{4}-\d{2}-\d{2}$
 function ex3Timestamp_(v,label){const s=ex3Text_(v,label,40);if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)||!Number.isFinite(Date.parse(s)))ex3Fail_('Invalid '+label);return new Date(s).toISOString();}
 function ex3List_(v,label,limit=150){if(!Array.isArray(v)||v.length>limit)ex3Fail_('Invalid '+label);return [...new Set(v.map(x=>ex3Text_(x,label,100)))];}
 function ex3Object_(o,keys){if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).some(k=>!keys.includes(k)))ex3Fail_('Invalid fields');return o;}
+const EX3_PARSED_REQUESTS=new WeakMap();
 function ex3Read_(n){
  if(!EX3_TABLES.includes(n))ex3Fail_('Invalid table');
- return rows(ex3Tab_(n),EX3_HEAD).filter(r=>r.ID).map(r=>{
+ const key=ex3Tab_(n);let cache=null;if(requestRows){cache=EX3_PARSED_REQUESTS.get(requestRows);if(!cache){cache=new Map();EX3_PARSED_REQUESTS.set(requestRows,cache);}if(cache.has(key)&&requestRows.has(key))return cache.get(key).map(r=>({...r}));}
+ const data=rows(key,EX3_HEAD).filter(r=>r.ID).map(r=>{
   let o;try{o=JSON.parse(r.Record_JSON);}catch(e){ex3Fail_('Academic database record damaged; contact admin');}
   if(!o||o.id!==r.ID)ex3Fail_('Academic database record damaged; contact admin');return {...o,_row:r._row};
- });
+ });if(cache)cache.set(key,data);return data.map(r=>({...r}));
 }
 function ex3Line_(o){const clean={...o};delete clean._row;const j=JSON.stringify(clean);if(j.length>45000)ex3Fail_('Academic record too large');return [o.id,o.sessionId||'',o.examId||'',o.classId||'',o.subjectId||'',o.studentId||'',o.updatedAt||ex3Now_(),j].map((v,i)=>i===7?v:String(v).replace(/^([=+\-@])/, "'$1"));}
 function ex3Write_(n,o){
  const key=ex3Tab_(n),s=sheet(key,EX3_HEAD),row=o._row||s.getLastRow()+1;
  if(row>s.getMaxRows())s.insertRowsAfter(s.getMaxRows(),100);
  s.getRange(row,1,1,EX3_HEAD.length).setNumberFormat('@').setValues([ex3Line_(o)]);
- if(requestRows)requestRows.delete(key);return {...o,_row:row};
+ if(requestRows){requestRows.delete(key);EX3_PARSED_REQUESTS.get(requestRows)?.delete(key);}return {...o,_row:row};
 }
 function ex3Append_(n,batch){
  if(!batch.length)return;
  const key=ex3Tab_(n),matrix=batch.map(ex3Line_),s=sheet(key,EX3_HEAD),row=s.getLastRow()+1,end=row+matrix.length-1;
  if(end>s.getMaxRows())s.insertRowsAfter(s.getMaxRows(),end-s.getMaxRows()+100);
  s.getRange(row,1,matrix.length,EX3_HEAD.length).setNumberFormat('@').setValues(matrix);
- if(requestRows)requestRows.delete(key);
+ if(requestRows){requestRows.delete(key);EX3_PARSED_REQUESTS.get(requestRows)?.delete(key);}
 }
 function ex3Get_(n,id){const r=ex3Read_(n).find(x=>x.id===id);if(!r)ex3Fail_('Record not found');return r;}
 function ex3Public_(r){const d={...r};delete d._row;return d;}
@@ -99,18 +101,35 @@ function ex3Components_(examId,classId,section){
 function ex3St_(id){const s=users().find(x=>x.UserID===id&&x.Role==='STUDENT');if(!s)ex3Fail_('Student record not found');return s;}
 function ex3Enrollments_(sessionId,classId,section){return ex3Read_('Enrollments').filter(x=>x.sessionId===sessionId&&x.classId===classId&&(section===undefined||x.section===section));}
 function ex3Meta_(u){
- const g=ex3Grant_(u);if(!g.actions.length)return {actions:[],tabs:[],sessions:[],classes:[],subjects:[],exams:[],components:[]};
- const allowed=r=>ex3Scope_(u,ex3Ctx_(r))||(r.section===''&&r.classId&&r.sessionId&&ex3Enrollments_(r.sessionId,r.classId).some(en=>ex3Scope_(u,{...ex3Ctx_(r),section:en.section})));
- const sessions=ex3Read_('Sessions').filter(s=>ex3Scope_(u,{sessionId:s.id})).map(ex3Public_);
- const classesList=classRecords().filter(c=>ex3Scope_(u,{classId:c.ClassID})).map(c=>({id:c.ClassID,name:c.Name,active:c.Active==='TRUE'}));
- const subjects=ex3Read_('Subjects').filter(s=>ex3Scope_(u,{subjectId:s.id})).map(ex3Public_);
- const exams=ex3Read_('Exams').filter(e=>ex3Scope_(u,{sessionId:e.sessionId,examId:e.id})&&e.classIds.some(classId=>ex3Scope_(u,{classId}))).map(e=>({...ex3Public_(e),classIds:e.classIds.filter(classId=>ex3Scope_(u,{classId}))}));
- const examIds=new Set(exams.map(e=>e.id));
- return {actions:g.actions,tabs:Object.keys(EX3_TABS).filter(k=>EX3_TABS[k].some(a=>g.actions.includes(a))),sessions,classes:classesList,subjects,exams,components:ex3Read_('Components').filter(c=>examIds.has(c.examId)&&allowed(c)).map(ex3Public_),
-  classSubjects:ex3Read_('Class_Subjects').filter(allowed).map(ex3Public_),grades:(u.Role==='ADMIN'||g.actions.includes('exam.create'))?ex3Read_('Grades').filter(allowed).map(ex3Public_):[],sections:[...new Set(ex3Read_('Enrollments').filter(allowed).map(x=>x.section))],
+ const g=ex3Grant_(u);if(!g.actions.length)return {actions:[],tabs:[],sessions:[],classes:[],subjects:[],exams:[],components:[],sectionOptions:[]};
+ // One in-request index; avoid repeatedly reading/parsing the enrollment table
+ // and repeatedly parsing a user's grant for every component.
+ const inScope=ctx=>u.Role==='ADMIN'||EX3_SCOPES.every(k=>ctx[k]===undefined||ctx[k]===null||Array.isArray(g.scope[k])&&(g.scope[k].includes('*')||g.scope[k].includes(String(ctx[k]))));
+ const enroll=ex3Read_('Enrollments'),byClass=new Map();
+ for(const e of enroll){const k=JSON.stringify([e.sessionId,e.classId]);if(!byClass.has(k))byClass.set(k,new Set());byClass.get(k).add(e.section);}
+ const allowed=r=>inScope(ex3Ctx_(r))||(r.section===''&&r.classId&&r.sessionId&&[...(byClass.get(JSON.stringify([r.sessionId,r.classId]))||[])].some(section=>inScope({...ex3Ctx_(r),section})));
+ const sessions=ex3Read_('Sessions').filter(s=>inScope({sessionId:s.id})).map(ex3Public_);
+ const classesList=classRecords().filter(c=>inScope({classId:c.ClassID})).map(c=>({id:c.ClassID,name:c.Name,active:c.Active==='TRUE'}));
+ const subjects=ex3Read_('Subjects').filter(s=>inScope({subjectId:s.id})).map(ex3Public_);
+ const exams=ex3Read_('Exams').filter(e=>inScope({sessionId:e.sessionId,examId:e.id})&&e.classIds.some(classId=>inScope({classId}))).map(e=>({...ex3Public_(e),classIds:e.classIds.filter(classId=>inScope({classId}))}));
+ const examIds=new Set(exams.map(e=>e.id)),components=ex3Read_('Components').filter(c=>examIds.has(c.examId)&&allowed(c)).map(ex3Public_),classSubjects=ex3Read_('Class_Subjects').filter(allowed).map(ex3Public_);
+ // Scope-specific section choices, including configured but not yet enrolled sections.
+ const sectionOptions=[],sectionSeen=new Set();
+ for(const r of [...enroll,...components,...classSubjects]){
+  if(!r.sessionId||!r.classId||r.section===undefined||!inScope({sessionId:r.sessionId,classId:r.classId,section:r.section}))continue;
+  const enrolled=byClass.get(JSON.stringify([r.sessionId,r.classId]));if(r.section===''&&enrolled?.size&&!enrolled.has(''))continue;
+  const k=JSON.stringify([r.sessionId,r.classId,r.section]);if(sectionSeen.has(k))continue;sectionSeen.add(k);sectionOptions.push({sessionId:r.sessionId,classId:r.classId,section:r.section});
+ }
+ const needsGrades=u.Role==='ADMIN'||g.actions.includes('exam.create')||g.actions.includes('assessment.enter')||g.actions.includes('assessment.view');
+ const grades=needsGrades?ex3Read_('Grades').filter(allowed):[];
+ const assessmentGrades={};if(g.actions.includes('assessment.enter')||g.actions.includes('assessment.view')){const byId=new Map(grades.map(r=>[r.id,r]));for(const e of exams){const rubric=byId.get(e.gradeId);if(rubric)assessmentGrades[e.id]=rubric.bands.map(b=>({grade:b.grade,description:b.description||''}));}}
+ const configData=config();
+ return {actions:g.actions,tabs:Object.keys(EX3_TABS).filter(k=>EX3_TABS[k].some(a=>g.actions.includes(a))),sessions,classes:classesList,subjects,exams,components,classSubjects,
+  grades:(u.Role==='ADMIN'||g.actions.includes('exam.create'))?grades.map(ex3Public_):[],assessmentGrades,sectionOptions,sections:[...new Set(sectionOptions.map(x=>x.section))],
+  permissionActions:u.Role==='ADMIN'?{TEACHER:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)),EMPLOYEE:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&!EX3_TEACHER_ONLY.includes(a))}:undefined,
   rooms:(g.actions.some(a=>a.startsWith('timetable.')||a.startsWith('seating.'))?ex3Read_('Rooms').map(ex3Public_):[]),
-  staff:(u.Role==='ADMIN'||g.actions.includes('timetable.manage')||g.actions.includes('seating.manage'))?users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE'&&ex3Scope_(u,{department:x.Class_Or_Dept||''})).map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept})):[],
-  school:{name:SCHOOL_NAME,branch:config().BRANCH_NAME||'',dise:config().DISE_CODE||''},currentSession:currentSession()};
+  staff:(u.Role==='ADMIN'||g.actions.includes('timetable.manage')||g.actions.includes('seating.manage'))?users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE'&&inScope({department:x.Class_Or_Dept||''})).map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept})):[],
+  school:{name:SCHOOL_NAME,branch:configData.BRANCH_NAME||'',dise:configData.DISE_CODE||''},currentSession:currentSession()};
 }
 function ex3Reason_(q){if(q.confirm!==true)ex3Fail_('Confirmation required');return ex3Text_(q.reason,'reason',500);}
 function ex3SessionSave_(u,q){
@@ -285,7 +304,8 @@ function ex3Results_(u,q,action='result.view'){
  const components=ex3Components_(e.id,classId,section);components.forEach(c=>ex3Need_(u,action,{...ctx,subjectId:c.subjectId}));
  const roster=ex3Enrollments_(e.sessionId,classId,section),marks=ex3Read_('Marks').filter(m=>m.examId===e.id&&m.classId===classId&&m.section===section),bands=ex3Get_('Grades',e.gradeId).bands;
  const people=new Map(users().filter(x=>x.Role==='STUDENT').map(x=>[x.UserID,x.FullName])),subjectNames=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
- const results=roster.map(r=>({...ex3Calc_(e,bands,components,marks,r.studentId),name:people.get(r.studentId)||'Unknown student',roll:r.roll}));
+ const marksByStudent=new Map();for(const mark of marks){if(!marksByStudent.has(mark.studentId))marksByStudent.set(mark.studentId,[]);marksByStudent.get(mark.studentId).push(mark);}
+ const results=roster.map(r=>({...ex3Calc_(e,bands,components,marksByStudent.get(r.studentId)||[],r.studentId),name:people.get(r.studentId)||'Unknown student',roll:r.roll}));
  if(results.length&&results.every(x=>x.complete)){
   const sorted=results.filter(x=>x.status==='PASS').sort((a,b)=>b.percentage-a.percentage);let previous=null,rank=0;
   sorted.forEach((r,i)=>{if(previous===null||Math.abs(previous-r.percentage)>1e-9)rank=i+1;r.rank=rank;previous=r.percentage;});
@@ -477,10 +497,16 @@ function ex3StudentPrint_(u,q,kind){
  out.attendance=counts;return out;
 }
 function ex3Dashboard_(u,q){
- ex3Need_(u,'dashboard.view',{sessionId:q.sessionId});const e=ex3Read_('Exams').filter(x=>x.sessionId===q.sessionId&&ex3Scope_(u,{sessionId:x.sessionId,examId:x.id})&&x.classIds.some(classId=>ex3Scope_(u,{classId}))),ids=new Set(e.map(x=>x.id)),components=ex3Read_('Components').filter(c=>ids.has(c.examId)&&ex3Scope_(u,ex3Ctx_(c))),enroll=ex3Read_('Enrollments').filter(x=>x.sessionId===q.sessionId&&ex3Scope_(u,ex3Ctx_(x))),marks=ex3Read_('Marks').filter(m=>ids.has(m.examId)&&ex3Scope_(u,ex3Ctx_(m))&&!m.deleted),pubs=ex3Read_('Publications').filter(p=>ids.has(p.examId)&&p.status==='PUBLISHED'&&ex3Scope_(u,ex3Ctx_(p)));
- const total=components.reduce((n,c)=>n+enroll.filter(r=>r.classId===c.classId&&(!c.section||r.section===c.section)&&ex3Components_(c.examId,c.classId,r.section).some(x=>x.id===c.id)).length,0),today=fmt('yyyy-MM-dd');
+ ex3Need_(u,'dashboard.view',{sessionId:q.sessionId});const e=ex3Read_('Exams').filter(x=>x.sessionId===q.sessionId&&ex3Scope_(u,{sessionId:x.sessionId,examId:x.id})&&x.classIds.some(classId=>ex3Scope_(u,{classId}))),ids=new Set(e.map(x=>x.id)),enroll=ex3Read_('Enrollments').filter(x=>x.sessionId===q.sessionId&&ex3Scope_(u,ex3Ctx_(x))),marks=ex3Read_('Marks').filter(m=>ids.has(m.examId)&&ex3Scope_(u,ex3Ctx_(m))&&!m.deleted),pubs=ex3Read_('Publications').filter(p=>ids.has(p.examId)&&p.status==='PUBLISHED'&&ex3Scope_(u,ex3Ctx_(p)));
+ // Count each effective component once per class/section, not once per
+ // student/component pair. Section-specific overrides still win.
+ const groups=new Map(),effective=new Map();
+ for(const r of enroll){const key=JSON.stringify([r.classId,r.section]);const g=groups.get(key)||{classId:r.classId,section:r.section,count:0};g.count++;groups.set(key,g);}
+ function effectiveComponents(examId,classId,section){const key=JSON.stringify([examId,classId,section]);if(!effective.has(key))effective.set(key,ex3Components_(examId,classId,section));return effective.get(key);}
+ let total=0;for(const exam of e)for(const group of groups.values()){if(!exam.classIds.includes(group.classId))continue;const ctx={sessionId:exam.sessionId,examId:exam.id,classId:group.classId,section:group.section};if(!ex3Scope_(u,ctx))continue;total+=group.count*effectiveComponents(exam.id,group.classId,group.section).filter(c=>ex3Scope_(u,{...ctx,subjectId:c.subjectId})).length;}
+ const today=fmt('yyyy-MM-dd');
  // Publication counts require all subject permissions because the snapshot covers the whole result.
- const scopedPubs=pubs.filter(p=>ex3Components_(p.examId,p.classId,p.section).every(c=>ex3Scope_(u,{subjectId:c.subjectId})));
+ const scopedPubs=pubs.filter(p=>effectiveComponents(p.examId,p.classId,p.section).every(c=>ex3Scope_(u,{subjectId:c.subjectId})));
  return {exams:e.length,upcoming:e.filter(x=>x.start>today&&x.status==='ACTIVE').length,conducted:e.filter(x=>x.end<today&&x.status==='ACTIVE').length,students:enroll.length,expected:total,saved:marks.length,pending:Math.max(0,total-marks.length),absent:marks.filter(m=>m.status==='ABSENT').length,published:scopedPubs.length,passPercentage:scopedPubs.length?scopedPubs.filter(p=>p.snapshot.status==='PASS').length/scopedPubs.length*100:null};
 }
 function ex3Settings_(u,q,write=false){ex3Admin_(u);const id='automation:'+q.sessionId;ex3OpenSession_(q.sessionId,write);const old=ex3Read_('Settings').find(x=>x.id===id);if(!write)return old?ex3Public_(old):{autoPublish:false,deadlineAlerts:false,deadlineHours:48};
@@ -548,6 +574,7 @@ function ex3Route_(u,q){
   case 'timetableSave':return ex3TTSave_(u,q);
   case 'timetableGenerate':return ex3TTGenerate_(u,q);
   case 'timetableList':return ex3TTList_(u,q);
+  case 'substituteOptions':{ex3Need_(u,'timetable.manage',{sessionId:q.sessionId});return ex3Read_('Schedules').filter(r=>r.sessionId===q.sessionId&&r.timetableType!=='SUBSTITUTE'&&r.status==='PUBLISHED'&&ex3Can_(u,'timetable.manage',ex3Ctx_(r))).map(r=>({id:r.id,title:r.title,date:r.date,start:r.start,end:r.end,classId:r.classId,section:r.section,examId:r.examId,subjectId:r.subjectId,roomId:r.roomId}));}
   case 'timetablePublishList':return ex3TTList_(u,q,'timetable.publish');
   case 'timetablePrint':return ex3TTList_(u,q,'timetable.print');
   case 'timetablePublish':return ex3TTPublish_(u,q);

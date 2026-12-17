@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.1';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.2';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
@@ -72,7 +72,7 @@ export async function api(action,body={},options={}){
   }
  }
  // Sensitive profiles, official print and explicit fresh reads always go to the server.
- const examRead=action==='exam'&&['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history'].includes(body.op);
+ const examRead=action==='exam'&&['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','substituteOptions','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history'].includes(body.op);
  const promotionRead=action==='promote'&&['meta','preview','resume'].includes(body.mode);
  const mutation=!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}

@@ -3,7 +3,7 @@
 <html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; frame-src 'self' about:; object-src 'none'; base-uri 'self'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Gurukul School Devtola</title><link href="assets/logo.webp" rel="icon"/>
 
-<link href="css/styles.css?v=3.1" rel="stylesheet"/><link href="css/modern.css?v=3.1" rel="stylesheet"/><link href="css/web.css?v=3.1" rel="stylesheet"/><link href="css/academic-exam.css?v=3.1" rel="stylesheet"/></head><body>
+<link href="css/styles.css?v=3.2" rel="stylesheet"/><link href="css/modern.css?v=3.2" rel="stylesheet"/><link href="css/web.css?v=3.2" rel="stylesheet"/><link href="css/academic-exam.css?v=3.2" rel="stylesheet"/></head><body>
 <header id="appHeader" class="no-print">
   <button id="menu" class="nav-icon" hidden type="button" aria-label="Open navigation menu" aria-controls="drawer" aria-expanded="false"><span class="menu-lines" aria-hidden="true"></span></button>
   
@@ -50,7 +50,7 @@
   <div id="sessionRecovery">
     <button type="button" id="sessionRetry">Retry connection</button>
     <button type="button" class="ghost" id="sessionSwitch">Use another account</button>
-    <a class="session-reload" href="./?v=3.1">Reload portal</a>
+    <a class="session-reload" href="./?v=3.2">Reload portal</a>
   </div>
 </section>
 <main hidden="" id="portal">
@@ -124,8 +124,8 @@
 
 <dialog class="no-print" id="m-created"><h3>New passwords</h3><p>Shown once. Copy them and share each one privately.</p><textarea id="created" readonly="" rows="8"></textarea></dialog>
 <dialog class="no-print" id="ask"><h3 id="question"></h3><form method="dialog"><button value="yes">Yes, continue</button><button class="ghost" value="no">Cancel</button></form></dialog>
-<dialog id="m-student-manage" class="no-print"><h3>Student information</h3><label>Class<select id="studentManageClass"></select></label><label>Search student<input id="studentManageSearch"/></label><label>Student<select id="studentManageSelect"></select></label><div id="studentManageActions" class="bento" hidden></div><form id="studentPatchForm" hidden><h3 id="studentPatchTitle"></h3><div id="studentPatchFields" class="admission-grid"></div><button>Save selected information</button></form><p id="studentManageMessage" role="status"></p><form id="studentAdminForm" hidden><h3>Class / active status</h3><label>Assigned class<select name="classes" required></select></label><label>Status<select name="active"><option value="TRUE">Active</option><option value="FALSE">Inactive</option></select></label><label>Reason<input name="reason" required maxlength="300"/></label><button>Save class / status</button></form></dialog><dialog id="m-student-bulk" class="no-print"><h3>Bulk student registration</h3><p>Copy rows from a spreadsheet using the template. Maximum 25 per submission. Optional columns may be blank. Photos can be added individually.</p><button type="button" id="studentBulkTemplate">Download TSV template</button><form id="studentBulkForm"><label>Paste spreadsheet rows including header<textarea id="studentBulkText" rows="8" required></textarea></label><button>Register students</button></form><pre id="studentBulkResult" style="white-space:pre-wrap"></pre></dialog><script src="js/boot.js?v=3.1" defer></script><script src="js/app.js?v=3.1" type="module"></script><script src="js/ui.js?v=3.1" type="module"></script>
-<script src="js/academic-exam.js?v=3.1" type="module"></script>
+<dialog id="m-student-manage" class="no-print"><h3>Student information</h3><label>Class<select id="studentManageClass"></select></label><label>Search student<input id="studentManageSearch"/></label><label>Student<select id="studentManageSelect"></select></label><div id="studentManageActions" class="bento" hidden></div><form id="studentPatchForm" hidden><h3 id="studentPatchTitle"></h3><div id="studentPatchFields" class="admission-grid"></div><button>Save selected information</button></form><p id="studentManageMessage" role="status"></p><form id="studentAdminForm" hidden><h3>Class / active status</h3><label>Assigned class<select name="classes" required></select></label><label>Status<select name="active"><option value="TRUE">Active</option><option value="FALSE">Inactive</option></select></label><label>Reason<input name="reason" required maxlength="300"/></label><button>Save class / status</button></form></dialog><dialog id="m-student-bulk" class="no-print"><h3>Bulk student registration</h3><p>Copy rows from a spreadsheet using the template. Maximum 25 per submission. Optional columns may be blank. Photos can be added individually.</p><button type="button" id="studentBulkTemplate">Download TSV template</button><form id="studentBulkForm"><label>Paste spreadsheet rows including header<textarea id="studentBulkText" rows="8" required></textarea></label><button>Register students</button></form><pre id="studentBulkResult" style="white-space:pre-wrap"></pre></dialog><script src="js/boot.js?v=3.2" defer></script><script src="js/app.js?v=3.2" type="module"></script><script src="js/ui.js?v=3.2" type="module"></script>
+<script src="js/academic-exam.js?v=3.2" type="module"></script>
 <dialog class="no-print" id="m-promote">
  <h3>Class promotion</h3>
  <p id="promotionMessage" role="status" aria-live="polite"></p>
