@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.5';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.6';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
@@ -7,7 +7,7 @@ export function busy(){
  overlay=document.createElement('div');overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
  overlay.tabIndex=-1;overlay.id='requestLoading';
  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#102b39bb;display:grid;place-items:center;color:white;font:600 18px system-ui;';
- const panel=document.createElement('div');panel.className='loading-panel';panel.style.cssText='padding:22px 24px;text-align:center';panel.textContent='Loading…';overlay.append(panel);
+ const panel=document.createElement('div');panel.className='loading-panel';panel.style.cssText='padding:22px 24px;text-align:center';if(globalThis.GurukulI18n)GurukulI18n.text(panel,'Loading…');else panel.textContent='Loading…';overlay.append(panel);
  const host=[...document.querySelectorAll('dialog[open]')].pop()||document.body;
  blocked=[...host.children].map(e=>[e,e.inert]);blocked.forEach(([e])=>e.inert=true);host.append(overlay);overlay.focus();
 }
@@ -75,7 +75,6 @@ export async function refreshSnapshot({force=false}={}){
    if(value?.notModified===true){
      if(!known||!base||value.syncRevision!==known)throw Error('Invalid synchronization response. Refresh to reload data.');
      seedSnapshot(base);
-     dispatchEvent(new CustomEvent('snapshotrefresh',{detail:base}));
      return base;
    }
    validateSnapshot(value);seedSnapshot(value);dispatchEvent(new CustomEvent('snapshotrefresh',{detail:value}));
@@ -161,7 +160,7 @@ export async function api(action,body={},options={}){
  }
 }
 function scheduledRefresh(){
- if(canSync()&&online()&&!document.hidden&&!pending&&!foreground&&!writeDepth&&Date.now()>=retryAfter&&(state==='stale'||!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
+ if(canSync()&&online()&&!document.hidden&&!globalThis.GurukulMotion?.isScrolling()&&!pending&&!foreground&&!writeDepth&&Date.now()>=retryAfter&&(state==='stale'||!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
 }
 setInterval(scheduledRefresh,10000+Math.floor(Math.random()*3000));
 document.addEventListener('visibilitychange',scheduledRefresh);

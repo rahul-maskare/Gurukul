@@ -93,3 +93,58 @@
  .ins-ring-legend i{width:9px;height:9px;border-radius:50%;background:var(--line)}
  .ins-ring-legend i.present{background:var(--success)}.ins-ring-legend i.absent{background:var(--danger)}.ins-ring-legend i.leave{background:#c98a20}
 }
+
+/* 3.6: lightweight, original floating glass workspace. Blurred compositor
+   surfaces are optional on native WebView; avoid repainting them on scroll. */
+@media screen {
+ :root{--glass-sheen:inset 0 1px 0 #ffffffb0;--nav-ground:var(--glass)}
+ :root[data-appearance=dark]{--glass-sheen:inset 0 1px 0 #ffffff20}
+ @media(prefers-color-scheme:dark){:root:not([data-appearance=light]){--glass-sheen:inset 0 1px 0 #ffffff20}}
+ #bottomNav{width:min(calc(100% - 24px),510px);padding:5px 7px;min-height:66px;box-shadow:var(--glass-sheen),0 9px 25px #132b2021;gap:3px;border:1px solid var(--glass-edge)}
+ #bottomNav button{position:relative;display:flex;flex-direction:column;gap:2px;min-height:54px;min-width:44px;padding:5px 2px;max-width:120px;border-radius:28px;justify-content:center}
+ #bottomNav button svg{width:24px;height:24px;flex:none}
+ #bottomNav button small{position:static;width:auto;height:auto;clip-path:none;max-width:100%;font-size:10px;font-weight:650;line-height:1.18;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block}
+ #bottomNav button[aria-current=page],#bottomNav button[data-active=true]{background:var(--accent-soft);color:var(--accent-text)}
+ #bottomNav #glassProfileOpen small{max-width:80px}
+ :root[lang=hi] #bottomNav button small{font-size:10px}
+ #appHeader{box-shadow:var(--glass-sheen);border-bottom:1px solid var(--line)}
+ #drawer[open]{background:var(--card);border-radius:0 28px 28px 0;scrollbar-width:thin}
+ #drawer .drawer-account{display:grid;gap:10px;padding:12px 2px 8px}
+ #drawer .glass-appearance{margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,1.25fr);align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:600}
+ #drawer .glass-appearance select{min-height:44px;height:44px;max-height:none;font-size:14px;padding:8px 12px}
+ #drawer .drawer-person{padding:6px 0;flex:none}
+ #drawer .drawer-main button{border-radius:16px}
+ #drawer .drawer-main button[aria-current=page]{border:1px solid var(--line)}
+ #homeFinder{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,.44fr);gap:9px;align-items:end}
+ #homeFinder>label{min-width:0}
+ #homeFinder #homeMatches,#homeFinder #homeNoResults{grid-column:1/-1}
+ .home-welcome{padding-top:20px}
+ .home-welcome h1{font-size:clamp(28px,5.5vw,39px)}
+ .action-list .action-row{min-height:64px;padding:12px 14px}
+ .action-row .action-symbol{width:39px;height:39px;border-radius:13px}
+ .ins-card,.ins-recognition,.ins-kpi{border-radius:23px;box-shadow:none}
+ /* Content outside viewport is skipped where browser supports it. Only list
+    rows; forms and official documents are excluded from containment. */
+ @supports(content-visibility:auto){
+  #list .pupil:not([hidden]),.promotion-row:not([hidden]),.exam-check-row:not([hidden]){content-visibility:auto;contain-intrinsic-size:auto 92px}
+ }
+ /* Native auto chooses a stable translucent surface without backdrop blur.
+    Keep the same glass capsule; reduced mode removes nonessential animation. */
+ :root[data-runtime=android]:not([data-effects=full]) #bottomNav,
+ :root[data-runtime=android]:not([data-effects=full]) #appHeader,
+ :root[data-effects=reduced] #bottomNav,:root[data-effects=reduced] #appHeader{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--card);border-color:var(--line);box-shadow:var(--glass-sheen),0 4px 16px #00000013
+ }
+ :root[data-runtime=android]:not([data-effects=full]) dialog[open],
+ :root[data-effects=reduced] dialog[open]{animation:none;box-shadow:0 4px 18px #0002}
+ :root[data-effects=reduced] button{transition:none}
+ :root[data-effects=reduced] button:active{transform:none}
+ :root[data-effects=reduced] #requestLoading .loading-panel::before{animation:none}
+ @media(max-width:370px){#bottomNav button small{font-size:9px}#bottomNav button svg{width:22px;height:22px}#homeFinder{grid-template-columns:minmax(0,1fr)}}
+}
+
+@media screen {
+ .drawer-language{flex:none;border:1px solid var(--line);border-radius:17px;padding:7px 10px;margin:0 0 4px;background:var(--soft)}
+ #drawer .drawer-language label{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,1.25fr);align-items:center;gap:8px;margin:0}
+ #drawer .drawer-language select{height:44px;min-height:44px;max-height:none;font-size:15px;background:var(--card)}
+}

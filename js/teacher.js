@@ -1,19 +1,20 @@
-import {matchesText} from './organization.js?v=3.5';
-import {receipt} from './feedback.js?v=3.5';
-import { api,withBusy } from './api.js?v=3.5';
-import {platformCall} from './web.js?v=3.5';
-import {canRemote,attendanceBody} from './attendance-access.js?v=3.5';
+import {matchesText} from './organization.js?v=3.6';
+import {receipt} from './feedback.js?v=3.6';
+import { api,withBusy } from './api.js?v=3.6';
+import {platformCall} from './web.js?v=3.6';
+import {canRemote,attendanceBody} from './attendance-access.js?v=3.6';
 const $ = id => document.getElementById(id);
-const say = t => $('msg').textContent = t;
+const say = t => {const e=$('msg');if(globalThis.GurukulI18n)GurukulI18n.text(e,t);else e.textContent=t;};
 let cls = '', actorRole='', actorPerms={};
 export function setRollActor(role,permissions){
  actorRole=role;actorPerms=permissions||{};
  const granted=canRemote(role,actorPerms),option=$('rollRemoteOption'),control=$('rollRemote');
  option.hidden=!granted;control.disabled=!granted;if(!granted)control.checked=false;
- $('rollLocationNote').textContent=role==='ADMIN'?'Administrative roll call; no GPS required.':granted?'Location is verified on every submission. Select remote only when needed.':'Student attendance is accepted only inside the school geofence. GPS will be checked when you submit.';
+ uiText($('rollLocationNote'),role==='ADMIN'?'Administrative roll call; no GPS required.':granted?'Location is verified on every submission. Select remote only when needed.':'Student attendance is accepted only inside the school geofence. GPS will be checked when you submit.');
 }
 
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
+const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 export function hasUnsavedRoll(){
  return !$('roll').hidden&&[...$('list').children].some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));
 }
@@ -29,11 +30,11 @@ $('load').onsubmit = async e => {
     $('list').replaceChildren(...list.map(s => {
       const row = el('div', { className: 'pupil' });
       row.dataset.id = s.id; row.dataset.name=s.name; row.dataset.original=JSON.stringify([s.status,s.remarks]);
-      if (s.photo) row.append(el('img', { src: s.photo, alt: '' }));
+      if (s.photo) row.append(el('img', { src: s.photo, alt: '', loading:'lazy', decoding:'async' }));
       const pick = el('select', { required: true });
-      pick.append(...['', 'Present', 'Absent', 'Leave'].map(v => new Option(v || 'Choose', v)));
+      pick.append(...['', 'Present', 'Absent', 'Leave'].map(v => uiOption(v || 'Choose', v)));
       pick.value = s.status;
-      row.append(el('b', { textContent: `${s.name} (${s.id})` }), pick, el('input', { placeholder: 'Remarks', value: s.remarks }));
+      const remark=el('input', { placeholder: 'Remarks', value: s.remarks });tr?.attr(remark,'placeholder','Remarks');row.append(el('b', { textContent: `${s.name} (${s.id})` }), pick, remark);
       return row;
     }));
     $('rollSearch').value='';$('rollFilter').value='';$('roll').hidden = !list.length; updateRoll();
@@ -59,6 +60,7 @@ function filterRoll(){
  for(const row of rows){const v=row.querySelector('select').value,changed=row.dataset.original!==JSON.stringify([v,row.querySelector('input').value]);row.hidden=!(matchesText(query,row.dataset.name,row.dataset.id)&&(!status||status==='pending'&&!v||status==='changed'&&changed||v===status));if(!row.hidden){shown++;if(!v)visiblePending++;}}
  $('rollFilteredCount').textContent=shown+' of '+rows.length+' students shown';$('all').hidden=!visiblePending;
 }
-$('rollSearch').oninput=filterRoll;$('rollFilter').onchange=filterRoll;
+let searchTimer,editTimer;$('rollSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(filterRoll,120);};$('rollFilter').onchange=filterRoll;
 function updateRoll(){const rows=[...$('list').children], pending=rows.filter(r=>!r.querySelector('select').value).length, changed=rows.some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));$('rollSummary').textContent=`${rows.length-pending}/${rows.length} marked · ${pending} pending. ${pending?'Next: mark remaining students.':changed?'Next: submit attendance changes.':'Attendance saved; no further changes needed.'}`; $('roll').lastElementChild.disabled=!!pending||!changed; filterRoll();}
-$('list').addEventListener('input',updateRoll);
+$('list').addEventListener('input',e=>{if(e.target?.tagName==='SELECT'){clearTimeout(editTimer);updateRoll();}else{clearTimeout(editTimer);editTimer=setTimeout(updateRoll,100);}});
+$('list').addEventListener('change',e=>{if(e.target?.tagName!=='SELECT')updateRoll();});

@@ -1,16 +1,17 @@
-import {recordChoices,matchesText} from './organization.js?v=3.5';
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.5';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.5';
-import './student-id-print.js?v=3.5';
-import { createSessionRestorer } from './startup.js?v=3.5';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.5';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.5';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.5';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.5';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.5';
-import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.5';
-import './promotion.js?v=3.5';
+import {recordChoices,matchesText} from './organization.js?v=3.6';
+import {receipt,finish,clearReceipt} from './feedback.js?v=3.6';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.6';
+import './student-id-print.js?v=3.6';
+import { createSessionRestorer } from './startup.js?v=3.6';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.6';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.6';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.6';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.6';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.6';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.6';
+import './promotion.js?v=3.6';
 const $ = id => document.getElementById(id);
+const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
 const say = t => $('msg').textContent = t;
 const run = fn => async e => {
@@ -134,9 +135,9 @@ function renderNextAction(){
  recommendation=syncState().state==='stale'?{title:'Refresh school data',detail:'The last sync is delayed. Check the connection before relying on current totals.',label:'View sync status',sync:true}:nextAction({role,permissions:signedInUser.perms,attendance:latestAttendance,rosters:data.rosters,admission:!$('admissionTile').hidden,manage:!$('studentManageTile').hidden,dayCurrent:sameSchoolDay(syncState().updatedAt),shiftEnd:signedInUser.config?.SHIFT_END});
  $('smartCard').hidden=!recommendation;
  if(!recommendation)return;
- $('smartTitle').textContent=recommendation.title;
- $('smartDetail').textContent=recommendation.detail;
- $('smartAction').textContent=recommendation.label;
+ uiText($('smartTitle'),recommendation.title);
+ uiText($('smartDetail'),recommendation.detail);
+ uiText($('smartAction'),recommendation.label);
  $('smartAction').hidden=false;
 }
 $('smartAction').onclick=()=>{
@@ -152,7 +153,7 @@ $('smartAction').onclick=()=>{
  }
 };
 
-function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;$('attendanceState').textContent=ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today'; const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';hint.textContent=next;$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
+function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today'); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
 async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
 
 const staffProof=()=>attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
@@ -240,8 +241,8 @@ async function pickers({snapshot,ifChanged=false,fresh=false}={}) {
   if(ifChanged&&key===previousDirectoryKey){if(role==='ADMIN')directoryReady=true;return;}
   reportUsers=(users||[]).filter(u=>!['ADMIN','PARENT'].includes(u.role)); reportClasses=classes||[]; renderReportUsers();
   if(!$('pupil').hidden&&role!=='ADMIN')await loadAdmissionClasses(admission);
-  if(role === 'ADMIN'){ if(!$('pupil').hidden){const sel=$('admissionClass'),keep=sel.value;sel.replaceChildren(new Option('Choose class',''),...classes.map(c=>new Option(c,c)));sel.value=classes.includes(keep)?keep:'';} directoryUsers=users; directoryClasses=classes; directoryReady=true; if($('m-directory').open)renderDirectory(); refreshClassManager(); if($('m-manage-users').open)renderManagedUsers(); }
-  const opt = (value, text) => new Option(text, value);
+  if(role === 'ADMIN'){ if(!$('pupil').hidden){const sel=$('admissionClass'),keep=sel.value;sel.replaceChildren(uiOption('Choose class',''),...classes.map(c=>new Option(c,c)));sel.value=classes.includes(keep)?keep:'';} directoryUsers=users; directoryClasses=classes; directoryReady=true; if($('m-directory').open)renderDirectory(); refreshClassManager(); if($('m-manage-users').open)renderManagedUsers(); }
+  const opt = (value, text) => value===''?uiOption(text,value):new Option(text,value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value, selected=[...sel.selectedOptions].map(o=>o.value);
     const people = kind==='classes'?[]:users.filter(x=>(sel.form?.id!=='override'||!['ADMIN','PARENT'].includes(x.role))&&(!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT')).map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
@@ -249,6 +250,7 @@ async function pickers({snapshot,ifChanged=false,fresh=false}={}) {
     sel.replaceChildren(...(sel.dataset.blank && !sel.multiple ? [opt('', sel.dataset.blank)] : []), ...items);
     if (!sel.multiple) sel.value = [...sel.options].some(o => o.value === keep) ? keep : ''; else for(const o of sel.options)o.selected=selected.includes(o.value);
   });
+  const rollClass=$('load').elements.cls;if(!rollClass.value&&classes.length===1&&!hasUnsavedRoll())rollClass.value=classes[0];
   previousDirectoryKey=key;
 }
 const norm = r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase().replace(/[^a-z]/g, ''), String(v).trim()]).filter(([, v]) => v !== ''));
@@ -305,7 +307,7 @@ function updatePermUI(){
  $('permAdvice').textContent=notes.join(' ')||'No conflicting settings detected. Role and class rules still apply.';
  $('permAdvice').classList.toggle('perm-warning',notes.length>0);
 }
-$('permSearch').oninput=()=>{const sel=$('perms').elements.userId, keep=sel.value,q=$('permSearch').value.trim().toLowerCase();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.name,u.id,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(new Option('Choose a person',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';updatePermUI();};
+$('permSearch').oninput=()=>{const sel=$('perms').elements.userId, keep=sel.value,q=$('permSearch').value.trim().toLowerCase();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.name,u.id,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(uiOption('Choose a person',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';updatePermUI();};
 $('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name.startsWith('allow_')?p['deny_'+b.name.slice(6)]!==true:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
 boxes().forEach(b=>b.onchange=updatePermUI);
 $('permReset').onclick=()=>{if(permBaseline)boxes().forEach(b=>b.checked=permBaseline[b.name]);updatePermUI();};
@@ -313,7 +315,7 @@ $('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').el
 
 function ask(text) {
   const box = $('ask');
-  $('question').textContent = text;
+  uiText($('question'),text);
   box.returnValue = 'no';
   box.showModal();
   return new Promise(ok => box.addEventListener('close', () => ok(box.returnValue === 'yes'), { once: true }));
@@ -410,7 +412,7 @@ async function changeClass(operation){if(role!=='ADMIN')throw Error('Admin only'
 $('classManager').onsubmit=run(()=>{if($('classExisting').value)throw Error('Existing class names are protected. Select New class.');return changeClass('add');});
 $('classDelete').onclick=run(async()=>{if($('classExisting').value&&await ask('Delete this class?'))await changeClass('delete');});
 
-async function loadAdmissionClasses(cached){const sel=$('admissionClass'),keep=sel.value;const list=cached??await api('admissionClasses');sel.replaceChildren(new Option('Choose class',''),...list.map(c=>new Option(c,c)));sel.value=list.includes(keep)?keep:'';}
+async function loadAdmissionClasses(cached){const sel=$('admissionClass'),keep=sel.value;const list=cached??await api('admissionClasses');sel.replaceChildren(uiOption('Choose class',''),...list.map(c=>new Option(c,c)));sel.value=list.includes(keep)?keep:'';}
 async function prepareAdmissionChoices(){
  $('registrationRetry').hidden=true;$('registerStudentButton').disabled=true;
  try{await loadAdmissionClasses();$('registerStudentButton').disabled=false;$('registrationMessage').textContent='';}
@@ -489,10 +491,10 @@ for(const sel of document.querySelectorAll('select[multiple][name=classes]')){ne
 addEventListener('syncstate',e=>{
  if(!signedInUser)return;
  if(e.detail.state==='updating'){pendingDirectory=null;directoryReady=false;}
- if(e.detail.state==='stale')renderNextAction();
+ if(e.detail.state==='stale'||(e.detail.state==='ready'&&recommendation?.sync))renderNextAction();
  if(e.detail.state==='stale'&&!sameSchoolDay(e.detail.updatedAt)){
    for(const id of ['in','out','leaveTile'])$(id).hidden=true;
-   $('attendanceState').textContent='Refresh to load today’s attendance.';
+   uiText($('attendanceState'),'Refresh to load today’s attendance.');
    renderNextAction();
  }
 });
@@ -504,7 +506,9 @@ addEventListener('snapshotrefresh',e=>{
  if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
  signedInUser.config=v.config;signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
- if(firstDirectory||(!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden)){pendingDirectory=null;pickers({snapshot:v,ifChanged:true}).catch(()=>{pendingDirectory=v;});}else pendingDirectory=v;
+ const safeToApply=()=>!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden;
+ const apply=()=>{if(signedInUser?.snapshot!==v)return;if(!firstDirectory&&!safeToApply()){pendingDirectory=v;return;}pendingDirectory=null;pickers({snapshot:v,ifChanged:true}).catch(()=>{pendingDirectory=v;});};
+ if(firstDirectory)apply();else if(safeToApply()){if(globalThis.GurukulMotion?.isScrolling())GurukulMotion.whenIdle(apply);else apply();}else pendingDirectory=v;
 });
 
 let correctionKey='';

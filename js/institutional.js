@@ -1,8 +1,9 @@
-import {api} from './api.js?v=3.5';
-import {platformCall} from './web.js?v=3.5';
-import {schoolDate} from './intelligence.js?v=3.5';
-import {matchesText} from './organization.js?v=3.5';
-const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null)e.textContent=String(text);if(cls)e.className=cls;return e;};
+import {api} from './api.js?v=3.6';
+import {platformCall} from './web.js?v=3.6';
+import {schoolDate} from './intelligence.js?v=3.6';
+import {matchesText} from './organization.js?v=3.6';
+const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
+const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
 let access={},role='',uid='',active='home',loaded=new Set(),opening=false,recognitionLoaded=false;
 const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true});
@@ -10,7 +11,7 @@ const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
 function field(name,type='text',value='',options=[]){
  const l=N('label',name),e=N(type==='select'?'select':type==='textarea'?'textarea':'input');
- if(type==='select')e.replaceChildren(...options.map(o=>new Option(Array.isArray(o)?o[1]:o,Array.isArray(o)?o[0]:o)));
+ if(type==='select')e.replaceChildren(...options.map(o=>Array.isArray(o)?new Option(o[1],o[0]):uiOption(o,o)));
  else if(type!=='textarea')e.type=type;
  if(type==='checkbox')e.checked=!!value;else e.value=value;if(type==='number'){e.min='0';e.step='0.01';}
  l.append(e);return {l,e,v:()=>type==='checkbox'?e.checked:type==='number'?Number(e.value):e.value};
@@ -55,7 +56,7 @@ async function analytics(){
  const params=()=>({start:start.v(),end:end.v(),role:kind.v(),department:department.v(),userId:who.v()});
  async function load(){
   status('analytics','Loading authorized attendance…');const d=await call('attendanceAnalytics',params());
-  const keep=department.v();department.e.replaceChildren(new Option('All classes / departments',''),...d.filterOptions.map(x=>new Option(x,x)));department.e.value=keep;
+  const keep=department.v();department.e.replaceChildren(uiOption('All classes / departments',''),...d.filterOptions.map(x=>new Option(x,x)));department.e.value=keep;
   clock.textContent='Attendance last verified: '+d.date+' '+d.time+' IST';const c=d.counts;result.replaceChildren(stats([['Students',c.students],['Teachers',c.teachers],['Employees',c.employees],['Present',c.Present],['Absent',c.Absent],['Leave / Comp-off',c.Leave+c['Comp-off']],['Not marked',c.Pending],['Late arrivals',c.late],['Verified hours',Math.round(c.hours*100)/100]]));
   result.append(attendanceRing(c));const b=d.breakdown;result.append(table(['Category','Present','Absent','Leave','Pending','Late'],Object.entries(b).map(([k,v])=>[k,v.Present,v.Absent,v.Leave+v['Comp-off'],v.Pending,v.late])));
   result.append(barChart('Class / department attendance',d.groups.map(g=>[g.name+' · '+g.kind,g.Present,g.Present+g.Absent+g.Pending+g.Leave+g['Half-Day']])));
@@ -85,9 +86,9 @@ async function permissions(){
 function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],['Assigned monthly salary',money(c?.monthlySalary??f?.summary?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Pending attendance / verification',c?.pending??0]];}
 async function salaryView(root,mode,personList=[]){
  const c=section(mode==='payroll'?'Payroll overview & finalization':'My Salary & Salary History'),month=field('Salary month','month',monthNow()),date=field('Earned up to (optional)','date'),person=personList.length?chooser('Employee',personList):null,detail=N('div'),version=field('Finalized version (optional)','select','',[['','Latest version']]);if(person)person.e.value=personList.some(x=>x.id===uid)?uid:personList.length===1?personList[0].id:'';
- fields(c,person?[person,month,date,version]:[month,date,version]);month.e.onchange=()=>version.e.replaceChildren(new Option('Latest version',''));if(person)person.e.onchange=()=>version.e.replaceChildren(new Option('Latest version',''));
+ fields(c,person?[person,month,date,version]:[month,date,version]);month.e.onchange=()=>version.e.replaceChildren(uiOption('Latest version',''));if(person)person.e.onchange=()=>version.e.replaceChildren(uiOption('Latest version',''));
  let current=null;
- const load=async()=>{if(person&&!person.v())throw Error('Choose an authorized employee');const body={month:month.v(),asOf:date.v()||undefined,version:version.v()||undefined,...person?{userId:person.v()}:{}};current=await call(mode==='payroll'?'payrollDetail':'salary',body);const vkeep=version.v();version.e.replaceChildren(new Option('Latest version',''),...current.history.filter(x=>x.month===month.v()).map(x=>new Option('Version '+x.version,String(x.version))));version.e.value=vkeep;detail.replaceChildren(table(['Salary details','Value'],salaryRows(current)));if(current.calculation?.missing.length)detail.append(table(['Date','Pending verification'],current.calculation.missing.map(x=>[x.date,x.reason])));if(current.history.length)detail.append(table(['Month','Net','Paid','Version'],current.history.map(x=>[x.month,money(x.net),money(x.paid),x.version])));if(current.final&&can(mode==='payroll'?'payroll':'salary','print'))detail.append(btn('Print finalized salary slip',async()=>{const data=await call(mode==='payroll'?'payrollPrint':'salaryPrint',body);await printDoc('Salary slip',data.school,salaryRows(data));}));if(mode==='payroll'&&admin()&&!version.v())adminPayActions(detail,current,load);};
+ const load=async()=>{if(person&&!person.v())throw Error('Choose an authorized employee');const body={month:month.v(),asOf:date.v()||undefined,version:version.v()||undefined,...person?{userId:person.v()}:{}};current=await call(mode==='payroll'?'payrollDetail':'salary',body);const vkeep=version.v();version.e.replaceChildren(uiOption('Latest version',''),...current.history.filter(x=>x.month===month.v()).map(x=>new Option('Version '+x.version,String(x.version))));version.e.value=vkeep;detail.replaceChildren(table(['Salary details','Value'],salaryRows(current)));if(current.calculation?.missing.length)detail.append(table(['Date','Pending verification'],current.calculation.missing.map(x=>[x.date,x.reason])));if(current.history.length)detail.append(table(['Month','Net','Paid','Version'],current.history.map(x=>[x.month,money(x.net),money(x.paid),x.version])));if(current.final&&can(mode==='payroll'?'payroll':'salary','print'))detail.append(btn('Print finalized salary slip',async()=>{const data=await call(mode==='payroll'?'payrollPrint':'salaryPrint',body);await printDoc('Salary slip',data.school,salaryRows(data));}));if(mode==='payroll'&&admin()&&!version.v())adminPayActions(detail,current,load);};
  c.append(btn('Load salary',load),detail);
  if(mode==='payroll'&&admin()){const list=N('div');c.append(btn('View monthly payroll list',async()=>{const d=await call('payrollOverview',{month:month.v()});list.replaceChildren(table(['Employee','Status','Net / estimate','Paid','Pending','Open'],d.data.map(x=>[x.person.name,x.status,money(x.net),money(x.paid),x.pending,btn('Open',async()=>{person.e.value=x.person.id;await load();},'ghost')])),N('p',d.data.length+' of '+d.total+' employees shown.'));}),list);}
  root.append(c);

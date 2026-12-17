@@ -1,4 +1,4 @@
-import {requestHealth} from './api.js?v=3.5';
+import {requestHealth} from './api.js?v=3.6';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
 function navState(){
@@ -14,7 +14,7 @@ addEventListener('sectionchange',e=>{section=e.detail;navState();});
 $('glassModulesOpen').onclick=()=>$('menu').click();
 $('glassProfileOpen').onclick=()=>{
  $('glassProfileName').textContent=$('drawerName').textContent;
- $('glassProfileRole').textContent=$('drawerRole').textContent;
+ const tr=globalThis.GurukulI18n;const source=tr?.source($('drawerRole'))||$('drawerRole').textContent;if(tr)tr.text($('glassProfileRole'),source);else $('glassProfileRole').textContent=source;
  $('glassProfileInitial').textContent=$('drawerInitial').textContent;
  $('m-glass-profile').showModal();
 };
