@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const dir=fs.existsSync(path.join(__dirname,'../website/js'))?path.join(__dirname,'../website/js'):path.join(__dirname,'../app/src/main/assets/gurukul/js');
+const dir=fs.existsSync(path.join(__dirname,'../js'))?path.join(__dirname,'../js'):path.join(__dirname,'../app/src/main/assets/gurukul/js');
 (async()=>{
 let n=0;const test=(name,f)=>{f();console.log('PASS '+name);n++;};
 const i=new vm.SourceTextModule(fs.readFileSync(path.join(dir,'intelligence.js'),'utf8'));await i.link(()=>{});await i.evaluate();const x=i.namespace;

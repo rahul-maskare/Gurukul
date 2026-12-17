@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 
-<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; frame-src 'self' about:; object-src 'none'; base-uri 'self'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/>
+<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; frame-src 'self' about:; object-src 'none'; base-uri 'self'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Gurukul School Devtola</title><link href="assets/logo.webp" rel="icon"/>
 
-<link href="css/styles.css?v=2.5" rel="stylesheet"/><link href="css/modern.css?v=2.5" rel="stylesheet"/><link href="css/web.css?v=2.5" rel="stylesheet"/></head><body>
+<link href="css/styles.css?v=3.0" rel="stylesheet"/><link href="css/modern.css?v=3.0" rel="stylesheet"/><link href="css/web.css?v=3.0" rel="stylesheet"/><link href="css/academic-exam.css?v=3.0" rel="stylesheet"/></head><body>
 <header id="appHeader" class="no-print">
   <button id="menu" class="nav-icon" hidden type="button" aria-label="Open navigation menu" aria-controls="drawer" aria-expanded="false"><span class="menu-lines" aria-hidden="true"></span></button>
   
@@ -35,6 +35,7 @@
    <button type="button" data-tab="mine"><span aria-hidden="true">✓</span> My attendance</button>
    <button type="button" data-tab="class"><span aria-hidden="true">▤</span> Student attendance</button>
    <button type="button" data-tab="reports"><span aria-hidden="true">▥</span> Reports</button>
+   <button type="button" data-tab="exam" hidden><span aria-hidden="true">▣</span> Exam Management</button>
    <button type="button" data-tab="office"><span aria-hidden="true">⚙</span> Administration</button>
  </nav>
  <section id="drawerExtra" hidden><label class="drawer-search-label">Find a tool<input id="drawerSearch" type="search" placeholder="Search tools"/></label><div id="drawerTools"></div><p id="drawerNoResults" hidden>No matching tool.</p></section>
@@ -49,7 +50,7 @@
   <div id="sessionRecovery">
     <button type="button" id="sessionRetry">Retry connection</button>
     <button type="button" class="ghost" id="sessionSwitch">Use another account</button>
-    <a class="session-reload" href="./?v=2.5">Reload portal</a>
+    <a class="session-reload" href="./?v=3.0">Reload portal</a>
   </div>
 </section>
 <main hidden="" id="portal">
@@ -66,6 +67,7 @@
       <button class="tile action-row" data-tab="mine" type="button"><span class="action-symbol" aria-hidden="true">✓</span><span class="action-copy"><b>My attendance</b><small>Check in and check out</small></span><span class="action-arrow" aria-hidden="true">›</span></button>
       <button class="tile action-row" data-tab="class" type="button"><span class="action-symbol" aria-hidden="true">▤</span><span class="action-copy"><b>Student attendance</b><small>Mark class roll call</small></span><span class="action-arrow" aria-hidden="true">›</span></button>
       <button class="tile action-row" data-tab="reports" type="button"><span class="action-symbol" aria-hidden="true">▥</span><span class="action-copy"><b>Attendance reports</b><small>Monthly and yearly records</small></span><span class="action-arrow" aria-hidden="true">›</span></button>
+      <button class="tile action-row" data-tab="exam" type="button" hidden><span class="action-symbol" aria-hidden="true">▣</span><span class="action-copy"><b>Exam Management</b><small>Examinations, timetables, marks and results</small></span><span class="action-arrow" aria-hidden="true">›</span></button>
       <button class="tile action-row" data-tab="office" type="button"><span class="action-symbol" aria-hidden="true">⚙</span><span class="action-copy"><b>Administration</b><small>Users, classes and permissions</small></span><span class="action-arrow" aria-hidden="true">›</span></button>
     </div>
   </section>
@@ -91,6 +93,7 @@
 <button class="tile" data-open="m-holiday" type="button"><b>Holidays</b><span>Add a holiday or week off</span></button>
 <button class="tile" data-open="m-config" type="button"><b>Settings</b><span>Location, radius and shift</span></button>
 </section></div>
+<section id="examPanel" class="no-print" data-panel="exam" hidden><div class="exam-toolbar"><h2>Exam Management</h2><button id="examRefresh" type="button">Refresh</button></div><div class="exam-filters"><label>Academic session<select id="examSession"></select></label><label>Examination<select id="examExam"></select></label><label>Class<select id="examClass"></select></label><label>Section<select id="examSection"></select></label></div><nav id="examMenu" aria-label="Examination submodules"></nav><p id="examMessage" aria-live="polite" role="status"></p><div id="examContent"></div></section>
 <div data-panel="reports" hidden><form class="no-print" id="report"><select id="reportType" name="type"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><input name="month" required="" type="month"/><select aria-label="Report category" id="reportCategory"><option value="">All users</option></select><select aria-label="Student class" hidden="" id="reportClass"><option value="">All classes</option></select><input aria-label="Search report users" id="reportSearch" placeholder="Search name or ID" type="search"/><select aria-label="Select report user" id="reportUser" name="userId"><option value="">My own sheet</option></select><span id="reportCount" role="status"></span><button>Show report</button></form><button class="no-print" hidden="" id="print">Print / Save PDF</button><div id="sheet"></div></div>
 </main>
 <nav id="bottomNav" class="no-print" hidden aria-label="Quick navigation">
@@ -121,5 +124,6 @@
 
 <dialog class="no-print" id="m-created"><h3>New passwords</h3><p>Shown once. Copy them and share each one privately.</p><textarea id="created" readonly="" rows="8"></textarea></dialog>
 <dialog class="no-print" id="ask"><h3 id="question"></h3><form method="dialog"><button value="yes">Yes, continue</button><button class="ghost" value="no">Cancel</button></form></dialog>
-<dialog id="m-student-manage" class="no-print"><h3>Student information</h3><label>Class<select id="studentManageClass"></select></label><label>Search student<input id="studentManageSearch"/></label><label>Student<select id="studentManageSelect"></select></label><div id="studentManageActions" class="bento" hidden></div><form id="studentPatchForm" hidden><h3 id="studentPatchTitle"></h3><div id="studentPatchFields" class="admission-grid"></div><button>Save selected information</button></form><p id="studentManageMessage" role="status"></p><form id="studentAdminForm" hidden><h3>Class / active status</h3><label>Assigned class<select name="classes" required></select></label><label>Status<select name="active"><option value="TRUE">Active</option><option value="FALSE">Inactive</option></select></label><label>Reason<input name="reason" required maxlength="300"/></label><button>Save class / status</button></form></dialog><dialog id="m-student-bulk" class="no-print"><h3>Bulk student registration</h3><p>Copy rows from a spreadsheet using the template. Maximum 25 per submission. Optional columns may be blank. Photos can be added individually.</p><button type="button" id="studentBulkTemplate">Download TSV template</button><form id="studentBulkForm"><label>Paste spreadsheet rows including header<textarea id="studentBulkText" rows="8" required></textarea></label><button>Register students</button></form><pre id="studentBulkResult" style="white-space:pre-wrap"></pre></dialog><script src="js/boot.js?v=2.5" defer></script><script src="js/app.js?v=2.5" type="module"></script><script src="js/ui.js?v=2.5" type="module"></script>
+<dialog id="m-student-manage" class="no-print"><h3>Student information</h3><label>Class<select id="studentManageClass"></select></label><label>Search student<input id="studentManageSearch"/></label><label>Student<select id="studentManageSelect"></select></label><div id="studentManageActions" class="bento" hidden></div><form id="studentPatchForm" hidden><h3 id="studentPatchTitle"></h3><div id="studentPatchFields" class="admission-grid"></div><button>Save selected information</button></form><p id="studentManageMessage" role="status"></p><form id="studentAdminForm" hidden><h3>Class / active status</h3><label>Assigned class<select name="classes" required></select></label><label>Status<select name="active"><option value="TRUE">Active</option><option value="FALSE">Inactive</option></select></label><label>Reason<input name="reason" required maxlength="300"/></label><button>Save class / status</button></form></dialog><dialog id="m-student-bulk" class="no-print"><h3>Bulk student registration</h3><p>Copy rows from a spreadsheet using the template. Maximum 25 per submission. Optional columns may be blank. Photos can be added individually.</p><button type="button" id="studentBulkTemplate">Download TSV template</button><form id="studentBulkForm"><label>Paste spreadsheet rows including header<textarea id="studentBulkText" rows="8" required></textarea></label><button>Register students</button></form><pre id="studentBulkResult" style="white-space:pre-wrap"></pre></dialog><script src="js/boot.js?v=3.0" defer></script><script src="js/app.js?v=3.0" type="module"></script><script src="js/ui.js?v=3.0" type="module"></script>
+<script src="js/academic-exam.js?v=3.0" type="module"></script>
 </body></html>

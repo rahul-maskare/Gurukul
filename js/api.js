@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2.5';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.0';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
@@ -72,7 +72,8 @@ export async function api(action,body={},options={}){
   }
  }
  // Sensitive profiles, official print and explicit fresh reads always go to the server.
- const mutation=!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const examRead=action==='exam'&&['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history'].includes(body.op);
+ const mutation=(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  const key=reuse?generation+':'+action+':'+JSON.stringify(body):null;
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));

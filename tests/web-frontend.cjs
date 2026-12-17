@@ -1,20 +1,36 @@
 /* Browser transport and frontend cache tests against actual Apps Script route logic in a synthetic fixture. */
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {call}=require('./mock-server.cjs');
-const dir=path.resolve(__dirname,'../website/js');
+const pair=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
+const kid=crypto.randomBytes(16).toString('hex');
+const pub=pair.publicKey.export({format:'jwk'});
+const aad=(dir,q)=>Buffer.from('GURUKUL-TRANSPORT-V1|'+dir+'|'+q.kid+'|'+q.rid+'|'+q.ts);
+function open(q){
+ const keys=crypto.privateDecrypt({key:pair.privateKey,oaepHash:'sha256',padding:crypto.constants.RSA_PKCS1_OAEP_PADDING},Buffer.from(q.ek,'base64url'));
+ const iv=Buffer.from(q.iv,'base64url'),data=Buffer.from(q.ct,'base64url');
+ const d=crypto.createDecipheriv('aes-256-gcm',keys.subarray(0,32),iv);d.setAAD(aad('req',q));d.setAuthTag(data.subarray(-16));
+ const body=JSON.parse(Buffer.concat([d.update(data.subarray(0,-16)),d.final()]));
+ return {body,reply:o=>{iv[0]^=128;const c=crypto.createCipheriv('aes-256-gcm',keys.subarray(32),iv);c.setAAD(aad('res',q));const ct=Buffer.concat([c.update(JSON.stringify(o)),c.final(),c.getAuthTag()]).toString('base64url');return {v:1,kid:q.kid,rid:q.rid,ts:q.ts,ct};}};
+}
+const eventually=async f=>{for(let i=0;i<1000;i++){if(f())return;await new Promise(r=>setTimeout(r,1));}throw Error('Timed out waiting for encrypted request');};
+
+const dir=path.resolve(__dirname,'../js');
 let count=0;const pass=n=>{++count;console.log('PASS '+n);};
 function element(){return {style:{},children:[],inert:false,setAttribute(){},append(x){this.children.push(x);x.parent=this},focus(){},remove(){this.parent.children=this.parent.children.filter(x=>x!==this)}}}
 function browser(storage=new Map()){
  const body=element(),main=element();body.append(main);
  const tabStorage=new Map();const env={tabStorage,calls:[],events:{},reloads:0,fail:'',defer:false,respond:null,document:{body,hidden:false,addEventListener(){},getElementById(){return null},createElement:element,querySelectorAll(){return []}},main};
- const ctx=vm.createContext({console,document:env.document,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},sessionStorage:{getItem:k=>tabStorage.get(k)||null,setItem:(k,v)=>tabStorage.set(k,v),removeItem:k=>tabStorage.delete(k)},crypto:{randomUUID:()=>crypto.randomUUID()},location:{reload:()=>env.reloads++},navigator:{geolocation:{getCurrentPosition:ok=>ok({coords:{latitude:21.82,longitude:80.2,accuracy:5}})}},setTimeout,clearTimeout,setInterval:()=>0,AbortController,structuredClone,Intl,Date,TextDecoder,URL,CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail}},addEventListener:(n,f)=>env.events[n]=f,dispatchEvent(){},fetch:async(url,opt)=>{
-  const q=JSON.parse(opt.body);env.calls.push({url,opt,q});
+ const ctx=vm.createContext({console,document:env.document,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},sessionStorage:{getItem:k=>tabStorage.get(k)||null,setItem:(k,v)=>tabStorage.set(k,v),removeItem:k=>tabStorage.delete(k)},crypto:crypto.webcrypto,btoa,atob,TextEncoder,location:{reload:()=>env.reloads++},navigator:{geolocation:{getCurrentPosition:ok=>ok({coords:{latitude:21.82,longitude:80.2,accuracy:5}})}},setTimeout,clearTimeout,setInterval:()=>0,AbortController,structuredClone,Intl,Date,TextDecoder,URL,CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail}},addEventListener:(n,f)=>env.events[n]=f,dispatchEvent(){},fetch:async(url,opt)=>{
+  const wire=JSON.parse(opt.body);
+  if(wire.action==='secureKey')return {ok:true,json:async()=>({v:1,kid,key:pub})};
+  assert.equal(wire.action,'secure');
+  const secure=open(wire),q=secure.body;env.calls.push({url,opt,q,wire});
   if(env.fail==='network')throw new TypeError('offline');
   if(env.fail==='html')return {ok:true,json:async()=>{throw Error('html')}};
   if(env.fail==='http')return {ok:false,status:503};
   if(env.fail==='hang')await new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>{const e=Error('aborted');e.name='AbortError';reject(e);},{once:true}));
   if(env.defer)await new Promise(r=>env.respond=r);
-  return {ok:true,json:async()=>call(q)};
+  return {ok:true,json:async()=>secure.reply(call(q))};
  }});
  const mods=new Map();
  function load(name){const file=path.resolve(dir,name.split("?")[0]);if(!mods.has(file))mods.set(file,new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context:ctx,identifier:file}));return mods.get(file);}
@@ -38,9 +54,9 @@ function browser(storage=new Map()){
  d.fail='html';await assert.rejects(()=>d.api.api('session',{},{silent:true}),/Invalid server response/);d.fail='http';await assert.rejects(()=>d.api.api('session',{},{silent:true}),/HTTP 503/);d.fail='';pass('Unexpected HTML and server errors handled');
  const gps=await d.web.platformCall('location');assert.equal(gps.lat,21.82);assert.equal(gps.accuracy,5);pass('Browser location forwards coordinates and accuracy');
  d.api.busy();d.api.busy();assert.equal(d.document.body.children.filter(e=>e.id==='requestLoading').length,1);assert.equal(d.main.inert,true);d.api.idle();d.api.idle();assert.equal(d.main.inert,false);pass('One blocking loader across nested operations');
- d.defer=true;let k=d.calls.length;const p1=d.api.refreshSnapshot(),p2=d.api.refreshSnapshot();assert.equal(d.calls.length,k+1);d.respond();await Promise.all([p1,p2]);d.defer=false;pass('Background refresh coalesces requests');
- d.api.clearSnapshot();d.defer=true;k=d.calls.length;const q1=d.api.api('people'),q2=d.api.api('people');assert.equal(d.calls.length,k+1);d.respond();await Promise.all([q1,q2]);d.defer=false;pass('Concurrent identical reads are deduplicated');
- await d.api.api('mark',{cls:'Class 5',marks:[{id:'S002',status:'Present',remarks:''}]});await new Promise(r=>setImmediate(r));assert.equal(d.calls.at(-1).q.action,'bootstrap');assert.equal((await d.api.api('roster',{cls:'Class 5'})).find(x=>x.id==='S002').status,'Present');pass('Successful write refreshes scoped snapshot and roster');
+ d.defer=true;let k=d.calls.length;const p1=d.api.refreshSnapshot(),p2=d.api.refreshSnapshot();await eventually(()=>d.calls.length===k+1&&d.respond);assert.equal(d.calls.length,k+1);d.respond();await Promise.all([p1,p2]);d.defer=false;pass('Background refresh coalesces requests');
+ d.api.clearSnapshot();d.defer=true;d.respond=null;k=d.calls.length;const q1=d.api.api('people'),q2=d.api.api('people');await eventually(()=>d.calls.length===k+1&&d.respond);assert.equal(d.calls.length,k+1);d.respond();await Promise.all([q1,q2]);d.defer=false;pass('Concurrent identical reads are deduplicated');
+ await d.api.api('mark',{cls:'Class 5',marks:[{id:'S002',status:'Present',remarks:''}]});await eventually(()=>d.calls.at(-1).q.action==='bootstrap');await d.api.refreshSnapshot();assert.equal((await d.api.api('roster',{cls:'Class 5'})).find(x=>x.id==='S002').status,'Present');pass('Successful write refreshes scoped snapshot and roster');
  d.fail='network';k=d.calls.filter(c=>c.q.action==='mark').length;await assert.rejects(()=>d.api.api('mark',{cls:'Class 5',marks:[]}));assert.equal(d.calls.filter(c=>c.q.action==='mark').length,k+1);await new Promise(r=>setImmediate(r));assert.equal(d.api.isBusy(),false);d.fail='';pass('Uncertain writes are not automatically retried; loader clears');
  await d.api.refreshSnapshot();assert.equal(d.api.syncState().state,'ready');pass('Manual sync recovery updates freshness');
  d.web.logout();assert.equal(d.web.hasSession(),false);assert.equal(d.storage.has('token'),false);assert.equal(d.reloads,1);assert.equal(d.storage.get('gurukulUserId'),'T1');pass('Logout removes token; remembered ID and device survive');

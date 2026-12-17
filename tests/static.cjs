@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const root=path.join(__dirname,'../website');const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const root=path.join(__dirname,'..');const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(new Set(ids).size,ids.length,'duplicate IDs');
 for(const m of html.matchAll(/data-open="([^"]+)"/g))assert.ok(ids.includes(m[1]),'missing dialog '+m[1]);
@@ -9,7 +9,7 @@ for(const name of files){
  const source=fs.readFileSync(path.join(root,'js',name),'utf8');
  assert.ok(!source.includes('GurukulNative'),'Android bridge leaked');
  for(const match of source.matchAll(/from ['"]\.\/([^'"]+)['"]/g))assert.ok(files.includes(match[1].split("?")[0]),'missing JS dependency '+match[1]);
- if(name!=='student-id-print.js')for(const m of source.matchAll(/\$\(['"]([\w-]+)['"]\)/g))assert.ok(ids.includes(m[1]),name+' missing element '+m[1]);
+ if(!['student-id-print.js','result.js','academic-exam-print.js'].includes(name))for(const m of source.matchAll(/\$\(['"]([\w-]+)['"]\)/g))assert.ok(ids.includes(m[1]),name+' missing element '+m[1]);
 }
 console.log('PASS Module dependencies, platform separation and direct element bindings');
 for(const m of html.matchAll(/(?:src|href)="([^"]+)"/g)){const u=m[1];if(!/^(https?:|data:|#)/.test(u))assert.ok(fs.existsSync(path.join(root,u.split("?")[0])),u);}

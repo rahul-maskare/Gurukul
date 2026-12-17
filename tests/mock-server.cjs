@@ -1,6 +1,6 @@
 /** Local, synthetic fixture. Never connects to the school deployment. Uses actual backend route/business functions. */
 const fs=require('fs'),path=require('path'),vm=require('vm'),http=require('http'),crypto=require('crypto');
-const root=path.resolve(__dirname,'..');const assets=path.join(root,'website');
+const root=path.resolve(__dirname,'..');const assets=fs.existsSync(path.join(root,'website'))?path.join(root,'website'):root;
 const photo='data:image/png;base64,'+fs.readFileSync(path.join(root,'tests/fixture-logo.png')).toString('base64');
 const store=new Map(), audits=[], emails=[], fails=new Map();
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -12,12 +12,21 @@ const context=vm.createContext({console, fixture:{store,audits,emails,fails,phot
  computeDigest:(a,m)=>[...crypto.createHash('sha256').update(m).digest()],DigestAlgorithm:{SHA_256:'SHA'},
  formatDate:(d,t,p)=>String(p)
 },CacheService:{getScriptCache:()=>({get:k=>fails.get(k),put:(k,v)=>fails.set(k,v),remove:k=>fails.delete(k)})},Session:{getScriptTimeZone:()=>'Asia/Kolkata'},MailApp:{sendEmail:(...a)=>emails.push(a)}});
-vm.runInContext(source+`
+vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+`
 const db=fixture.store;
 function table(n){if(!db.has(n))db.set(n,[]);return db.get(n);}
 rows=(name,head)=>fixture.clone(table(name));
 save=(name,head,obj)=>{let list=table(name);let idx=obj._row?list.findIndex(x=>x._row===obj._row):-1;let row={...obj,_row:idx>=0?list[idx]._row:list.length+2};if(idx>=0)list[idx]=fixture.clone(row);else list.push(fixture.clone(row));obj._row=row._row;};
 users=()=>rows(USERS);
+sheet=(name,head)=>{
+ const t=table(name);return {
+ getLastRow:()=>t.length+1,getMaxRows:()=>10000,insertRowsAfter:()=>{},
+ appendRow:values=>{const r=Object.fromEntries(head.map((k,i)=>[k,values[i]]));save(name,head,r);},
+ getRange:(start,col,n,width)=>({setNumberFormat(){return this;},setValues(matrix){for(let i=0;i<matrix.length;i++){const rec=Object.fromEntries(head.map((k,j)=>[k,matrix[i][j]]));const row=start+i;if(row>1)save(name,head,{...rec,...(t.some(x=>x._row===row)?{_row:row}:{})});}return this;},getDisplayValues(){return start===1?[head]:t.slice(start-2,start-2+n).map(r=>head.map(k=>String(r[k]??'')));}})
+ };
+};
+openDb=(kind,year)=>({getSheetByName:tab=>db.has(kind+'@'+year+'|'+tab)?{}:null});
+
 fmt=(p,d)=>{const date=d||new Date('2026-12-16T10:30:00Z');const m=date.getUTCMonth()+1,y=date.getUTCFullYear(),n=date.getUTCDate();return ({
  'yyyy-MM-dd':d?date.toISOString().slice(0,10):fixture.now,'yyyy-MM':y+'-'+String(m).padStart(2,'0'),'yyyy':String(y),'M':String(m),'MMMM':['January','February','March','April','May','June','July','August','September','October','November','December'][m-1],
  'dd-MM-yyyy':String(n).padStart(2,'0')+'-'+String(m).padStart(2,'0')+'-'+y,'EEEE':['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][date.getUTCDay()],
@@ -44,7 +53,7 @@ function runRoute(q){try{return {ok:true,data:route(q)}}catch(e){return {ok:fals
 function call(q){context.request=q;return JSON.parse(JSON.stringify(vm.runInContext('runRoute(request)',context)));}
 function login(id){return call({action:'login',userId:id,password:'TestPass123',deviceId:'DEVICE-'+id});}
 function inspect(){return {tables:Object.fromEntries(store),audits,emails};}
-module.exports={call,login,inspect};
+module.exports={call,login,inspect,context,store};
 if(require.main===module){
  const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};

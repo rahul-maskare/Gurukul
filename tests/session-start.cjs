@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const src=fs.readFileSync(path.resolve(__dirname,'../website/js/startup.js'),'utf8');
+const src=fs.readFileSync(path.resolve(__dirname,'../js/startup.js'),'utf8');
 (async()=>{
  const m=new vm.SourceTextModule(src);await m.link(()=>{throw Error('Unexpected import')});await m.evaluate();
  const create=m.namespace.createSessionRestorer;

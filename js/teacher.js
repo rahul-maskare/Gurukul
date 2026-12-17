@@ -1,5 +1,5 @@
-import {receipt} from './feedback.js?v=2.5';
-import { api } from './api.js?v=2.5';
+import {receipt} from './feedback.js?v=3.0';
+import { api } from './api.js?v=3.0';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '';

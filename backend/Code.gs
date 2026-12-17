@@ -19,7 +19,7 @@ const WORK = ['WorkID','Date','UserID','Name','Task','Due','Status','AssignedBy'
 const RESULT = ['Exam','Class','Subject','StudentID','StudentName','Marks','MaxMarks','EnteredBy'];
 // Every database is its own Google Sheet file in its own Drive folder: [folder, file name, one file per year]
 const DBS = {
-  Directory: ['Directory', 'Directory', false], Credentials: ['Credentials', 'Credentials', false], Classes: ['Classes', 'Class Management', false],
+  Exams: ['Examinations', 'Exam Management', false], Directory: ['Directory', 'Directory', false], Credentials: ['Credentials', 'Credentials', false], Classes: ['Classes', 'Class Management', false],
   Staff: ['Staff Attendance', 'Staff Attendance {y}', true], Students: ['Student Attendance', 'Student Attendance {y}', true],
 
 };
@@ -181,6 +181,7 @@ function route(q) {
   enforceAction(u,q);
   if (u.Role === 'ADMIN' && ['status','checkin','checkout','leave'].includes(q.action)) throw Error('Administrator accounts are management only. Use a separate staff ID.');
   switch (q.action) {
+    case 'exam': return ex3Route_(u,q);
     case 'import': admin(); return importUsers(u, q);
     case 'people': return people(u);
     case 'bootstrap': return bootstrap(u);

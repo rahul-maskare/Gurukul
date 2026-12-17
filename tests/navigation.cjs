@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 (async()=>{
-const m=new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname,'../website/js/navigation.js'),'utf8'));await m.link(()=>{throw Error('Unexpected import')});await m.evaluate();
+const m=new vm.SourceTextModule(fs.readFileSync(path.resolve(__dirname,'../js/navigation.js'),'utf8'));await m.link(()=>{throw Error('Unexpected import')});await m.evaluate();
 const {allowedTabs,createNavigation,nextAction,sameSchoolDay}=m.namespace;
 let count=0;function test(name,f){f();count++;console.log('PASS '+name);}
 test('Administrator never receives staff check-in tab',()=>{const a=allowedTabs('ADMIN');assert.equal(a.mine,false);assert.equal(a.class,true);assert.equal(a.office,true);assert.equal(a.reports,true);});

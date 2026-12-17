@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const code=fs.readFileSync(path.join(__dirname,'../website/js/boot.js'),'utf8');
+const code=fs.readFileSync(path.join(__dirname,'../js/boot.js'),'utf8');
 const elements={sessionStart:{hidden:false,dataset:{phase:'boot'}},sessionStatus:{textContent:''},sessionRetry:{disabled:true},sessionSwitch:{}};
 let reloads=0,removed=[],timer;
 vm.runInNewContext(code,{document:{getElementById:id=>elements[id]},location:{reload:()=>reloads++},localStorage:{removeItem:k=>removed.push(k)},confirm:()=>true,setTimeout:fn=>timer=fn});

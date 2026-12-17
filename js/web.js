@@ -1,6 +1,6 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL} from './config.js?v=2.4';
-import {secureRequest} from './secure-transport.js?v=2.5';
+import {secureRequest} from './secure-transport.js?v=3.0';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
@@ -76,8 +76,8 @@ async function printDocument(html,kind){
   if(url.protocol!=='https:'&&url.protocol!=='data:'&&url.origin!==location.origin)e.removeAttribute('src');
   else e.src=url.href;
  }
- const policy=doc.createElement('meta');policy.httpEquiv='Content-Security-Policy';policy.content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'";doc.head.prepend(policy);
- doc.title=kind==='card'?'Gurukul Student ID Card':'Gurukul Attendance Report';
+ const policy=doc.createElement('meta');policy.httpEquiv='Content-Security-Policy';policy.content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:";doc.head.prepend(policy);
+ doc.title=kind==='card'?'Gurukul Student ID Card':kind.startsWith('marksheet')?'Gurukul Marksheet':kind==='exam-report'?'Gurukul Examination Report':'Gurukul Attendance Report';
  const frame=document.createElement('iframe');frame.title=doc.title;frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.style.cssText='position:fixed;left:-10000px;top:0;width:900px;height:1100px;border:0;';
  try{
   await new Promise((resolve,reject)=>{
