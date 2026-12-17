@@ -7,7 +7,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const now='2026-12-16';
 const source=fs.readFileSync(path.join(root,'backend/Code.gs'),'utf8')
  .replace(/const (fmt|props|users|audit|logError|logLogin) =/g,'let $1 =');
-const context=vm.createContext({console, fixture:{store,audits,emails,fails,photo,now,clone},Utilities:{
+const context=vm.createContext({console,SpreadsheetApp:{flush(){}}, fixture:{store,audits,emails,fails,photo,now,clone},Utilities:{
  getUuid:()=>crypto.randomUUID(),computeHmacSha256Signature:(m,k)=>[...crypto.createHmac('sha256',k).update(m).digest()],
  computeDigest:(a,m)=>[...crypto.createHash('sha256').update(m).digest()],DigestAlgorithm:{SHA_256:'SHA'},
  formatDate:(d,t,p)=>String(p)
@@ -18,6 +18,8 @@ function table(n){if(!db.has(n))db.set(n,[]);return db.get(n);}
 rows=(name,head)=>fixture.clone(table(name));
 save=(name,head,obj)=>{let list=table(name);let idx=obj._row?list.findIndex(x=>x._row===obj._row):-1;let row={...obj,_row:idx>=0?list[idx]._row:list.length+2};if(idx>=0)list[idx]=fixture.clone(row);else list.push(fixture.clone(row));obj._row=row._row;};
 users=()=>rows(USERS);
+promotionMoveBatch=(students,target)=>{for(const student of students){const updated={...student,Class_Or_Dept:target};save(USERS,HEAD[USERS],updated);student.Class_Or_Dept=target;}};
+promotionCompleteBatch=records=>{for(const r of records)save(PROMOTION_TAB,PROMOTION_HEAD,r);};
 sheet=(name,head)=>{
  const t=table(name);return {
  getLastRow:()=>t.length+1,getMaxRows:()=>10000,insertRowsAfter:()=>{},

@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const {call,login,context}=require('./mock-server.cjs');
+const teacher=login('T1').data,admin=login('ADMIN').data;
+const run=s=>vm.runInContext(s,context);
+run("var originalRows33=rows, scans33=0;rows=(name,head)=>{if(name.startsWith('Students@'))scans33++;return originalRows33(name,head);};");
+const a=call({action:'bootstrap',token:admin.token});assert(a.ok);assert.equal(run('scans33'),1);
+const t=call({action:'bootstrap',token:teacher.token});assert(t.ok);assert.deepEqual(Object.keys(t.data.rosters),['Class 5']);assert.equal(t.data.rosters['Class 5'].find(x=>x.id==='S001')?.status,'Absent');assert.equal(run('scans33'),2);
+console.log('PASS Admin and teacher bootstrap scan the monthly attendance table once each; scoped roster and saved absence remain correct');
+const source=fs.readFileSync(path.join(__dirname,'../backend/Code.gs'),'utf8');
+const db=vm.createContext({calls:[],records:{'Credentials|Credentials':[['UserID','PasswordHash','DeviceID'],['T','hash','device']], 'Directory|Users':[['UserID','FullName','Role'],['T','Teacher','TEACHER']]}});
+vm.runInContext(source+"\nsheet=(name,head)=>({getDataRange:()=>({getDisplayValues:()=>{calls.push(name);return records[name].map(r=>r.slice());}})});requestRows=new Map();var first=rows(USERS);first[0].FullName='Changed';var second=rows(USERS);",db);
+assert.equal(vm.runInContext('second[0].FullName',db),'Teacher');assert.equal(db.calls.length,2);
+console.log('PASS Merged directory/credential rows are read once per request and callers cannot mutate cached rows');

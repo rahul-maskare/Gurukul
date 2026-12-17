@@ -26,7 +26,7 @@ try{
  await page.locator('#roll > button:last-child').click();await page.getByText('1 students saved (Geofence)',{exact:false}).waitFor();
  console.log('PASS Chromium mobile GPS-only student attendance rejects outside and accepts inside');
  await tab('home');await page.locator('#promotionTile').click();await page.locator('#promotionTo').selectOption(cls('Class 6'));await page.locator('#promotionPreview button').click();
- await page.locator('#promotionRoster input').first().waitFor();await page.locator('#promotionRoster input').first().check();await page.locator('#promotionReason').fill('Annual promotion');
+ await page.locator('#promotionRoster input').first().waitFor();await page.locator('#promotionRoster input').first().check();await page.locator('#promotionReasonChoice').selectOption('Annual class promotion');
  assert.equal(await page.locator('#promotionSave').isDisabled(),true);await page.locator('#promotionOccupied').check();await page.locator('#promotionSave').click();await page.getByText('1 student(s) promoted.',{exact:false}).waitFor();assert.equal(store.get('Users_&_Roles').find(x=>x.UserID==='S001').Class_Or_Dept,'Class 6');console.log('PASS Chromium delegated promotion preview, occupied-class confirmation, successful write');
  await page.close();page=await setup('E1',390);assert.equal(await page.locator('#promotionTile:visible').count(),0);
  await loadRoll();await page.locator('#rollRemote').check();await page.locator('#promotionTile:visible').count();await page.locator('#list select').first().selectOption('Absent');await page.context().setGeolocation({latitude:50,longitude:80,accuracy:5});

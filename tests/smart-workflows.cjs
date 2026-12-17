@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.resolve(__dirname,'..');const {call,login,store,context}=require('./mock-server.cjs');
+const run=s=>vm.runInContext(s,context),ok=(u,body)=>{const r=call({token:u.token,...body});assert(r.ok,r.error);return r.data;};
+(async()=>{
+ const src=fs.readFileSync(path.join(root,'js/organization.js'),'utf8'),m=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const classes=[{id:'5A',name:'Class 5 A'},{id:'6A',name:'Class 6 A'},{id:'6B',name:'Class 6 B'},{id:'7A',name:'Class 7 A'},{id:'X',name:'Class XII'}];
+ assert.equal(m.nextClass(classes[0],classes).id,'6A');assert.equal(m.nextClass(classes[4],classes),null);assert.equal(m.nextClass(classes[0],[classes[0],classes[2],classes[3]]),null);assert.equal(m.nextClass(classes[0],[...classes,{id:'dup',name:'Grade 6 A'}]),null);
+ console.log('PASS Next-class suggestion respects same section, next grade, terminal and ambiguous classes');
+ assert.equal(m.nextClass({id:'lkg',name:'LKG'},[{id:'ukg',name:'UKG'}]).id,'ukg');assert.equal(m.nextClass({id:'x',name:'Custom'},classes),null);console.log('PASS Nursery progression is suggested only for recognized class names');
+ const records=[{id:'S10',name:'Amit Kumar',role:'STUDENT',classes:'Class 6',on:true},{id:'S2',name:'Amit Verma',role:'STUDENT',classes:'Class 5',on:true},{id:'T1',name:'Amit Staff',role:'TEACHER',classes:'Class 5,Class 6',on:false}];
+ assert.deepEqual(m.recordChoices(records,{role:'STUDENT',status:'active',query:'6 Amit'}).map(x=>x.id),['S10']);assert.deepEqual(m.recordChoices(records,{role:'TEACHER',status:'inactive',scope:'Class 6'}).map(x=>x.id),['T1']);assert.deepEqual(m.recordChoices(records,{sort:'id'}).map(x=>x.id),['S2','S10','T1']);console.log('PASS Directory role, multi-class, status, token search and natural numeric sorting');
+ assert.deepEqual(m.examGroups(['marks','permissions'],{marks:'Marks Management',permissions:'Teacher and Employee Permissions'},'marks').flatMap(g=>g.items.map(i=>i.id)),['marks']);assert.equal(m.examGroups(['marks'],{marks:'Marks Management'},'permissions').length,0);console.log('PASS Exam categories and search cannot introduce an unauthorized feature');
+ assert.equal(m.visiblePromotion([{name:'Amit Kumar',id:'S1',eligible:true},{name:'Amit Kumar',id:'S2',eligible:false,status:'PENDING'}],'kumar amit','eligible')[0].id,'S1');assert.equal(m.visiblePromotion([{name:'A',id:'S2',eligible:false,status:'PENDING'}],'','pending').length,1);console.log('PASS Promotion filters distinguish eligible, pending and completed records');
+ const admin=login('ADMIN').data,teacher=login('T1').data;
+ const first=ok(admin,{action:'bootstrap',syncVersion:1});assert.match(first.syncRevision,/^[a-f0-9]{64}$/);
+ const next=ok(admin,{action:'bootstrap',syncVersion:1,knownRevision:first.syncRevision});assert.deepEqual(next,{notModified:true,syncRevision:first.syncRevision});assert(JSON.stringify(next).length<JSON.stringify(first).length);
+ const other=ok(teacher,{action:'bootstrap',syncVersion:1,knownRevision:first.syncRevision});assert(!other.notModified);assert(!other.directory.users.some(r=>r.id==='S003'));
+ run("var row34=users().find(r=>r.UserID==='S001');row34.FullName='Updated Test Name';save(USERS,HEAD[USERS],row34);");
+ const changed=ok(admin,{action:'bootstrap',syncVersion:1,knownRevision:first.syncRevision});assert(!changed.notModified);assert.notEqual(changed.syncRevision,first.syncRevision);console.log('PASS Conditional snapshot sends compact unchanged response, isolates account scope and detects direct data changes');
+ const meta=ok(admin,{action:'promote',mode:'meta'});const from=meta.sources.find(c=>c.name==='Class 5');assert.equal(from.total,2);assert.equal(from.eligible,2);const to=meta.targets.find(c=>c.name==='Class 6');
+ const op={action:'promote',mode:'commit',session:meta.session,fromClassId:from.id,toClassId:to.id,studentIds:['S001'],reason:'Annual class promotion',operationId:'SMART-RECEIPT-01',confirm:true,confirmOccupied:true};
+ ok(admin,op);const status=ok(admin,{action:'promote',mode:'status',operationId:op.operationId});assert.equal(status.complete,1);assert.equal(status.pending,0);assert.equal(ok(admin,{action:'promote',mode:'meta'}).recent[0].id,op.operationId);
+ assert(!call({action:'promote',mode:'status',token:teacher.token,operationId:op.operationId}).ok);assert(ok(admin,{action:'promote',mode:'meta'}).sources.find(c=>c.id===from.id).total===1);console.log('PASS Promotion counts, completed receipt lookup, recent history and actor restriction');
+ // Exercise the real batch range writer on an isolated in-memory sheet with non-adjacent canonical rows.
+ const backend=fs.readFileSync(path.join(root,'backend/Code.gs'),'utf8');
+ const log=[],matrix=[['UserID','Class_Or_Dept','Name'],['A','Old','Alpha'],['B','Old','Beta'],['C','Old','Gamma'],['D','Old','Delta']];
+ const range=(r,c,n,w)=>({getDisplayValues:()=>matrix.slice(r-1,r-1+n).map(row=>row.slice(c-1,c-1+w)),setNumberFormat(){return this;},setValues(v){log.push({r,c,n,w});v.forEach((row,i)=>row.forEach((value,j)=>matrix[r-1+i][c-1+j]=value));}});
+ const ctx=vm.createContext({db:{getRange:range,getLastRow:()=>matrix.length},records:[{_row:2,Class_Or_Dept:'New'},{_row:3,Class_Or_Dept:'New'},{_row:5,Class_Or_Dept:'New'}]});
+ vm.runInContext(backend+"\nsheet=()=>db;promotionWriteRanges('X',['UserID','Class_Or_Dept','Name'],records,1,1);",ctx);
+ assert.equal(log.length,2);assert.equal(matrix[3][1],'Old');assert.equal(matrix[4][1],'New');assert.equal(matrix[1][2],'Alpha');assert.equal(log[0].n,2);
+ assert.throws(()=>vm.runInContext("promotionWriteRanges('X',['Bad','Class_Or_Dept','Name'],records,1,1)",ctx),/headers/);console.log('PASS Real batch range writer combines adjacent rows and leaves unrelated records/columns untouched; invalid headers rejected');
+})().catch(e=>{console.error(e);process.exitCode=1;});

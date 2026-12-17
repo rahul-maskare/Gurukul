@@ -27,7 +27,7 @@ function gurukulArray_(s){return Array.from(s,c=>c.charCodeAt(0));}
 function gurukulAad_(direction,q){return 'GURUKUL-TRANSPORT-V1|'+direction+'|'+q.kid+'|'+q.rid+'|'+q.ts;}
 function gurukulResponseIv_(iv){const v=iv.slice();v[0]^=128;return v;}
 // Server replay ledger, kept outside student/attendance sheets. doPost holds the existing
-// script lock. Unlike ScriptCache, these entries cannot be evicted early by cache pressure.
+// script lock during reservation. Unlike ScriptCache, these entries cannot be evicted early by cache pressure.
 function gurukulReserve_(q,now){
   const p=PropertiesService.getScriptProperties(),minute=Math.floor(now/60000),bucket=Math.floor(q.ts/60000);
   const marker=GURUKUL_REPLAY_PREFIX_+'GC';
@@ -60,7 +60,7 @@ function gurukulEntropy_(count){
   }
   return out.slice(0,count);
 }
-function gurukulOpen_(q){
+function gurukulOpen_(q,reserveNow=true){
   if(!q||q.action!=='secure'||q.v!==1||typeof q.kid!=='string'||! /^[a-f0-9]{32}$/.test(q.kid)
      ||typeof q.rid!=='string'||! /^[a-f0-9]{32}$/.test(q.rid)||!Number.isSafeInteger(q.ts))throw Error('Invalid envelope');
   const now=Date.now();
@@ -79,8 +79,12 @@ function gurukulOpen_(q){
   if(!decipher.finish())throw Error('Invalid authentication tag');
   const body=JSON.parse(forge.util.decodeUtf8(decipher.output.getBytes()));
   if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.action!=='string'||['secure','secureKey'].includes(body.action))throw Error('Invalid request');
-  gurukulReserve_(q,now);
-  return {body,seal:value=>{
+  let reserved=false;
+  const reserve=()=>{if(reserved)throw Error('Duplicate reservation');const at=Date.now();if(q.ts<at-120000||q.ts>at+30000)throw Error('Expired request');gurukulReserve_(q,at);reserved=true;};
+  if(reserveNow)reserve();
+  let sealedOnce=false;
+  return {body,reserve,seal:value=>{
+    if(!reserved||sealedOnce)throw Error('Response not available');sealedOnce=true;
     const cipher=forge.cipher.createCipher('AES-GCM',keys.slice(32));
     cipher.start({iv:gurukulBinary_(gurukulResponseIv_(iv)),additionalData:gurukulAad_('res',q),tagLength:128});
     cipher.update(forge.util.createBuffer(forge.util.encodeUtf8(JSON.stringify(value))));

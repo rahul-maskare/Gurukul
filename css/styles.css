@@ -216,3 +216,19 @@ details{margin:6px 0}
 #promotionMessage.error{color:#b42318}
 #m-promote{width:min(94vw,680px)}
 }
+
+@media screen {
+ #homeFinder{display:grid;gap:8px;margin-bottom:18px}
+ #homeFinder label,.promotion-filter label{margin:0}
+ #homeMatches{gap:4px}
+ .tool-category-title{margin:12px 0 4px;padding:0 4px;font-size:.82rem;font-weight:700;opacity:.8}
+ .tool-category-list{display:grid;gap:4px}
+ .directory-pages,.promotion-filter{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ .directory-pages button{width:auto}
+ .directory-pages span{flex:1;text-align:center}
+ .promotion-filter label{flex:1 1 160px}
+ #promotionHistoryBox{padding:8px 0}
+ #promotionSuggestion:empty{display:none}
+ .exam-menu-search{margin-bottom:8px}
+ #drawerCategory,#homeCategory{width:100%}
+}

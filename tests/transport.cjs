@@ -14,8 +14,8 @@ function byteBuffer(x){return {getBytes:()=>x};}
 const forge={pki:{privateKeyFromPem:pem=>({decrypt(s){return crypto.privateDecrypt({key:pem,padding:crypto.constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},Buffer.from(s,'latin1')).toString('latin1');}})},md:{sha256:{create:()=>({})}},util:{createBuffer:byteBuffer,decodeUtf8:s=>Buffer.from(s,'latin1').toString('utf8'),encodeUtf8:s=>Buffer.from(s,'utf8').toString('latin1')},cipher:{}};
 function cipher(decrypt,key){let c,parts=[];const f={output:null,mode:{},start(o){c=(decrypt?crypto.createDecipheriv:crypto.createCipheriv)('aes-256-gcm',Buffer.from(key,'latin1'),Buffer.from(o.iv,'latin1'));c.setAAD(Buffer.from(o.additionalData,'latin1'));if(decrypt)c.setAuthTag(Buffer.from(o.tag.getBytes(),'latin1'));},update(b){parts.push(c.update(Buffer.from(b.getBytes(),'latin1')));},finish(){try{parts.push(c.final());f.output=byteBuffer(Buffer.concat(parts).toString('latin1'));if(!decrypt)f.mode.tag=byteBuffer(c.getAuthTag().toString('latin1'));return true;}catch{return false;}}};return f;}
 forge.cipher.createCipher=(_,k)=>cipher(false,k);forge.cipher.createDecipher=(_,k)=>cipher(true,k);
-let writes=0,calls=0,locked=false,wire=[],responseTransform=x=>x,requestTransform=x=>x;
-const ctx=vm.createContext({console:{log(){},warn(){}},Utilities:U,PropertiesService:{getScriptProperties:()=>props},LockService:{getScriptLock:()=>({waitLock(){assert(!locked);locked=true;},releaseLock(){assert(locked);locked=false;}})},ContentService:{MimeType:{JSON:'JSON'},createTextOutput:s=>({setMimeType:()=>s})},gurukulForge_:()=>forge,route:q=>{calls++;if(q.action==='login'){if(q.password!=='SecretPass!')throw Error('Wrong password');return {token:'private-session-token',name:'विद्यार्थी Test'};}if(q.token!=='private-session-token')throw Error('Session expired. Log in again.');if(q.action==='mark'){writes++;return {saved:true};}if(q.action==='denied')throw Error('Permission denied');return {student:'Confidential विद्यार्थी',records:q.records||[]};}});
+let writes=0,calls=0,locked=false,busyLock=false,flushFails=false,wire=[],responseTransform=x=>x,requestTransform=x=>x;
+const ctx=vm.createContext({console:{log(){},warn(){}},Utilities:U,SpreadsheetApp:{flush(){assert(locked);if(flushFails)throw Error("flush failed");}},PropertiesService:{getScriptProperties:()=>props},LockService:{getScriptLock:()=>({waitLock(){if(busyLock)throw Error("Lock timeout");assert(!locked);locked=true;},releaseLock(){assert(locked);locked=false;}})},ContentService:{MimeType:{JSON:'JSON'},createTextOutput:s=>({setMimeType:()=>s})},gurukulForge_:()=>forge,route:q=>{assert(locked);calls++;if(q.action==='login'){if(q.password!=='SecretPass!')throw Error('Wrong password');return {token:'private-session-token',name:'विद्यार्थी Test'};}if(q.token!=='private-session-token')throw Error('Session expired. Log in again.');if(q.action==='mark'){writes++;return {saved:true};}if(q.action==='denied')throw Error('Permission denied');return {student:'Confidential विद्यार्थी',records:q.records||[]};}});
 vm.runInContext(fs.readFileSync(path.join(root,'backend/SecureTransport.gs'),'utf8'),ctx);
 if(real)vm.runInContext(fs.readFileSync(path.join(root,'backend/CryptoLibrary.gs'),'utf8'),ctx);
 const code=fs.readFileSync(path.join(root,'backend/Code.gs'),'utf8');
@@ -23,7 +23,7 @@ vm.runInContext('let requestRows=null;'+code.slice(code.indexOf('function doPost
 function server(q){ctx.packet=JSON.stringify(q);return JSON.parse(vm.runInContext('doPost({postData:{contents:packet}})',ctx));}
 const client=fs.readFileSync(path.join(root,'js/secure-transport.js'),'utf8').replace('export async function secureRequest','async function secureRequest');
 const wc=crypto.webcrypto;
-const browser=vm.createContext({crypto:wc,TextEncoder,TextDecoder,btoa,atob,AbortController,fetch:async(url,opts)=>{const q=JSON.parse(opts.body);wire.push(q);const output=responseTransform(server(requestTransform(q)));wire.push(output);return {ok:true,json:async()=>output};}});
+const browser=vm.createContext({crypto:wc,TextEncoder,TextDecoder,btoa,atob,AbortController,setTimeout,clearTimeout,fetch:async(url,opts)=>{const q=JSON.parse(opts.body);wire.push(q);const output=responseTransform(server(requestTransform(q)));wire.push(output);return {ok:true,json:async()=>output};}});
 vm.runInContext(client,browser);
 const ask=body=>{browser.body=body;return vm.runInContext("secureRequest('https://local.invalid/exec',body,new AbortController().signal)",browser);};
 let count=0;function pass(s){console.log('PASS '+s);count++;}
@@ -42,6 +42,12 @@ let count=0;function pass(s){console.log('PASS '+s);count++;}
  await assert.rejects(ask({action:'people',token:l.data.token}),/authentication failed/);responseTransform=q=>q;pass('Tampered response rejected by Web Crypto');
  responseTransform=q=>q.ct?{ok:true,data:{student:'plaintext'}}:q;
  await assert.rejects(ask({action:'people',token:l.data.token}),/Secure response rejected/);responseTransform=q=>q;pass('Client never accepts plaintext downgrade');
+ const beforeBusy=calls;busyLock=true;
+ await assert.rejects(ask({action:'people',token:l.data.token}),/Server busy/);assert.equal(calls,beforeBusy);assert.equal(wire.at(-1).ct,undefined);busyLock=false;
+ const afterBusy=await ask({action:'people',token:l.data.token});assert.equal(afterBusy.ok,true);pass('Contended lock returns generic transport busy without executing query; next request recovers');
+ flushFails=true;const flush=await ask({action:'people',token:l.data.token});assert.equal(flush.ok,false);assert.match(flush.error,/Database confirmation unavailable/);assert(!locked);flushFails=false;pass('Database flush failure cannot report success and lock always releases');
+ const pkeys=wire.filter(q=>q.action==='secureKey').length;
+ await ask({action:'people',token:l.data.token});assert.equal(wire.filter(q=>q.action==='secureKey').length,pkeys);pass('Known public key is reused after temporary congestion');
  const big='अभिनव'+'x'.repeat(180000);const large=await ask({action:'people',token:l.data.token,records:[big]});assert.equal(large.data.records[0],big);pass('Large Unicode payload round trip');
  const stale={...packet,ts:Date.now()-121000};assert.equal(server(stale).ok,false);pass('Expired envelope rejected');
  assert.equal(server({action:'secure',v:1,kid:config.kid,rid:'a'.repeat(32),ts:Date.now(),ek:'a',ct:'b',iv:'c'}).ok,false);pass('Malformed envelope rejected');

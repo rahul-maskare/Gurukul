@@ -1,14 +1,15 @@
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.2';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.2';
-import './student-id-print.js?v=3.2';
-import { createSessionRestorer } from './startup.js?v=3.2';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.2';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.2';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.2';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.2';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.2';
-import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.2';
-import './promotion.js?v=3.2';
+import {recordChoices,matchesText} from './organization.js?v=3.4';
+import {receipt,finish,clearReceipt} from './feedback.js?v=3.4';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.4';
+import './student-id-print.js?v=3.4';
+import { createSessionRestorer } from './startup.js?v=3.4';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.4';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.4';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.4';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.4';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.4';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.4';
+import './promotion.js?v=3.4';
 const $ = id => document.getElementById(id);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
 const say = t => $('msg').textContent = t;
@@ -117,7 +118,7 @@ function applyAccess(){
 function renderNextAction(){
  if(!signedInUser){$('smartCard').hidden=true;return;}
  const data=currentSnapshot()||signedInUser.snapshot||{};
- recommendation=nextAction({role,permissions:signedInUser.perms,attendance:latestAttendance,rosters:data.rosters,admission:!$('admissionTile').hidden,manage:!$('studentManageTile').hidden,dayCurrent:sameSchoolDay(syncState().updatedAt),shiftEnd:signedInUser.config?.SHIFT_END});
+ recommendation=syncState().state==='stale'?{title:'Refresh school data',detail:'The last sync is delayed. Check the connection before relying on current totals.',label:'View sync status',sync:true}:nextAction({role,permissions:signedInUser.perms,attendance:latestAttendance,rosters:data.rosters,admission:!$('admissionTile').hidden,manage:!$('studentManageTile').hidden,dayCurrent:sameSchoolDay(syncState().updatedAt),shiftEnd:signedInUser.config?.SHIFT_END});
  $('smartCard').hidden=!recommendation;
  if(!recommendation)return;
  $('smartTitle').textContent=recommendation.title;
@@ -126,7 +127,7 @@ function renderNextAction(){
  $('smartAction').hidden=false;
 }
 $('smartAction').onclick=()=>{
- const action=recommendation;if(!action)return;
+ const action=recommendation;if(!action)return;if(action.sync){$('syncInfo').click();return;}
  if(action.tile){const tile=$(action.tile);if(tile&&!tile.hidden)tile.click();return;}
  if(action.tab&&allowedTabs(role,signedInUser?.perms||{})[action.tab]){
    dispatchEvent(new CustomEvent('portalnavigate',{detail:action.tab}));
@@ -218,19 +219,19 @@ $('print').onclick=run(()=>withBusy(async()=>{
  return platformCall('print',[html,'attendance'],30000);
 }));
 
-let directoryUsers = [], directoryClasses = [], previousDirectoryKey='';
+let directoryUsers = [], directoryClasses = [], previousDirectoryKey='',pendingDirectory=null;
 async function pickers({snapshot,ifChanged=false,fresh=false}={}) {
   const { users, classes } = snapshot?.directory||await api('people',{}, {fresh});
   const admission=snapshot?.admissionClasses||currentSnapshot()?.admissionClasses;
   const key=JSON.stringify([users,classes,admission]);
-  if(ifChanged&&key===previousDirectoryKey)return;
+  if(ifChanged&&key===previousDirectoryKey){if(role==='ADMIN')directoryReady=true;return;}
   reportUsers=(users||[]).filter(u=>!['ADMIN','PARENT'].includes(u.role)); reportClasses=classes||[]; renderReportUsers();
   if(!$('pupil').hidden&&role!=='ADMIN')await loadAdmissionClasses(admission);
-  if(role === 'ADMIN'){ if(!$('pupil').hidden){const sel=$('admissionClass'),keep=sel.value;sel.replaceChildren(new Option('Choose class',''),...classes.map(c=>new Option(c,c)));sel.value=classes.includes(keep)?keep:'';} directoryUsers=users; directoryClasses=classes; renderDirectory(); refreshClassManager(); renderManagedUsers(); }
+  if(role === 'ADMIN'){ if(!$('pupil').hidden){const sel=$('admissionClass'),keep=sel.value;sel.replaceChildren(new Option('Choose class',''),...classes.map(c=>new Option(c,c)));sel.value=classes.includes(keep)?keep:'';} directoryUsers=users; directoryClasses=classes; directoryReady=true; if($('m-directory').open)renderDirectory(); refreshClassManager(); if($('m-manage-users').open)renderManagedUsers(); }
   const opt = (value, text) => new Option(text, value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value, selected=[...sel.selectedOptions].map(o=>o.value);
-    const people = users.filter(x=>(sel.form?.id!=='override'||!['ADMIN','PARENT'].includes(x.role))&&(!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT')).map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
+    const people = kind==='classes'?[]:users.filter(x=>(sel.form?.id!=='override'||!['ADMIN','PARENT'].includes(x.role))&&(!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT')).map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
     const items = kind === 'users' ? people : kind === 'classes' ? classes.map(c => opt(c, c)) : [...classes.map(c => opt(c, c)), ...people];
     sel.replaceChildren(...(sel.dataset.blank && !sel.multiple ? [opt('', sel.dataset.blank)] : []), ...items);
     if (!sel.multiple) sel.value = [...sel.options].some(o => o.value === keep) ? keep : ''; else for(const o of sel.options)o.selected=selected.includes(o.value);
@@ -351,17 +352,45 @@ async function withPhoto(f) {
 
 
 const directoryRoles=['TEACHER','EMPLOYEE','STUDENT','ADMIN','PARENT','PRINCIPAL','VICE_PRINCIPAL','HR','ACCOUNTANT','LIBRARIAN','TRANSPORT','SECURITY','RECEPTIONIST','AUDITOR'];
+let directoryPage=0,directoryReady=false;const pageSize=50;
 function renderDirectory(){
  if(role!=='ADMIN')return;
- const select=$('directoryRole'), previous=select.value;
- select.replaceChildren(new Option('All users',''),...[...new Set([...directoryRoles,...directoryUsers.map(u=>String(u.role).toUpperCase())])].map(r=>new Option(r.replaceAll('_',' '),r)));
- select.value=previous;
- const q=$('directorySearch').value.trim().toLowerCase();
- const list=directoryUsers.filter(u=>(!select.value||String(u.role).toUpperCase()===select.value)&&[u.id,u.name,u.role,u.classes,u.cls,u.email,u.phone].join(' ').toLowerCase().includes(q));
- $('directoryCount').textContent=`${list.length} records`;
- $('directoryRows').replaceChildren(...list.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=async()=>{try{if(u.role!=='STUDENT'){openManagedUser(u.id);return;}await openStudentManager(u.id);return;}catch(e){say(e.message);}};td.append(b);tr.append(td);return tr;}));
+ const select=$('directoryRole'), previous=select.value,scope=$('directoryClass'),priorScope=scope.value;
+ select.replaceChildren(new Option('All users',''),...[...new Set([...directoryRoles,...directoryUsers.map(u=>String(u.role).toUpperCase())])].map(r=>new Option(r.replaceAll('_',' '),r)));select.value=previous;
+ const scopes=[...new Set(directoryUsers.filter(u=>!select.value||u.role===select.value).flatMap(u=>String(u.classes||u.cls||u.classOrDept||'').split(',').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,'en-IN',{numeric:true}));
+ scope.replaceChildren(new Option('All classes / departments',''),...scopes.map(v=>new Option(v,v)));scope.value=scopes.includes(priorScope)?priorScope:'';
+ const list=recordChoices(directoryUsers,{role:select.value,scope:scope.value,status:$('directoryStatus').value,sort:$('directorySort').value,query:$('directorySearch').value});
+ const pages=Math.max(1,Math.ceil(list.length/pageSize));directoryPage=Math.min(directoryPage,pages-1);
+ const start=directoryPage*pageSize,shown=list.slice(start,start+pageSize);
+ $('directoryCount').textContent=list.length?shown.length+' of '+list.length+' matching records':'No matching records';
+ $('directoryPage').textContent='Page '+(directoryPage+1)+' of '+pages;$('directoryPrev').disabled=directoryPage===0;$('directoryNext').disabled=directoryPage>=pages-1;
+ $('directoryRows').replaceChildren(...shown.map(u=>{const tr=document.createElement('tr'); for(const v of [u.id,u.name,u.role,u.classes||u.cls||u.classOrDept,u.email,u.phone,u.on?'Active':'Inactive']){const td=document.createElement('td');td.textContent=v??'';tr.append(td);}const td=document.createElement('td'), b=document.createElement('button');b.type='button';b.textContent='Edit';b.onclick=async()=>{try{if(u.role!=='STUDENT'){openManagedUser(u.id);return;}await openStudentManager(u.id);}catch(e){say(e.message);}};td.append(b);tr.append(td);return tr;}));
 }
-$('directoryRole').onchange=renderDirectory;$('directorySearch').oninput=debounce(renderDirectory);$('directoryFilter').onsubmit=e=>e.preventDefault();$('directoryRefresh').onclick=run(async()=>{await pickers({fresh:true});return 'Directory refreshed';});$('m-directory').addEventListener('toggle',e=>{if(e.newState==='open'&&role==='ADMIN')pickers({ifChanged:true}).catch(err=>say(err.message));});
+function filterDirectory(){directoryPage=0;renderDirectory();}
+for(const id of ['directoryRole','directoryClass','directoryStatus','directorySort'])$(id).onchange=filterDirectory;
+$('directorySearch').oninput=debounce(filterDirectory);$('directoryFilter').onsubmit=e=>e.preventDefault();
+$('directoryPrev').onclick=()=>{directoryPage--;renderDirectory();};$('directoryNext').onclick=()=>{directoryPage++;renderDirectory();};
+$('directoryRefresh').onclick=run(async()=>{await pickers({fresh:true});renderDirectory();return 'Directory refreshed';});
+// Do not strand a modal with empty dropdowns when the initial background sync failed.
+const directoryDialogs=new Set(['m-directory','m-manage-users','m-perms','m-reset','m-classes','m-override','m-user']);
+async function ensureDirectory(dialog){
+ if(role!=='ADMIN'||!directoryDialogs.has(dialog.id))return;
+ const old=dialog.querySelector('.directory-recovery');old?.remove();
+ try{
+  if(!directoryReady)await pickers({fresh:true});
+  else if(pendingDirectory){const value=pendingDirectory;pendingDirectory=null;await pickers({snapshot:value,ifChanged:true});}
+  if(dialog.id==='m-directory')renderDirectory();
+  if(dialog.id==='m-manage-users')renderManagedUsers();
+ }catch(e){
+  if(!dialog.open)return;
+  const box=document.createElement('section'),message=document.createElement('p'),button=document.createElement('button');
+  box.className='directory-recovery';message.textContent=e.message;message.setAttribute('role','status');button.type='button';button.textContent='Retry loading choices';button.onclick=()=>ensureDirectory(dialog);box.append(message,button);dialog.prepend(box);
+ }
+}
+document.addEventListener('click',e=>{
+ const opener=e.target.closest?.('[data-open]');if(opener&&directoryDialogs.has(opener.dataset.open))queueMicrotask(()=>{const d=$(opener.dataset.open);if(d.open)ensureDirectory(d);});
+});
+for(const id of directoryDialogs)$(id).addEventListener('close',()=>{if(pendingDirectory&&!document.querySelector('dialog[open]')&&!hasUnsavedRoll()){const value=pendingDirectory;pendingDirectory=null;pickers({snapshot:value,ifChanged:true}).catch(()=>{});}});
 function refreshClassManager(){const s=$('classExisting'),keep=s.value;s.replaceChildren(new Option('New class',''),...directoryClasses.map(c=>new Option(c,c)));s.value=directoryClasses.includes(keep)?keep:'';$('className').value=s.value;$('classDelete').disabled=true;$('className').disabled=!!s.value;}
 $('classExisting').onchange=()=>{$('className').value=$('classExisting').value;$('classDelete').disabled=true;$('className').disabled=!!$('classExisting').value;};
 async function changeClass(operation){if(role!=='ADMIN')throw Error('Admin only');const oldName=$('classExisting').value,name=$('className').value.trim();if(operation!=='delete'&&!name)throw Error('Enter class name');if(operation!=='delete'&&directoryClasses.some(c=>c.toLowerCase()===name.toLowerCase()&&c!==oldName))throw Error('Class already exists');await api('classManage',{operation,oldName,name});let message='Class list updated successfully';try{await pickers();}catch{message+=' — refresh the directory manually.';}$('classMessage').textContent='';return message;}
@@ -369,13 +398,18 @@ $('classManager').onsubmit=run(()=>{if($('classExisting').value)throw Error('Exi
 $('classDelete').onclick=run(async()=>{if($('classExisting').value&&await ask('Delete this class?'))await changeClass('delete');});
 
 async function loadAdmissionClasses(cached){const sel=$('admissionClass'),keep=sel.value;const list=cached??await api('admissionClasses');sel.replaceChildren(new Option('Choose class',''),...list.map(c=>new Option(c,c)));sel.value=list.includes(keep)?keep:'';}
+async function prepareAdmissionChoices(){
+ $('registrationRetry').hidden=true;$('registerStudentButton').disabled=true;
+ try{await loadAdmissionClasses();$('registerStudentButton').disabled=false;$('registrationMessage').textContent='';}
+ catch(e){$('registrationMessage').textContent=e.message;$('registrationRetry').hidden=false;}
+}
+$('registrationRetry').onclick=prepareAdmissionChoices;
 $('admissionTile').addEventListener('click',async()=>{
  const f=$('pupil');f.reset();f.elements.userId.readOnly=false;delete f.dataset.editId;
  $('registrationTitle').textContent='Student Registration';$('registerStudentButton').textContent='Register student';$('registrationMessage').textContent='';
  $('admissionSession').textContent=signedInUser?.academicSession||'';
  f.elements.enrollmentDate.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); updateAdmissionProgress();
- $('registerStudentButton').disabled=true;
- try{if(role!=='ADMIN')await loadAdmissionClasses();$('registerStudentButton').disabled=false;}catch(e){$('registrationMessage').textContent=e.message;}
+ await prepareAdmissionChoices();
 });
 $('pupil').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='';clearReceipt(f);
@@ -383,10 +417,16 @@ $('pupil').onsubmit=async e=>{
 };
 
 let managedTask='';
-function renderManagedUsers(preferred){const sel=$('manageSelect'),keep=preferred??sel.value,q=$('manageSearch').value.toLowerCase().trim();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.id,u.name,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(new Option('Select user',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';showManagedUser();}
+function renderManagedUsers(preferred){
+ const sel=$('manageSelect'),keep=preferred??sel.value,roleSel=$('manageRole'),oldRole=roleSel.value;
+ const staff=directoryUsers.filter(u=>u.role!=='STUDENT'),roles=[...new Set(staff.map(u=>u.role))].sort();
+ roleSel.replaceChildren(new Option('All staff roles',''),...roles.map(x=>new Option(x.replaceAll('_',' '),x)));roleSel.value=roles.includes(oldRole)?oldRole:'';
+ const list=recordChoices(staff,{role:roleSel.value,status:$('manageStatus').value,query:$('manageSearch').value});
+ sel.replaceChildren(new Option('Select user',''),...list.map(u=>new Option(u.name+' ('+u.id+') — '+u.role,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';showManagedUser();
+}
 async function showManagedUser(){const u=directoryUsers.find(x=>x.id===$('manageSelect').value);$('manageActions').hidden=!u;$('manageUserForm').hidden=true;managedTask='';$('manageSummary').textContent=u?`${u.name} • ${u.role} • ${u.on?'Active':'Inactive'} • ${u.phone||''}`:'';const img=$('managePhoto');img.hidden=!u?.photo;if(u?.photo)img.src=u.photo;else img.removeAttribute('src');$('manageMessage').textContent='';if(u?.hasPhoto&&!u.photo&&$('m-manage-users').open){try{const r=await api('staffPhoto',{userId:u.id},{fresh:true});if($('manageSelect').value===u.id&&r.photo){img.src=r.photo;img.hidden=false;}}catch{/* photo is optional */}}}
-function openManagedUser(id){$('manageSearch').value='';$('m-manage-users').showModal();renderManagedUsers(id);}
-$('manageSearch').oninput=debounce(()=>renderManagedUsers());$('manageSelect').onchange=showManagedUser;
+function openManagedUser(id){$('manageSearch').value='';$('manageRole').value='';$('manageStatus').value='';$('m-manage-users').showModal();renderManagedUsers(id);}
+$('manageSearch').oninput=debounce(()=>renderManagedUsers());$('manageRole').onchange=()=>renderManagedUsers();$('manageStatus').onchange=()=>renderManagedUsers();$('manageSelect').onchange=showManagedUser;
 $('user').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('userCreateMessage');if(b.disabled)return;b.disabled=true;m.textContent='';clearReceipt(f);try{const data=await withPhoto(f);const result=await api('saveUser',{...data,mode:'create'});f.reset();let message=String(result);try{await pickers();}catch(err){message+=' — refresh directory manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}};
 for(const b of document.querySelectorAll('[data-user-task]'))b.onclick=async()=>{const u=directoryUsers.find(x=>x.id===$('manageSelect').value);if(!u)return;const task=b.dataset.userTask;const m=$('manageMessage');m.textContent='';if(task==='permissions'||task==='device'){const f=$(task==='permissions'?'perms':'reset');if(task==='permissions'){$('permSearch').value='';$('permSearch').oninput();}f.elements.userId.value=u.id;$(task==='permissions'?'m-perms':'m-reset').showModal();if(task==='permissions')f.elements.userId.dispatchEvent(new Event('change'));return;}managedTask=task;const f=$('manageUserForm');f.reset();for(const field of f.querySelectorAll('[data-user-fields]')){field.hidden=field.dataset.userFields!==task;field.disabled=field.hidden;}for(const [k,v] of Object.entries({name:u.name,email:u.email,phone:u.phone,role:u.role,active:u.on?'TRUE':'FALSE'}))f.elements[k].value=v??'';f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c,false,String(u.classes||'').split(',').map(x=>x.trim()).includes(c))));$('manageTaskTitle').textContent=b.textContent;f.hidden=false;};
 $('manageUserForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),m=$('manageMessage'),id=$('manageSelect').value,task=managedTask;if(b.disabled||!id||!task)return;b.disabled=true;m.textContent='';clearReceipt(f);try{const data=await withPhoto(f);if(task==='password'&&data.password!==data.confirmPassword)throw Error('Passwords do not match');delete data.confirmPassword;const result=await api('saveUser',{...data,userId:id,mode:'update',task});f.reset();f.hidden=true;let message=String(result);try{await pickers();renderManagedUsers(id);}catch(err){message+=' — refresh directory manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}};
@@ -398,11 +438,22 @@ $('m-pupil').addEventListener('close',()=>{$('pupil').reset();delete $('pupil').
 const studentGroups={photo:['photoFile'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};
 const studentLabels={photo:'Photograph',personal:'Personal information',contact:'Parents and contact',school:'School records',sensitive:'Sensitive information',name:'Student name',dob:'Date of birth',bloodGroup:'Blood group',father:'Father name',mother:'Mother name',phone:'Parent mobile',email:'Email',address:'Address',enrollment:'Enrollment number',enrollmentDate:'Admission date',roll:'Roll number',sssm:'Samagra ID',pen:'PEN',apaar:'APAAR',aadhaar:'Aadhaar',health:'Health information',caste:'Caste',casteCertificate:'Caste certificate number',domicileCertificate:'Domicile certificate number',bank:'Bank account',ifsc:'IFSC',photoFile:'Upload photograph'};
 let studentDirectory=[],studentRecord=null,studentTask='';
-function studentFilter(){const c=$('studentManageClass').value,q=$('studentManageSearch').value.toLowerCase(),sel=$('studentManageSelect'),old=sel.value;sel.replaceChildren(new Option('Select student',''),...studentDirectory.filter(x=>(!c||x.cls===c)&&[x.id,x.name].join(' ').toLowerCase().includes(q)).map(x=>new Option(x.name+' ('+x.id+')',x.id)));sel.value=old;if(!sel.value)clearStudentSelection();}
-function clearStudentSelection(){studentRecord=null;$('studentManageActions').hidden=true;$('studentPatchForm').hidden=true;$('studentAdminForm').hidden=true;}
-async function openStudentManager(id){$('m-student-manage').showModal();clearStudentSelection();$('studentManageSelect').value='';$('studentManageMessage').textContent='';try{studentDirectory=await api('studentList');$('studentManageClass').replaceChildren(new Option('All permitted classes',''),...[...new Set(studentDirectory.map(x=>x.cls))].map(c=>new Option(c,c)));$('studentManageSearch').value='';studentFilter();if(id){$('studentManageSelect').value=id;await selectStudent();}}catch(e){$('studentManageMessage').textContent=e.message;}}
+function studentFilter(){const c=$('studentManageClass').value,q=$('studentManageSearch').value.toLowerCase(),sel=$('studentManageSelect'),old=sel.value;sel.replaceChildren(new Option('Select student',''),...studentDirectory.filter(x=>(!c||x.cls===c)&&matchesText(q,x.id,x.name)).map(x=>new Option(x.name+' ('+x.id+')',x.id)));sel.value=old;if(!sel.value)clearStudentSelection();}
+let studentDetailSeq=0;
+function clearStudentSelection(){studentDetailSeq++;studentRecord=null;$('studentManageActions').hidden=true;$('studentPatchForm').hidden=true;$('studentAdminForm').hidden=true;}
+let studentRetryMode='list',studentPreferred='';
+async function loadStudentChoices(id=studentPreferred){
+ studentRetryMode='list';$('studentManageRetry').hidden=true;
+ try{
+  studentDirectory=await api('studentList');const old=$('studentManageClass').value,classes=[...new Set(studentDirectory.map(x=>x.cls))].sort((a,b)=>a.localeCompare(b,'en-IN',{numeric:true}));
+  $('studentManageClass').replaceChildren(new Option('All permitted classes',''),...classes.map(c=>new Option(c,c)));$('studentManageClass').value=classes.includes(old)?old:'';
+  studentFilter();$('studentManageMessage').textContent='';if(id){$('studentManageSelect').value=id;await selectStudent();}
+ }catch(e){$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading students';$('studentManageRetry').hidden=false;}
+}
+async function openStudentManager(id){$('m-student-manage').showModal();if(id)$('studentManageClass').value='';clearStudentSelection();$('studentManageSelect').value='';$('studentManageSearch').value='';$('studentManageMessage').textContent='';studentPreferred=id||'';await loadStudentChoices();}
 $('studentManageTile').onclick=()=>openStudentManager();$('studentManageClass').onchange=studentFilter;$('studentManageSearch').oninput=debounce(studentFilter);
-async function selectStudent(){clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;try{studentRecord=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);}a.hidden=false;}catch(e){$('studentManageMessage').textContent=e.message;}}
+$('studentManageRetry').onclick=()=>studentRetryMode==='detail'?selectStudent():loadStudentChoices();
+async function selectStudent(){studentRetryMode='detail';$('studentManageRetry').hidden=true;$('studentManageMessage').textContent='';clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;const seq=studentDetailSeq;try{const data=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};if(seq!==studentDetailSeq||$('studentManageSelect').value!==id||!$('m-student-manage').open)return;studentRecord=data;const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);}a.hidden=false;}catch(e){if(seq!==studentDetailSeq||$('studentManageSelect').value!==id)return;$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading selected student';$('studentManageRetry').hidden=false;}}
 $('studentManageSelect').onchange=selectStudent;
 function editStudentGroup(task){$('studentAdminForm').hidden=true;studentTask=task;const f=$('studentPatchFields');f.replaceChildren();$('studentPatchTitle').textContent=studentLabels[task];if(task==='photo'&&studentRecord.photo){const im=document.createElement('img');im.src=studentRecord.photo;im.style.width='90px';f.append(im);}for(const k of studentGroups[task]){const l=document.createElement('label');l.textContent=studentLabels[k];const i=document.createElement(k==='bloodGroup'?'select':'input');i.name=k;if(k==='bloodGroup'){i.replaceChildren(...['','A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v=>new Option(v||'Not recorded',v)));i.value=studentRecord.data[k]||'';l.append(i);f.append(l);continue;}i.type=k==='photoFile'?'file':['dob','enrollmentDate'].includes(k)?'date':k==='email'?'email':'text';if(i.type==='file'){i.accept='image/jpeg,image/png';i.required=true;}else{i.value=studentRecord.data[k]||'';i.maxLength=300;}l.append(i);f.append(l);}$('studentPatchForm').hidden=false;}
 $('studentPatchForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const data=await withPhoto(f);const result=await api('studentPatch',{...data,userId:$('studentManageSelect').value,task:studentTask});f.reset();$('studentPatchFields').replaceChildren();f.hidden=true;await selectStudent();receipt(f,String(result||'Student information updated successfully'));}catch(err){$('studentManageMessage').textContent=err.message;}finally{b.disabled=false;}};
@@ -424,6 +475,8 @@ for(const sel of document.querySelectorAll('select[multiple][name=classes]')){ne
 // A prior-day snapshot must not present today's attendance actions as verified.
 addEventListener('syncstate',e=>{
  if(!signedInUser)return;
+ if(e.detail.state==='updating'){pendingDirectory=null;directoryReady=false;}
+ if(e.detail.state==='stale')renderNextAction();
  if(e.detail.state==='stale'&&!sameSchoolDay(e.detail.updatedAt)){
    for(const id of ['in','out','leaveTile'])$(id).hidden=true;
    $('attendanceState').textContent='Refresh to load today’s attendance.';
@@ -438,7 +491,7 @@ addEventListener('snapshotrefresh',e=>{
  if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
  signedInUser.config=v.config;signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
- if(firstDirectory||(!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden))pickers({snapshot:v,ifChanged:true}).catch(()=>{});
+ if(firstDirectory||(!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden)){pendingDirectory=null;pickers({snapshot:v,ifChanged:true}).catch(()=>{pendingDirectory=v;});}else pendingDirectory=v;
 });
 
 let correctionKey='';

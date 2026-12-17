@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.2';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.4';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
@@ -11,46 +11,76 @@ export function busy(){
  const host=[...document.querySelectorAll('dialog[open]')].pop()||document.body;
  blocked=[...host.children].map(e=>[e,e.inert]);blocked.forEach(([e])=>e.inert=true);host.append(overlay);overlay.focus();
 }
-export function idle(){if(pending===0||--pending!==0)return;overlay?.remove();blocked.forEach(([e,v])=>e.inert=v);blocked=[];}
+export function idle(){if(pending===0||--pending!==0)return;overlay?.remove();blocked.forEach(([e,v])=>e.inert=v);blocked=[];if(refreshRequested)Promise.resolve().then(refreshAfterWrite);}
 export async function withBusy(fn){busy();try{return await fn();}finally{idle();}}
 for(const event of ['click','submit','keydown','pointerdown','change'])document.addEventListener(event,e=>{if(pending&&e.isTrusted){e.preventDefault();e.stopImmediatePropagation();}},true);
 document.addEventListener('cancel',e=>{if(pending)e.preventDefault();},true);
 async function request(action,body={},silent=false){
- const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='session'?30000:55000);
+ const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='session'?45000:65000);
  return silent?call():withBusy(call);
 }
-let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0;
+// All data is in memory, scoped to the current validated session. Never persist snapshots.
+let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0, foreground=0, refreshRequested=false,examGeneration=0;
 const ttl=60000;
 const reads=new Set(['people','studentList','admissionClasses','roster','status','studentDetail','studentCard','staffPhoto','report','admissionGet','attendanceGet']);
 const reusableReads=new Set(['people','studentList','admissionClasses','roster','status']);
+const examReads=new Set(['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','substituteOptions','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history']);
+const examShare=new Set(['meta','currentRoster','roster','results','annualRules','annual','timetableList','substituteOptions','timetablePublishList','syllabusGet','attendanceList','categories','assessmentList','seatingList','dashboard','settingsGet','history']);
 const inFlight=new Map();
-const dateKey=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-let cacheDate='',lastSuccess=0,retryAfter=0,failures=0,state='empty';
-export function syncState(){return {state,updatedAt:lastSuccess};}
-function publishSync(value){state=value;dispatchEvent(new CustomEvent('syncstate',{detail:syncState()}));}
+const dateFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
+const dateKey=()=>dateFormatter.format(new Date());
+let cacheDate='',lastSuccess=0,retryAfter=0,failures=0,state='empty',lastError='';
+const canSync=()=>isSessionValidated();
+const online=()=>globalThis.navigator?.onLine!==false;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const message=e=>String(e?.message||e||'Request failed');
+const temporary=e=>/Server busy|Connection unavailable|Network request failed|Server HTTP (408|429|500|502|503|504)\b|Empty server response/i.test(message(e));
+export function syncState(){return {state,updatedAt:lastSuccess,error:lastError,retryAt:retryAfter};}
+function publishSync(value,error=''){state=value;lastError=error;dispatchEvent(new CustomEvent('syncstate',{detail:syncState()}));}
+function validateSnapshot(value){
+ if(!value||typeof value!=='object'||!Array.isArray(value.directory?.users)||!Array.isArray(value.directory?.classes)||!Array.isArray(value.studentList)||!Array.isArray(value.admissionClasses)||!value.rosters||typeof value.rosters!=='object'||Array.isArray(value.rosters)||!value.permissions||typeof value.permissions!=='object'||Array.isArray(value.permissions)||typeof value.role!=='string')throw Error('Invalid synchronization response. Check Apps Script deployment.');
+ return value;
+}
 export function seedSnapshot(value){
  if(!value)return;
+ validateSnapshot(value);
  snapshot=value;stamp=lastSuccess=Date.now();cacheDate=dateKey();failures=0;retryAfter=0;publishSync('ready');
 }
 export function currentSnapshot(){return snapshot;}
 export function clearSnapshot(){generation++;snapshot=null;stamp=0;}
-function expire(e){if(e.message.startsWith('Session expired')){clearSnapshot();logout();}throw e;}
-export async function refreshSnapshot(){
- if(!isSessionValidated()||writeDepth)return;
+function expire(e){if(message(e).startsWith('Session expired')){clearSnapshot();logout();}throw e;}
+function failedSync(e){
+ failures++;retryAfter=Date.now()+Math.min(120000,5000*2**Math.min(failures-1,5))+Math.floor(Math.random()*1500);
+ publishSync('stale',message(e));
+ dispatchEvent(new CustomEvent('snapshoterror',{detail:message(e)}));
+}
+export async function refreshSnapshot({force=false}={}){
+ if(!canSync()||writeDepth)return;
  if(refreshPromise)return refreshPromise;
- const version=generation;
+ if(!online()){const e=Error('No internet connection. Sync will resume when online.');failedSync(e);throw e;}
+ if(!force&&(foreground||pending))return;
+ refreshRequested=false;
+ const version=generation,base=snapshot;
+ const known=base&&cacheDate===dateKey()&&/^[0-9a-f]{64}$/.test(base.syncRevision||'')?base.syncRevision:'';
  publishSync('refreshing');
- refreshPromise=request('bootstrap',{},true).then(value=>{
-   if(version===generation&&!writeDepth){seedSnapshot(value);dispatchEvent(new CustomEvent('snapshotrefresh',{detail:value}));}
+ refreshPromise=request('bootstrap',{syncVersion:1,knownRevision:known},true).then(value=>{
+   if(version!==generation||writeDepth||!canSync())return;
+   if(value?.notModified===true){
+     if(!known||!base||value.syncRevision!==known)throw Error('Invalid synchronization response. Refresh to reload data.');
+     seedSnapshot(base);
+     dispatchEvent(new CustomEvent('snapshotrefresh',{detail:base}));
+     return base;
+   }
+   validateSnapshot(value);seedSnapshot(value);dispatchEvent(new CustomEvent('snapshotrefresh',{detail:value}));
    return value;
  }).catch(e=>{
-   if(e.message.startsWith('Session expired'))expire(e);
-   if(version===generation&&!writeDepth){
-     failures++;retryAfter=Date.now()+Math.min(300000,15000*2**Math.min(failures,5));publishSync('stale');
-     dispatchEvent(new CustomEvent('snapshoterror',{detail:e.message}));
-   }
+   if(message(e).startsWith('Session expired'))expire(e);
+   if(version===generation&&!writeDepth&&canSync())failedSync(e);
    throw e;
- }).finally(()=>refreshPromise=null);
+ }).finally(()=>{
+   refreshPromise=null;
+   if(refreshRequested)refreshAfterWrite();
+ });
  return refreshPromise;
 }
 function cached(action,body){
@@ -58,40 +88,73 @@ function cached(action,body){
  const value=action==='people'?snapshot.directory:action==='studentList'?snapshot.studentList:action==='admissionClasses'?snapshot.admissionClasses:action==='roster'&&Object.hasOwn(snapshot.rosters||{},body.cls)?snapshot.rosters[body.cls]:action==='status'?snapshot.attendance:undefined;
  return value==null?undefined:structuredClone(value);
 }
+// Join a background sync briefly. A slow or failed sync must not hold the screen hostage.
+async function joinSnapshot(){
+ if(!refreshPromise)return;
+ let timer;try{await Promise.race([refreshPromise,new Promise(resolve=>timer=setTimeout(resolve,1500))]);}
+ catch(e){if(!hasSession())throw e;}
+ finally{clearTimeout(timer);}
+}
+function refreshAfterWrite(){
+ if(writeDepth||!canSync())return;
+ if(refreshPromise||pending||foreground){refreshRequested=true;return;}
+ if(!online()){refreshRequested=false;failedSync(Error('No internet connection. Sync will resume when online.'));return;}
+ refreshSnapshot().catch(()=>{});
+}
 export async function api(action,body={},options={}){
  const reuse=!options.fresh&&reusableReads.has(action);
  if(reuse){
   let value=cached(action,body);
   if(value!==undefined)return value;
-  // A post-write bootstrap already carries these values. Join it rather than
-  // making a second serialized backend call for the same directory/roster.
-  if(refreshPromise){
-   try{await withBusy(()=>refreshPromise);}catch(e){if(!hasSession())throw e;}
-   value=cached(action,body);
-   if(value!==undefined)return value;
-  }
+  if(!online())throw Error('No internet connection. Reconnect and retry.');
+  if(refreshPromise){await withBusy(joinSnapshot);value=cached(action,body);if(value!==undefined)return value;}
  }
- // Sensitive profiles, official print and explicit fresh reads always go to the server.
- const examRead=action==='exam'&&['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','substituteOptions','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history'].includes(body.op);
- const promotionRead=action==='promote'&&['meta','preview','resume'].includes(body.mode);
+ if(!online())throw Error('No internet connection. Reconnect and retry.');
+ const examRead=action==='exam'&&examReads.has(body.op);
+ const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
+ const read=promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
+ // Only changes to the directory, attendance or grants require a full snapshot.
  const mutation=!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
- const key=reuse?generation+':'+action+':'+JSON.stringify(body):null;
+ if(action==='exam'&&!examRead)examGeneration++;
+ const share=reuse||(action==='exam'&&examShare.has(body.op));
+ const examVersion=examGeneration;
+ const key=share?generation+':'+(action==='exam'?examVersion+':':'')+action+':'+JSON.stringify(body):null;
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));
+ const version=generation;
+ const isCurrent=()=>version===generation&&(action!=='exam'||examVersion===examGeneration);
+ const work=async()=>{
+  foreground++;
+  try{
+   const start=Date.now();
+   try{return await request(action,body,true);}
+   catch(e){
+    // At most ONE quick retry of explicitly read-only calls. Never retry timeouts,
+    // cryptographic/integrity errors, login, permission errors or database writes.
+    if(!read||!temporary(e)||Date.now()-start>7000||!online()||!isCurrent()||!canSync())throw e;
+    await sleep(350+Math.floor(Math.random()*350));
+    if(!isCurrent()||!canSync())throw e;
+    return await request(action,body,true);
+   }
+  }finally{foreground--;}
+ };
  try{
-  const work=request(action,body,options.silent===true&&action==='session');
-  if(key)inFlight.set(key,work);
-  const result=await work;
-  if(result?.snapshot)seedSnapshot(result.snapshot);
+  const callPromise=options.silent===true&&action==='session'?work():withBusy(work);
+  const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
+  if(key)inFlight.set(key,promise);
+  const result=await promise;
+  if(result?.snapshot&&version===generation)seedSnapshot(result.snapshot);
   return key?structuredClone(result):result;
  }catch(e){return expire(e);}
  finally{
    if(key)inFlight.delete(key);
-   if(mutation){writeDepth--;if(refreshPromise)refreshPromise.finally(()=>refreshSnapshot().catch(()=>{})).catch(()=>{});else refreshSnapshot().catch(()=>{});}
+   if(mutation){writeDepth--;refreshAfterWrite();}
  }
 }
 function scheduledRefresh(){
- if(isSessionValidated()&&!document.hidden&&!pending&&!writeDepth&&Date.now()>=retryAfter&&(!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
+ if(canSync()&&online()&&!document.hidden&&!pending&&!foreground&&!writeDepth&&Date.now()>=retryAfter&&(state==='stale'||!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
 }
-setInterval(scheduledRefresh,15000);
+setInterval(scheduledRefresh,10000+Math.floor(Math.random()*3000));
 document.addEventListener('visibilitychange',scheduledRefresh);
+globalThis.addEventListener?.('online',()=>{retryAfter=0;scheduledRefresh();});
+globalThis.addEventListener?.('offline',()=>{if(canSync())publishSync('stale','No internet connection. Sync will resume when online.');});

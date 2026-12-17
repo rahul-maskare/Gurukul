@@ -1,6 +1,7 @@
-import { logout } from './web.js?v=3.2';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.2';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.2';
+import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.4';
+import { logout } from './web.js?v=3.4';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.4';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.4';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -19,7 +20,7 @@ all('dialog:not(#ask):not(#drawer)').forEach(d => {
 });
 all('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).showModal());
 function closeDrawer(){if(drawer.open)drawer.close();}
-$('menu').onclick=()=>{if(drawer.open){closeDrawer();return;}$('drawerSearch').value='';filterTools();drawer.showModal();$('menu').setAttribute('aria-expanded','true');};
+$('menu').onclick=()=>{if(drawer.open){closeDrawer();return;}$('drawerSearch').value='';$('drawerCategory').value='';filterTools();drawer.showModal();$('menu').setAttribute('aria-expanded','true');};
 $('drawerClose').onclick=closeDrawer;
 drawer.addEventListener('close',()=> $('menu').setAttribute('aria-expanded','false'));
 drawer.addEventListener('click',e=>{
@@ -49,33 +50,44 @@ function go(name){
 all('[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 addEventListener('portalnavigate',e=>go(e.detail));
 
-function filterTools(){
- const q=$('drawerSearch').value.trim().toLowerCase();
- let visible=0;
- all('#drawerTools button').forEach(b=>{b.hidden=!!q&&!b.textContent.toLowerCase().includes(q);if(!b.hidden)visible++;});
- $('drawerNoResults').hidden=visible!==0;
+let catalog=[];
+function available(tile){return !tile.hidden&&(!tile.closest('#admin')||!$('admin').hidden);}
+function groupOptions(select){const keep=select.value;const groups=TOOL_GROUPS.filter(g=>catalog.some(x=>x.group===g));select.replaceChildren(new Option('All categories',''),...groups.map(g=>new Option(g,g)));select.value=groups.includes(keep)?keep:'';}
+function matches(c,query,category){return (!category||c.group===category)&&matchesText(query,c.title,c.detail,c.group);}
+function finderButton(c){
+ const button=Object.assign(document.createElement('button'),{type:'button',textContent:c.title,className:'ghost'});
+ button.onclick=()=>{closeDrawer();if(available(c.tile))c.tile.click();};return button;
 }
-$('drawerSearch').oninput=filterTools;
-function updateHomeGroups(){
+function showGroups(host,results){
+ host.replaceChildren();
+ for(const group of TOOL_GROUPS){
+  const tools=results.filter(x=>x.group===group);if(!tools.length)continue;
+  const section=document.createElement('section'),title=document.createElement('h3'),items=document.createElement('div');
+  title.className='tool-category-title';title.textContent=group;items.className='tool-category-list';items.append(...tools.map(finderButton));section.append(title,items);host.append(section);
+ }
+}
+function filterTools(){
+ const q=$('drawerSearch').value,cat=$('drawerCategory').value,results=catalog.filter(x=>matches(x,q,cat));
+ showGroups($('drawerTools'),results);$('drawerNoResults').hidden=results.length!==0;
+}
+function filterHome(){
+ const q=$('homeSearch').value,cat=$('homeCategory').value,filter=!!q.trim()||!!cat;
+ const results=filter?catalog.filter(x=>matches(x,q,cat)):[];
+ $('homeMatches').hidden=!filter||!results.length;$('homeNoResults').hidden=!filter||!!results.length;
+ if(filter)showGroups($('homeMatches'),results);
+ updateHomeGroups(filter);
+}
+$('drawerSearch').oninput=filterTools;$('drawerCategory').onchange=filterTools;
+$('homeSearch').oninput=filterHome;$('homeCategory').onchange=filterHome;
+function updateHomeGroups(filtered=false){
  for(const id of ['homeAttendance','homeStudents']){
-  const group=$(id);
-  group.hidden=[...group.querySelectorAll('button.tile')].every(b=>b.hidden);
+  const group=$(id);group.hidden=filtered||[...group.querySelectorAll('button.tile')].every(b=>b.hidden);
  }
 }
 function rebuildTools(){
- updateHomeGroups();
- const tools=[];
- for(const id of ['admissionTile','studentManageTile','studentBulkTile','promotionTile']){
-  const tile=$(id);if(tile&&!tile.hidden)tools.push(tile);
- }
- if(!$('admin').hidden)tools.push(...all('#admin .tile:not([hidden]):not([data-open="m-promote"])'));
- $('drawerTools').replaceChildren(...tools.map(tile=>{
-  const button=Object.assign(document.createElement('button'),{type:'button',textContent:tile.querySelector('b').textContent});
-  button.onclick=()=>{closeDrawer();if(!tile.hidden&&(!tile.closest('#admin')||!$('admin').hidden))tile.click();};
-  return button;
- }));
- $('drawerExtra').hidden=tools.length===0;
- filterTools();
+ const tiles=[...all('[data-panel="home"] .tile').filter(available),...(!$('admin').hidden?all('#admin .tile:not([hidden]):not([data-open="m-promote"])'):[])];
+ catalog=tiles.map(tile=>({tile,title:tile.querySelector('b')?.textContent||tile.textContent,detail:tile.querySelector('small')?.textContent||tile.querySelector('span')?.textContent||'',group:toolGroup(tile.id,tile.dataset.tab,tile.dataset.open)}));
+ groupOptions($('homeCategory'));groupOptions($('drawerCategory'));$('drawerExtra').hidden=!catalog.length;filterTools();filterHome();
 }
 addEventListener('navigationaccess',e=>{
  navigation.setAccess(e.detail);
@@ -99,8 +111,14 @@ function renderSync(s){
  b.disabled=s.state==='refreshing'||s.state==='updating';
  strip.dataset.state=s.state;
  const time=s.updatedAt?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'}).format(new Date(s.updatedAt)):'';
- label.textContent=s.state==='refreshing'?'Syncing data…':s.state==='updating'?(time?'Last synced '+time:'Sync pending'):s.state==='stale'?(time?'Sync failed · Last synced '+time:'Not synced · Tap refresh'):s.state==='ready'?(time?'Last synced '+time:'Up to date'):'Waiting for sync';
- b.setAttribute('aria-label',s.state==='stale'?'Retry data sync':'Refresh data');
+ const reason=/busy/i.test(s.error||'')?'Server busy':/internet|network|connection unavailable/i.test(s.error||'')?'Connection interrupted':/timed out/i.test(s.error||'')?'Sync timed out':'Sync delayed';
+ label.textContent=s.state==='refreshing'?'Syncing data…':s.state==='updating'?(time?'Last synced '+time:'Sync pending'):s.state==='stale'?(time?reason+' · Last synced '+time:reason+' · Tap refresh'):s.state==='ready'?(time?'Last synced '+time:'Up to date'):'Waiting for sync';
+ strip.title=s.error||'';b.title=s.error||'Refresh data';
+ $('syncInfo').hidden=s.state!=='stale';
+ $('syncDiagnostic').textContent=label.textContent+(s.error?' — '+s.error:'');
+ $('syncAdvice').textContent=s.state==='stale'?(s.retryAt>Date.now()?'Automatic retry is scheduled when connected and idle. You can refresh manually.':'Check your connection and refresh.'):'Only confirmed server responses update the synchronization time.';
+ $('syncRetry').disabled=b.disabled;
+ b.setAttribute('aria-label',s.state==='stale'?'Retry data sync. '+(s.error||''):'Refresh data');
 }
 addEventListener('syncstate',e=>renderSync(e.detail));
 $('syncButton').onclick=async()=>{
@@ -108,6 +126,8 @@ $('syncButton').onclick=async()=>{
  try{await refreshSnapshot({force:true});}catch(_){/* failure is displayed in the sync strip; preserve session */}
 };
 
+$('syncInfo').onclick=()=>$('m-sync').showModal();
+ $('syncRetry').onclick=async()=>{try{await refreshSnapshot({force:true});if(syncState().state==='ready')$('m-sync').close();}catch{/* current cause remains in the dialog */}};
 // Hide mobile navigation while editing a field.
 function editing(){
  const e=document.activeElement;

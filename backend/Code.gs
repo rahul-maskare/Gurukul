@@ -84,7 +84,8 @@ function rows(name, head) {
   if(requestRows && requestRows.has(name)) return requestRows.get(name).map(r=>({...r}));
   if (name === USERS) {
     const cred = Object.fromEntries(rows('Credentials|Credentials', CRED).map(c => [c.UserID, c]));
-    return rows('Directory|Users', DIR).map(d => { const c = cred[d.UserID] || {}; return Object.assign({}, c, d, { _crow: c._row }); });
+    const merged=rows('Directory|Users', DIR).map(d => { const c = cred[d.UserID] || {}; return Object.assign({}, c, d, { _crow: c._row }); });
+    if(requestRows)requestRows.set(name,merged);return merged.map(r=>({...r}));
   }
   const v = sheet(name, head || HEAD[name]).getDataRange().getDisplayValues();
   const h = v.shift();
@@ -138,36 +139,58 @@ function initialSetup() {
 }
 
 function doPost(e) {
-  const lock = LockService.getScriptLock();
-  let secured=null,locked=false,legacy=false;
+  const lock = LockService.getScriptLock(), received=Date.now();
+  let secured=null,locked=false,legacy=false,q=null,waitMs=0,routeMs=0,ok=false;
   try {
     const raw=e?.postData?.contents;
     if(typeof raw!=='string'||raw.length>2800000)throw Error('Invalid request');
     const envelope=JSON.parse(raw);
     if(!envelope||typeof envelope!=='object'||Array.isArray(envelope)||typeof envelope.action!=='string')throw Error('Invalid request');
     if(envelope.action==='secureKey')return json(gurukulPublicKey_());
-    lock.waitLock(20000);locked=true;
-    requestRows = new Map();
-    if(envelope.action==='secure'){
-      secured=gurukulOpen_(envelope);
-    }else if(PropertiesService.getScriptProperties().getProperty('GURUKUL_TRANSPORT_ALLOW_PLAINTEXT')!=='true'){
-      throw Error('Encrypted transport required');
-    }else if(raw.length>2000000)throw Error('Invalid request');
+    // Authenticate/decrypt outside the database lock. Do NOT seal a response before
+    // winning the replay reservation: two responses under the same GCM nonce are unsafe.
+    let opened=null;
+    if(envelope.action==='secure')opened=gurukulOpen_(envelope,false);
+    else if(PropertiesService.getScriptProperties().getProperty('GURUKUL_TRANSPORT_ALLOW_PLAINTEXT')!=='true')throw Error('Encrypted transport required');
+    else if(raw.length>2000000)throw Error('Invalid request');
     else legacy=true;
-    const q=secured?secured.body:envelope;
+    q=opened?opened.body:envelope;
+    const waiting=Date.now();
+    try { lock.waitLock(q.action==='bootstrap'?5000:18000);locked=true; }
+    catch(_) {
+      // Generic pre-execution transport signal, NOT an authenticated business response.
+      // It contains no private data and must never imply success or justify write replay.
+      return json({ok:false,code:'TRANSPORT_BUSY',error:'Server busy. Try again shortly.'});
+    }
+    waitMs=Date.now()-waiting;
+    requestRows=new Map();
+    if(opened){opened.reserve();secured=opened;}
+    let response;
     const started=Date.now();
-    const result=route(q);
-    console.log(JSON.stringify({action:String(q.action).slice(0,40),ms:Date.now()-started,ok:true}));
-    const response={ok:true,data:result};
+    try {
+      const result=route(q);
+      response={ok:true,data:result};
+    } catch(err) {
+      response={ok:false,error:String(err.message||'Request failed')};
+    } finally {
+      routeMs=Date.now()-started;
+      // Sheets can buffer writes; flush before making data visible to the next request.
+      // Even nominal reads can initialize missing sheets in the existing architecture.
+      try{SpreadsheetApp.flush();}catch(_){response={ok:false,error:'Database confirmation unavailable. Check saved records before retrying.'};}
+      requestRows=null;
+      lock.releaseLock();locked=false;
+    }
+    ok=response.ok===true;
     if(secured){const seal=secured.seal;secured=null;return json(seal(response));}
     return json(response);
   } catch (err) {
-    console.warn('Request rejected');
-    if(secured){try{return json(secured.seal({ok:false,error:String(err.message||'Request failed')}));}catch(_){}}
+    // No encrypted response on a failed replay reservation or invalid envelope.
     if(legacy)return json({ok:false,error:String(err.message||'Request failed')});
-    // Never return unencrypted business errors to an encrypted client.
     return json({ok:false,error:GURUKUL_TRANSPORT_ERROR_});
-  } finally {if(locked){requestRows=null;lock.releaseLock();}}
+  } finally {
+    if(locked){requestRows=null;lock.releaseLock();}
+    if(q)console.log(JSON.stringify({action:String(q.action).slice(0,40),ms:Date.now()-received,waitMs,routeMs,ok}));
+  }
 }
 const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 
@@ -184,7 +207,7 @@ function route(q) {
     case 'exam': return ex3Route_(u,q);
     case 'import': admin(); return importUsers(u, q);
     case 'people': return people(u);
-    case 'bootstrap': return bootstrap(u);
+    case 'bootstrap': return bootstrap(u,q);
     case 'classManage': admin(); return manageClass(u,q);
     case 'override': admin(); return override(u, q);
     case 'attendanceGet': admin(); return attendanceGet(u,q);
@@ -243,12 +266,25 @@ function session(u,q={}) {
 }
 
 // Only scoped directory and current attendance metadata; no sensitive profiles or image blobs.
-function bootstrap(u){
+function bootstrap(u,q={}){
  const p=perms(u), admin=u.Role==='ADMIN', directory=people(u), c=clientConfig(u);
  const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
  if(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses))out.admissionClasses=activeClasses();
  if(admin||((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList))out.studentList=studentList(u);
- if(canRollCall(u)){for(const cls of attendanceClasses(u))out.rosters[cls]=roster(u,{cls});}
+ if(canRollCall(u)){
+   const allowed=attendanceClasses(u), groups=Object.create(null), todayDate=fmt('yyyy-MM-dd');
+   for(const cls of allowed)groups[cls]=[];
+   for(const student of users())if(student.Role==='STUDENT'&&student.Active==='TRUE'&&Object.prototype.hasOwnProperty.call(groups,student.Class_Or_Dept))groups[student.Class_Or_Dept].push(student);
+   const done=attendanceIndex(todayDate);
+   for(const cls of allowed)out.rosters[cls]=rosterEntries(groups[cls],done);
+ }
+ // The server always rebuilds the authenticated scope from current sheet data.
+ // Only the encrypted response is reduced when the scoped data is identical.
+ if(q.syncVersion===1){
+   const revision=hmac(JSON.stringify([u.UserID,fmt('yyyy-MM-dd'),out]));
+   if(q.knownRevision===revision)return {notModified:true,syncRevision:revision};
+   out.syncRevision=revision;
+ }
  return out;
 }
 function today(u) {
@@ -456,13 +492,16 @@ function classList(u, cls) {
   if(!attendanceClasses(u).includes(cls))throw Error('You are not assigned to this class');
   return users().filter(x => x.Role === 'STUDENT' && x.Active === 'TRUE' && x.Class_Or_Dept === cls);
 }
-function roster(u, q) {
-  const list = classList(u, q.cls), date = fmt('yyyy-MM-dd');
-  const done = rows(monthTab('Students', new Date()), STUDENT).filter(r => r.Date === date);
-  return list.map(s => {
-    const r = done.find(x => x.StudentID === s.UserID) || {};
-    return { id: s.UserID, name: s.FullName, photo: legacyPhoto(s.PhotoUrl), status: r.Status || '', remarks: r.Remarks || '' };
-  });
+function attendanceIndex(date){
+ const index=new Map();
+ for(const row of rows(monthTab('Students',new Date()),STUDENT))if(row.Date===date&&!index.has(row.StudentID))index.set(row.StudentID,row);
+ return index;
+}
+function rosterEntries(list,done){
+ return list.map(s=>{const r=done.get(s.UserID)||{};return {id:s.UserID,name:s.FullName,photo:legacyPhoto(s.PhotoUrl),status:r.Status||'',remarks:r.Remarks||''};});
+}
+function roster(u,q){
+ return rosterEntries(classList(u,q.cls),attendanceIndex(fmt('yyyy-MM-dd')));
 }
 function mark(u, q) {
   const list = classList(u, q.cls), date = fmt('yyyy-MM-dd'), tab = monthTab('Students', new Date());
@@ -778,12 +817,52 @@ function promotionSources(u,active){
  const assigned=String(u.Class_Or_Dept||'').split(',').map(v=>v.trim()).filter(Boolean);
  return active.filter(c=>assigned.includes(c.Name));
 }
+function promotionWriteRanges(name,head,records,first,last){
+ if(!records.length)return;
+ const ordered=records.slice().sort((a,b)=>a._row-b._row);
+ if(ordered.some((r,i)=>!Number.isInteger(r._row)||r._row<2||i&&ordered[i-1]._row===r._row))throw Error('Invalid canonical row mapping');
+ const sh=sheet(name,head),existing=sh.getRange(1,1,1,head.length).getDisplayValues()[0];
+ if(head.some((k,i)=>existing[i]!==k))throw Error('Unexpected database headers; contact administrator');
+ if(ordered[ordered.length-1]._row>sh.getLastRow())throw Error('Canonical row no longer exists');
+ if(requestRows){requestRows.delete(name);requestRows.delete(USERS);}
+ for(let i=0;i<ordered.length;){
+  let j=i+1;while(j<ordered.length&&ordered[j]._row===ordered[j-1]._row+1)j++;
+  const matrix=ordered.slice(i,j).map(r=>head.slice(first,last+1).map(k=>safe(r[k])));
+  sh.getRange(ordered[i]._row,first+1,matrix.length,last-first+1).setNumberFormat('@').setValues(matrix);
+  i=j;
+ }
+}
+function promotionMoveBatch(students,target){
+ const updates=students.map(x=>({...x,Class_Or_Dept:target}));
+ const col=DIR.indexOf('Class_Or_Dept');
+ promotionWriteRanges('Directory|Users',DIR,updates,col,col);
+ if(updates.length)SpreadsheetApp.flush();
+ for(const student of students)student.Class_Or_Dept=target;
+}
+function promotionCompleteBatch(records){
+ promotionWriteRanges(PROMOTION_TAB,PROMOTION_HEAD,records,PROMOTION_HEAD.indexOf('Status'),PROMOTION_HEAD.indexOf('UpdatedAt'));
+ if(records.length)SpreadsheetApp.flush();
+}
 function promoteClass(u,q){
  if(!canPromote(u))throw Error('Class promotion permission required');
  const active=classRecords().filter(c=>c.Active==='TRUE'),sources=promotionSources(u,active),session=currentSession();
  const fullHistory=rows(PROMOTION_TAB,PROMOTION_HEAD),history=fullHistory.filter(r=>r.AcademicSession===session);
- const pendingOps=[...new Set(history.filter(r=>r.Status==='PENDING'&&r.ActorID===u.UserID&&sources.some(c=>c.ClassID===r.FromClassID)).map(r=>r.OperationID))];
- if(q.mode==='meta')return {session,sources:sources.map(c=>({id:c.ClassID,name:c.Name})),targets:active.map(c=>({id:c.ClassID,name:c.Name})),limit:100,pending:pendingOps.map(id=>{const h=history.find(r=>r.OperationID===id);return {id,label:(active.find(c=>c.ClassID===h.FromClassID)?.Name||h.FromClassID)+' → '+(active.find(c=>c.ClassID===h.ToClassID)?.Name||h.ToClassID)};})};
+ const sourceIds=new Set(sources.map(c=>c.ClassID)),byClass=new Map(active.map(c=>[c.ClassID,c.Name]));
+ const myOps=new Map();
+ for(const r of history)if(r.ActorID===u.UserID&&sourceIds.has(r.FromClassID)){
+  if(!myOps.has(r.OperationID))myOps.set(r.OperationID,[]);myOps.get(r.OperationID).push(r);
+ }
+ const summary=(id,batch)=>{const h=batch[0],complete=batch.filter(r=>r.Status==='COMPLETE').length;
+  return {id,label:(byClass.get(h.FromClassID)||h.FromClassID)+' → '+(byClass.get(h.ToClassID)||h.ToClassID),total:batch.length,complete,pending:batch.length-complete,updatedAt:batch.reduce((v,r)=>String(r.UpdatedAt)>v?String(r.UpdatedAt):v,'')};};
+ const pendingOps=[...myOps].filter(([,batch])=>batch.some(r=>r.Status==='PENDING')).map(([id])=>id);
+ if(q.mode==='status'){const batch=myOps.get(q.operationId);if(!batch)throw Error('Promotion receipt not found for this user and session');return summary(q.operationId,batch);}
+ if(q.mode==='meta'){
+  const counts=new Map(),previous=new Set(history.map(r=>r.StudentID));
+  // Show headcounts only for authorized source classes (and destination counts
+  // are not exposed until an authorized source/destination preview).
+  for(const student of users())if(student.Role==='STUDENT'&&student.Active==='TRUE'){const old=counts.get(student.Class_Or_Dept)||{total:0,eligible:0};old.total++;if(!previous.has(student.UserID))old.eligible++;counts.set(student.Class_Or_Dept,old);}
+  return {session,sources:sources.map(c=>({id:c.ClassID,name:c.Name,...(counts.get(c.Name)||{total:0,eligible:0})})),targets:active.map(c=>({id:c.ClassID,name:c.Name})),limit:100,pending:pendingOps.map(id=>summary(id,myOps.get(id))),recent:[...myOps].reverse().slice(0,12).map(([id,batch])=>summary(id,batch))};
+ }
  if(q.mode==='resume'){
   if(!pendingOps.includes(q.operationId))throw Error('No pending promotion receipt for this user and session');
   const batch=history.filter(r=>r.OperationID===q.operationId),h=batch[0],ids=batch.map(r=>r.StudentID);
@@ -796,7 +875,7 @@ function promoteClass(u,q){
  if(!from)throw Error('Source class is not assigned or active');
  if(!to||to.ClassID===from.ClassID)throw Error('Choose a different active destination class');
  const students=users().filter(s=>s.Role==='STUDENT'&&s.Active==='TRUE');
- const previous=new Map(history.map(r=>[r.StudentID,r]));
+ const previous=new Map(history.map(r=>[r.StudentID,r])),byStudent=new Map(students.map(s=>[s.UserID,s]));
  const targetCount=students.filter(s=>s.Class_Or_Dept===to.Name).length;
  if(q.mode==='preview')return {session,from:from.Name,to:to.Name,targetCount,students:students.filter(s=>s.Class_Or_Dept===from.Name).map(s=>({id:s.UserID,name:s.FullName,eligible:!previous.has(s.UserID),status:previous.get(s.UserID)?.Status||''}))};
  if(q.confirm!==true||q.session!==session)throw Error('Confirm the current academic session and review the promotion');
@@ -812,7 +891,7 @@ function promoteClass(u,q){
  // Validate the entire selection before the first write. Replays can resume
  // only the same actor, session, from/to and selected students.
  const plan=ids.map(id=>{
-  const h=previous.get(id),student=students.find(s=>s.UserID===id);
+  const h=previous.get(id),student=byStudent.get(id);
   if(!student)throw Error('Student is inactive or not found: '+id);
   if(h){
    if(h.OperationID!==op||h.ActorID!==u.UserID||h.FromClassID!==from.ClassID||h.ToClassID!==to.ClassID)throw Error('Student already has a promotion record this session: '+id);
@@ -831,20 +910,22 @@ function promoteClass(u,q){
   const pending=plan.filter(x=>!x.h).map(x=>({OperationID:op,AcademicSession:session,StudentID:x.student.UserID,FromClassID:from.ClassID,ToClassID:to.ClassID,ActorID:u.UserID,Status:'PENDING',Reason:reason,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss'),BatchHash:batchHash}));
   if(pending.length)appendRows(PROMOTION_TAB,PROMOTION_HEAD,pending.map(r=>PROMOTION_HEAD.map(k=>r[k])));
   const reserved=new Map(rows(PROMOTION_TAB,PROMOTION_HEAD).filter(r=>r.OperationID===op).map(r=>[r.StudentID,r]));
+  const moving=[],completing=[];
   for(const item of plan){
    if(item.done){replayed++;continue;}
-   const student=item.student;
-   const h=reserved.get(student.UserID);
+   const student=item.student,h=reserved.get(student.UserID);
    if(!h||h.BatchHash!==batchHash)throw Error('Promotion receipt reservation missing');
-   if(student.Class_Or_Dept===from.Name){
-    student.Class_Or_Dept=to.Name;
-    save(USERS,HEAD[USERS],student);
-   }
-   h.Status='COMPLETE';h.UpdatedAt=fmt('yyyy-MM-dd HH:mm:ss');
-   save(PROMOTION_TAB,PROMOTION_HEAD,h);
-   moved++;
-   audit(u,'STUDENT_PROMOTION',student.UserID+' '+from.Name+' -> '+to.Name+' '+session+' '+op);
+   if(student.Class_Or_Dept===from.Name)moving.push(student);else replayed++;
+   completing.push({...h,Status:'COMPLETE',UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss')});
   }
+  // Reservation is authoritative and resumable. Flush moves before recording
+  // completion, so a partial failure cannot mark an unmoved student complete.
+  if(pending.length)SpreadsheetApp.flush();
+  promotionMoveBatch(moving,to.Name);
+  promotionCompleteBatch(completing);
+  moved=moving.length;
+  // Detailed per-student history already contains actor/session/reason/receipt.
+  // Keep a single audited batch event instead of one Drive/Sheets call per pupil.
  }catch(e){logError('class promotion '+op,e);throw Error('Promotion interrupted. '+moved+' student(s) confirmed in this request. Keep the same selection and receipt and retry; contact administrator if needed.');}
  audit(u,'CLASS_PROMOTION',from.Name+' -> '+to.Name+' '+session+' '+op+' moved '+moved+' replayed '+replayed);
  return {operationId:op,session,moved,replayed,remaining:students.filter(s=>s.Class_Or_Dept===from.Name).length,message:moved+' student(s) promoted'+(replayed?', '+replayed+' already completed':'')};

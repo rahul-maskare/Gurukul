@@ -1,4 +1,4 @@
-import {canRollCall} from './attendance-access.js?v=3.2';
+import {canRollCall} from './attendance-access.js?v=3.4';
 const TABS=['home','mine','class','reports','office','exam'];
 export const TAB_LABELS={home:'Home',mine:'My attendance',class:'Student attendance',reports:'Reports',office:'Administration',exam:'Exam Management'};
 // Shared tab access model; role/permissions remain enforced by Apps Script.

@@ -19,17 +19,19 @@ let count=0;const pass=n=>{++count;console.log('PASS '+n);};
 function element(){return {style:{},children:[],inert:false,setAttribute(){},append(x){this.children.push(x);x.parent=this},focus(){},remove(){this.parent.children=this.parent.children.filter(x=>x!==this)}}}
 function browser(storage=new Map()){
  const body=element(),main=element();body.append(main);
- const tabStorage=new Map();const env={tabStorage,calls:[],events:{},reloads:0,fail:'',defer:false,respond:null,document:{body,hidden:false,addEventListener(){},getElementById(){return null},createElement:element,querySelectorAll(){return []}},main};
+ const tabStorage=new Map();const env={tabStorage,calls:[],events:{},reloads:0,fail:'',failOnce:'',defer:false,respond:null,keyCalls:0,document:{body,hidden:false,addEventListener(){},getElementById(){return null},createElement:element,querySelectorAll(){return []}},main};
  const ctx=vm.createContext({console,document:env.document,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},sessionStorage:{getItem:k=>tabStorage.get(k)||null,setItem:(k,v)=>tabStorage.set(k,v),removeItem:k=>tabStorage.delete(k)},crypto:crypto.webcrypto,btoa,atob,TextEncoder,location:{reload:()=>env.reloads++},navigator:{geolocation:{getCurrentPosition:ok=>ok({coords:{latitude:21.82,longitude:80.2,accuracy:5},timestamp:Date.now()})}},setTimeout,clearTimeout,setInterval:()=>0,AbortController,structuredClone,Intl,Date,TextDecoder,URL,CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail}},addEventListener:(n,f)=>env.events[n]=f,dispatchEvent(){},fetch:async(url,opt)=>{
   const wire=JSON.parse(opt.body);
-  if(wire.action==='secureKey')return {ok:true,json:async()=>({v:1,kid,key:pub})};
+  if(wire.action==='secureKey'){env.keyCalls++;return {ok:true,json:async()=>({v:1,kid,key:pub})};}
   assert.equal(wire.action,'secure');
   const secure=open(wire),q=secure.body;env.calls.push({url,opt,q,wire});
+  if(env.failOnce===q.action){env.failOnce='';return {ok:false,status:503};}
+  if(env.fail==='busy')return {ok:true,json:async()=>({ok:false,code:'TRANSPORT_BUSY'})};
   if(env.fail==='network')throw new TypeError('offline');
   if(env.fail==='html')return {ok:true,json:async()=>{throw Error('html')}};
   if(env.fail==='http')return {ok:false,status:503};
   if(env.fail==='hang')await new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>{const e=Error('aborted');e.name='AbortError';reject(e);},{once:true}));
-  if(env.defer)await new Promise(r=>env.respond=r);
+  if(env.defer===true||env.defer===q.action)await new Promise(r=>env.respond=r);
   return {ok:true,json:async()=>secure.reply(call(q))};
  }});
  const mods=new Map();
@@ -59,6 +61,18 @@ function browser(storage=new Map()){
  await d.api.api('mark',{...gps,cls:'Class 5',marks:[{id:'S002',status:'Present',remarks:''}]});await eventually(()=>d.calls.at(-1).q.action==='bootstrap');await d.api.refreshSnapshot();assert.equal((await d.api.api('roster',{cls:'Class 5'})).find(x=>x.id==='S002').status,'Present');pass('Successful write refreshes scoped snapshot and roster');
  d.fail='network';k=d.calls.filter(c=>c.q.action==='mark').length;await assert.rejects(()=>d.api.api('mark',{...gps,cls:'Class 5',marks:[]}));assert.equal(d.calls.filter(c=>c.q.action==='mark').length,k+1);await new Promise(r=>setImmediate(r));assert.equal(d.api.isBusy(),false);d.fail='';pass('Uncertain writes are not automatically retried; loader clears');
  await d.api.refreshSnapshot();assert.equal(d.api.syncState().state,'ready');pass('Manual sync recovery updates freshness');
+ // Intermittent safe reads recover once, with no new key handshake or permanent loader.
+ let countRead=d.calls.filter(c=>c.q.action==='people').length,keyCount=d.keyCalls;
+ d.failOnce='people';await d.api.api('people',{}, {fresh:true});assert.equal(d.calls.filter(c=>c.q.action==='people').length,countRead+2);assert.equal(d.keyCalls,keyCount);assert.equal(d.api.isBusy(),false);pass('Transient HTTP 503 recovers through one read-only retry using the existing public key');
+ d.api.clearSnapshot();d.defer='bootstrap';d.respond=null;const slow=d.api.refreshSnapshot();await eventually(()=>d.respond);
+ const early=await d.api.api('people');assert.ok(early.users.length);assert.equal(d.calls.at(-1).q.action,'people');assert.equal(d.api.isBusy(),false);d.respond();await slow;d.defer=false;pass('Slow background bootstrap does not prevent a direct foreground directory read');
+ d.fail='busy';await assert.rejects(d.api.refreshSnapshot({force:true}),/Server busy/);assert.equal(d.api.syncState().state,'stale');assert.match(d.api.syncState().error,/Server busy/);assert.ok(d.api.syncState().retryAt>Date.now());d.fail='';await d.api.refreshSnapshot({force:true});assert.equal(d.api.syncState().state,'ready');pass('Sync congestion preserves last data, records cause, backs off and manual retry recovers');
+ d.defer='exam';d.respond=null;k=d.calls.length;const ex1=d.api.api('exam',{op:'meta'},{fresh:true}),ex2=d.api.api('exam',{op:'meta'},{fresh:true});await eventually(()=>d.respond);assert.equal(d.calls.length,k+1);d.respond();await Promise.allSettled([ex1,ex2]);d.defer=false;assert.equal(d.api.isBusy(),false);pass('Simultaneous fresh examination metadata requests coalesce without persisting sensitive data');
+ d.failOnce='mark';k=d.calls.filter(c=>c.q.action==='mark').length;await assert.rejects(d.api.api('mark',{...gps,cls:'Class 5',marks:[]}),/HTTP 503/);assert.equal(d.calls.filter(c=>c.q.action==='mark').length,k+1);await d.api.refreshSnapshot({force:true});pass('HTTP 503 on attendance write never triggers automatic write retry');
+ // A compact unchanged response still refreshes the timestamp and retains all data.
+ await d.api.refreshSnapshot({force:true});const snapshot=d.api.currentSnapshot();assert.match(snapshot.syncRevision,/^[a-f0-9]{64}$/);
+ await d.api.refreshSnapshot({force:true});assert.equal(d.calls.at(-1).q.knownRevision,snapshot.syncRevision);assert.equal(d.api.currentSnapshot().syncRevision,snapshot.syncRevision);assert.equal(d.api.syncState().state,'ready');pass('Unchanged conditional snapshot refresh keeps the complete scoped data');
+ d.failOnce='promote';let pcount=d.calls.filter(c=>c.q.action==='promote').length;await assert.rejects(d.api.api('promote',{mode:'meta'},{fresh:true}),/permission/);assert.equal(d.calls.filter(c=>c.q.action==='promote').length,pcount+2);pass('Promotion metadata safely retries temporary transport failure and surfaces permission denial without additional retry');
  d.web.logout();assert.equal(d.web.hasSession(),false);assert.equal(d.storage.has('token'),false);assert.equal(d.reloads,1);assert.equal(d.storage.get('gurukulUserId'),'T1');pass('Logout removes token; remembered ID and device survive');
  const e=browser(new Map([['token','1.T1.invalid']]));await e.init();await assert.rejects(()=>e.api.api('session',{},{silent:true}),/Session expired/);assert.equal(e.storage.has('token'),false);pass('Invalid saved session cannot access dashboard');
  const shared=browser(new Map([['deviceId','DEVICE-T1']]));await shared.init();await shared.api.api('login',{userId:'T1',password:'TestPass123',rememberDevice:false,sessionOnly:true});assert.equal(shared.storage.has('token'),false);assert.ok(shared.tabStorage.has('gurukulTabToken'));shared.web.logout();assert.equal(shared.tabStorage.has('gurukulTabToken'),false);assert.equal(shared.storage.get('deviceId'),'DEVICE-T1');pass('Shared-device mode keeps authentication only for this browser tab');

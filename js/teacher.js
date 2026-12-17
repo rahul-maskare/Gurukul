@@ -1,7 +1,8 @@
-import {receipt} from './feedback.js?v=3.2';
-import { api,withBusy } from './api.js?v=3.2';
-import {platformCall} from './web.js?v=3.2';
-import {canRemote,attendanceBody} from './attendance-access.js?v=3.2';
+import {matchesText} from './organization.js?v=3.4';
+import {receipt} from './feedback.js?v=3.4';
+import { api,withBusy } from './api.js?v=3.4';
+import {platformCall} from './web.js?v=3.4';
+import {canRemote,attendanceBody} from './attendance-access.js?v=3.4';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '', actorRole='', actorPerms={};
@@ -27,7 +28,7 @@ $('load').onsubmit = async e => {
     const list = await api('roster', { cls });
     $('list').replaceChildren(...list.map(s => {
       const row = el('div', { className: 'pupil' });
-      row.dataset.id = s.id; row.dataset.original=JSON.stringify([s.status,s.remarks]);
+      row.dataset.id = s.id; row.dataset.name=s.name; row.dataset.original=JSON.stringify([s.status,s.remarks]);
       if (s.photo) row.append(el('img', { src: s.photo, alt: '' }));
       const pick = el('select', { required: true });
       pick.append(...['', 'Present', 'Absent', 'Leave'].map(v => new Option(v || 'Choose', v)));
@@ -35,11 +36,11 @@ $('load').onsubmit = async e => {
       row.append(el('b', { textContent: `${s.name} (${s.id})` }), pick, el('input', { placeholder: 'Remarks', value: s.remarks }));
       return row;
     }));
-    $('roll').hidden = !list.length; updateRoll();
+    $('rollSearch').value='';$('rollFilter').value='';$('roll').hidden = !list.length; updateRoll();
     say(list.length ? '' : 'No students in this class');
   } catch (err) { say(err.message); }
 };
-$('all').onclick = () => { $('list').querySelectorAll('select').forEach(s => {if(!s.value)s.value='Present';});updateRoll(); };
+$('all').onclick = () => { [...$('list').children].filter(row=>!row.hidden).forEach(row=>{const s=row.querySelector('select');if(!s.value)s.value='Present';});updateRoll(); };
 $('load').elements.cls.onchange = e => {
   if(hasUnsavedRoll()&&!confirm('Discard unsaved attendance changes and switch class?')){e.target.value=cls;return;}
   $('roll').hidden=true;
@@ -53,5 +54,11 @@ $('roll').onsubmit = async e => {
 };
 
 
-function updateRoll(){const rows=[...$('list').children], pending=rows.filter(r=>!r.querySelector('select').value).length, changed=rows.some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));$('rollSummary').textContent=`${rows.length-pending}/${rows.length} marked · ${pending} pending. ${pending?'Next: mark remaining students.':changed?'Next: submit attendance changes.':'Attendance saved; no further changes needed.'}`; $('roll').lastElementChild.disabled=!!pending||!changed; $('all').hidden=!pending;}
+function filterRoll(){
+ const query=$('rollSearch').value,status=$('rollFilter').value,rows=[...$('list').children];let shown=0,visiblePending=0;
+ for(const row of rows){const v=row.querySelector('select').value,changed=row.dataset.original!==JSON.stringify([v,row.querySelector('input').value]);row.hidden=!(matchesText(query,row.dataset.name,row.dataset.id)&&(!status||status==='pending'&&!v||status==='changed'&&changed||v===status));if(!row.hidden){shown++;if(!v)visiblePending++;}}
+ $('rollFilteredCount').textContent=shown+' of '+rows.length+' students shown';$('all').hidden=!visiblePending;
+}
+$('rollSearch').oninput=filterRoll;$('rollFilter').onchange=filterRoll;
+function updateRoll(){const rows=[...$('list').children], pending=rows.filter(r=>!r.querySelector('select').value).length, changed=rows.some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));$('rollSummary').textContent=`${rows.length-pending}/${rows.length} marked · ${pending} pending. ${pending?'Next: mark remaining students.':changed?'Next: submit attendance changes.':'Attendance saved; no further changes needed.'}`; $('roll').lastElementChild.disabled=!!pending||!changed; filterRoll();}
 $('list').addEventListener('input',updateRoll);
