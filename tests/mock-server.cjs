@@ -12,7 +12,7 @@ const context=vm.createContext({console,SpreadsheetApp:{flush(){}}, fixture:{sto
  computeDigest:(a,m)=>[...crypto.createHash('sha256').update(m).digest()],DigestAlgorithm:{SHA_256:'SHA'},
  formatDate:(d,t,p)=>String(p)
 },CacheService:{getScriptCache:()=>({get:k=>fails.get(k),put:(k,v)=>fails.set(k,v),remove:k=>fails.delete(k)})},Session:{getScriptTimeZone:()=>'Asia/Kolkata'},MailApp:{sendEmail:(...a)=>emails.push(a)}});
-vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+`
+vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Institutional.gs'),'utf8')+`
 const db=fixture.store;
 function table(n){if(!db.has(n))db.set(n,[]);return db.get(n);}
 rows=(name,head)=>fixture.clone(table(name));
@@ -33,7 +33,8 @@ fmt=(p,d)=>{const date=d||new Date('2026-12-16T10:30:00Z');const m=date.getUTCMo
  'yyyy-MM-dd':d?date.toISOString().slice(0,10):fixture.now,'yyyy-MM':y+'-'+String(m).padStart(2,'0'),'yyyy':String(y),'M':String(m),'MMMM':['January','February','March','April','May','June','July','August','September','October','November','December'][m-1],
  'dd-MM-yyyy':String(n).padStart(2,'0')+'-'+String(m).padStart(2,'0')+'-'+y,'EEEE':['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][date.getUTCDay()],
  'H':'11','m':'20','hh:mm a':'11:20 AM','yyyy-MM-dd HH:mm:ss':fixture.now+' 11:20:00'})[p]||fixture.now;};
-props=()=>({getProperty:()=> 'local_test_secret'});
+const testProperties=new Map([['TOKEN_SECRET','local_test_secret']]);
+props=()=>({getProperty:k=>testProperties.get(k)||null,setProperty:(k,v)=>testProperties.set(k,v)});
 audit=(u,act,detail)=>fixture.audits.push({actor:u.UserID,action:act,detail});
 logError=()=>{};logLogin=()=>{};savePhoto=()=>fixture.photo;privateStudentPhoto=()=> 'TEST_PRIVATE_PHOTO';centralStudentPhoto=(u,p)=>p.PrivatePhotoID?fixture.photo:u.PhotoUrl||'';
 const C={ORG_TITLE:'Gurukul School Devtola',BRANCH_NAME:'MAIN CAMPUS',TARGET_LAT:'21.82',TARGET_LNG:'80.2',RADIUS_METERS:'100',SHIFT_START:'10:00',SHIFT_END:'18:30',GRACE_MINS:'15',ACADEMIC_SESSION:'2026-27'};

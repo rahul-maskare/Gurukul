@@ -1,6 +1,6 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL} from './config.js?v=2.4';
-import {secureRequest} from './secure-transport.js?v=3.4';
+import {secureRequest} from './secure-transport.js?v=3.5';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};

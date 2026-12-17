@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.4';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.5';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
@@ -15,12 +15,19 @@ export function idle(){if(pending===0||--pending!==0)return;overlay?.remove();bl
 export async function withBusy(fn){busy();try{return await fn();}finally{idle();}}
 for(const event of ['click','submit','keydown','pointerdown','change'])document.addEventListener(event,e=>{if(pending&&e.isTrusted){e.preventDefault();e.stopImmediatePropagation();}},true);
 document.addEventListener('cancel',e=>{if(pending)e.preventDefault();},true);
+// Bounded, in-memory timing aggregates. No payloads, IDs, tokens, or raw error messages.
+const health=new Map();
+export function requestHealth(){return [...health.entries()].map(([action,x])=>({action,count:x.count,failures:x.failures,averageMs:Math.round(x.total/x.count),maxMs:x.max}));}
+async function measured(action,fn){
+ const key=/^[a-zA-Z]{1,32}$/.test(action)?action:'other',start=Date.now();let failed=false;
+ try{return await fn();}catch(e){failed=true;throw e;}finally{const duration=Math.max(0,Date.now()-start);if(!health.has(key)&&health.size>=60)health.delete(health.keys().next().value);const x=health.get(key)||{count:0,failures:0,total:0,max:0};x.count++;x.failures+=Number(failed);x.total+=duration;x.max=Math.max(x.max,duration);health.set(key,x);}
+}
 async function request(action,body={},silent=false){
  const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='session'?45000:65000);
- return silent?call():withBusy(call);
+ return silent?measured(action,call):withBusy(()=>measured(action,call));
 }
 // All data is in memory, scoped to the current validated session. Never persist snapshots.
-let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0, foreground=0, refreshRequested=false,examGeneration=0;
+let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0, foreground=0, refreshRequested=false,examGeneration=0,institutionGeneration=0;
 const ttl=60000;
 const reads=new Set(['people','studentList','admissionClasses','roster','status','studentDetail','studentCard','staffPhoto','report','admissionGet','attendanceGet']);
 const reusableReads=new Set(['people','studentList','admissionClasses','roster','status']);
@@ -112,17 +119,19 @@ export async function api(action,body={},options={}){
  if(!online())throw Error('No internet connection. Reconnect and retry.');
  const examRead=action==='exam'&&examReads.has(body.op);
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
- const read=promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
+ const institutionRead=action==='institution'&&['access','releaseList','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
+ const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
- const mutation=!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const mutation=action==='institution'?['grantSave','releaseSave'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
- const share=reuse||(action==='exam'&&examShare.has(body.op));
- const examVersion=examGeneration;
- const key=share?generation+':'+(action==='exam'?examVersion+':':'')+action+':'+JSON.stringify(body):null;
+ if(action==='institution'&&!institutionRead)institutionGeneration++;
+ const share=reuse||institutionRead||(action==='exam'&&examShare.has(body.op));
+ const examVersion=examGeneration,institutionVersion=institutionGeneration;
+ const key=share?generation+':'+(action==='exam'?examVersion+':':action==='institution'?institutionVersion+':':'')+action+':'+JSON.stringify(body):null;
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));
  const version=generation;
- const isCurrent=()=>version===generation&&(action!=='exam'||examVersion===examGeneration);
+ const isCurrent=()=>version===generation&&(action!=='exam'||examVersion===examGeneration)&&(action!=='institution'||institutionVersion===institutionGeneration);
  const work=async()=>{
   foreground++;
   try{
@@ -139,7 +148,7 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=options.silent===true&&action==='session'?work():withBusy(work);
+  const callPromise=options.silent===true&&(action==='session'||institutionRead)?work():withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;

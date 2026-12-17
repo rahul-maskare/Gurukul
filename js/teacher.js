@@ -1,8 +1,8 @@
-import {matchesText} from './organization.js?v=3.4';
-import {receipt} from './feedback.js?v=3.4';
-import { api,withBusy } from './api.js?v=3.4';
-import {platformCall} from './web.js?v=3.4';
-import {canRemote,attendanceBody} from './attendance-access.js?v=3.4';
+import {matchesText} from './organization.js?v=3.5';
+import {receipt} from './feedback.js?v=3.5';
+import { api,withBusy } from './api.js?v=3.5';
+import {platformCall} from './web.js?v=3.5';
+import {canRemote,attendanceBody} from './attendance-access.js?v=3.5';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '', actorRole='', actorPerms={};

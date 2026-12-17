@@ -197,16 +197,18 @@ const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType
 function route(q) {
   if (q.action === 'login') return login(q);
   const [exp, id, sig, version, extra] = String(q.token || '').split('.');
-  const u = users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
+  const u = id==='DEVELOPER'?insDeveloper_():users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
   if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || extra!==undefined || (version!==undefined&&version!=='v2') || sig !== sign(exp + '.' + id+(version==='v2'?'.v2':''), u)) throw Error('Session expired. Log in again.');
   if((version==='v2'||q.deviceBound===true)&&['TEACHER','EMPLOYEE'].includes(u.Role)&&(!u.DeviceID||String(q.deviceId||'')!==String(u.DeviceID)))throw Error('Session expired. Registered device does not match.');
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
+  insGateRoute_(u,q);
   enforceAction(u,q);
   if (u.Role === 'ADMIN' && ['status','checkin','checkout','leave'].includes(q.action)) throw Error('Administrator accounts are management only. Use a separate staff ID.');
   switch (q.action) {
+    case 'institution': return insRoute_(u,q);
     case 'exam': return ex3Route_(u,q);
     case 'import': admin(); return importUsers(u, q);
-    case 'people': return people(u);
+    case 'people': return insDirectory_(u,people(u));
     case 'bootstrap': return bootstrap(u,q);
     case 'classManage': admin(); return manageClass(u,q);
     case 'override': admin(); return override(u, q);
@@ -242,7 +244,7 @@ function route(q) {
 function login(q) {
   const key = 'fail_' + q.userId, cache = CacheService.getScriptCache(), fails = Number(cache.get(key) || 0);
   if (fails >= 5) throw Error('Too many attempts. Wait 15 minutes.');
-  const u = users().find(x => x.UserID === q.userId && x.Active === 'TRUE');
+  const u = q.userId==='DEVELOPER'?insDeveloper_():users().find(x => x.UserID === q.userId && x.Active === 'TRUE');
   if (!u || u.Role === 'STUDENT' || !u.PasswordHash || hash(String(q.password), u.PasswordHash.split(':')[0]) !== u.PasswordHash) {
     cache.put(key, String(fails + 1), 900);
     logLogin(q.userId, 'FAIL', 'wrong id or password');
@@ -260,18 +262,18 @@ function login(q) {
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
 function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(u.Role==='ADMIN')keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
 function session(u,q={}) {
-  const body = (Date.now() + 30 * 86400000) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
+  const body = (Date.now() + (u.Role==='DEVELOPER'?2*3600000:30*86400000)) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
   const c = clientConfig(u), bound=q.deviceBound===true&&['TEACHER','EMPLOYEE'].includes(u.Role);
-  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: perms(u), photo: staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row };
+  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: insClientPerms_(u), photo: u.Role==='DEVELOPER'?'':staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!insAllowed_(u,'attendance')?null:today(u).row };
 }
 
 // Only scoped directory and current attendance metadata; no sensitive profiles or image blobs.
 function bootstrap(u,q={}){
- const p=perms(u), admin=u.Role==='ADMIN', directory=people(u), c=clientConfig(u);
- const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
- if(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses))out.admissionClasses=activeClasses();
- if(admin||((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList))out.studentList=studentList(u);
- if(canRollCall(u)){
+ const p=insClientPerms_(u), admin=u.Role==='ADMIN', directory=insDirectory_(u,people(u)), c=clientConfig(u),m=p.institution.modules;
+ const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!m.attendance?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
+ if(m.admission&&(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses)))out.admissionClasses=activeClasses();
+ if((m.students&&insAllowed_(u,'students','view')||m.cards&&insAllowed_(u,'cards','print'))&&(admin||((canEditStudent(u)||canPrintStudent(u))&&!perms(u).deny_studentList)))out.studentList=studentList(u);
+ if(m.attendance&&insAllowed_(u,'attendance','view')&&canRollCall(u)){
    const allowed=attendanceClasses(u), groups=Object.create(null), todayDate=fmt('yyyy-MM-dd');
    for(const cls of allowed)groups[cls]=[];
    for(const student of users())if(student.Role==='STUDENT'&&student.Active==='TRUE'&&Object.prototype.hasOwnProperty.call(groups,student.Class_Or_Dept))groups[student.Class_Or_Dept].push(student);
@@ -382,7 +384,7 @@ function report(u, q) {
     else if (['Comp-off','Absent','Half-Day','Leave'].includes(r.Mode)) status = r.Mode;
     else if (r['In Time']) status = 'Present';
     else if (off) status = off;
-    else if (!student && iso < fmt('yyyy-MM-dd')) status = 'Absent';
+    // Missing attendance remains unmarked, not a fabricated absence.
     if (status in sum) sum[status]++;
     days.push({ date: fmt('dd-MM-yyyy', d), day: fmt('EEEE', d), status, in: r['In Time'] || '', out: r['Out Time'] || '', remarks: student ? [status, r.Remarks].filter(Boolean).join(': ') : r.Remarks || status });
   }
@@ -441,7 +443,7 @@ function admitStudent(a,q) {
 }
 function saveUser(a, q) {
   const id=String(q.userId||'').trim(), mode=q.mode, existing=users().find(x=>x.UserID===id);
-  if(!id||safe(id)!==id) throw Error('Invalid user ID');
+  if(!id||id.toUpperCase()==='DEVELOPER'||safe(id)!==id) throw Error('Invalid or reserved user ID');
   if(existing&&existing.Role==='STUDENT') throw Error('Use Student Registration');
   if(mode==='create') {
     if(existing) throw Error('User ID already registered');
@@ -540,7 +542,7 @@ function importUsers(a, q) {
     const id = String(s.userid || s.studentid || s.id || '').trim(), role = String(s.role || 'EMPLOYEE').trim().toUpperCase();
     const staffDept = !['STUDENT', 'TEACHER'].includes(role), cl = String(s.classes || s.class || '').split(',').map(x => staffDept ? x.trim() : cls(x)).filter(Boolean);
     const old = all.find(x => x.UserID === id), pass = String(s.password || '');
-    if (!id || safe(id) !== id || !s.fullname || !ROLES.includes(role) || ['ADMIN','STUDENT'].includes(role) || (old && old.Role !== role) ||
+    if (!id || id.toUpperCase()==='DEVELOPER' || safe(id) !== id || !s.fullname || !ROLES.includes(role) || ['ADMIN','STUDENT'].includes(role) || (old && old.Role !== role) ||
         (!staffDept && cl.some(c => !activeClasses().includes(c))) || (role === 'STUDENT' && cl.length !== 1) || (pass && pass.length < 8)) return skipped.push(id || '(no ID)');
     const u = old || { UserID: id, Role: role, Permissions_JSON: '{}' };
     Object.assign(u, { FullName: s.fullname, Class_Or_Dept: cl.join(',') || u.Class_Or_Dept, Email: s.email || s.parentemail || u.Email, Phone: s.phone || s.parentphone || u.Phone, PhotoUrl: u.PhotoUrl||'', Active: 'TRUE' });

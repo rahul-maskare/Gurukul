@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(__dirname+'/../backend/Code.gs','utf8').replace('const users =','let users =').replace('const activeTemporary =','let activeTemporary =');
-const ctx=vm.createContext({Utilities:{formatDate:()=>"2026-12-16"},Session:{getScriptTimeZone:()=>"Asia/Kolkata"}});vm.runInContext(source+`
+const ctx=vm.createContext({Utilities:{formatDate:()=>"2026-12-16"},Session:{getScriptTimeZone:()=>"Asia/Kolkata"}});vm.runInContext(source+'\n'+fs.readFileSync(__dirname+'/../backend/Institutional.gs','utf8')+`
 users=()=>[{UserID:'S1',Role:'STUDENT',FullName:'One',Class_Or_Dept:'5',Active:'TRUE'},{UserID:'S2',Role:'STUDENT',FullName:'Two',Class_Or_Dept:'6',Active:'TRUE'}];activeTemporary=()=>[];rows=()=>[];currentSession=()=> '2026-27';today=()=>({row:{Date:'2026-12-16'}});attendanceIndex=()=>new Map();activeClasses=()=>['5','6'];
 var teacher={UserID:'T1',Role:'TEACHER',Class_Or_Dept:'5',Permissions_JSON:'{"can_print_student_cards":true,"can_mark_student_attendance":true}'};
 `,ctx);const run=x=>vm.runInContext(x,ctx);

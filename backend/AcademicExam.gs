@@ -63,13 +63,13 @@ function ex3Audit_(u,action,target,reason='',previous=null,updated=null){
 }
 function ex3Admin_(u){if(u.Role!=='ADMIN')ex3Fail_('Administrator only');}
 function ex3Grant_(u){
- if(u.Role==='ADMIN')return {actions:EX3_ACTIONS,scope:{}};
+ if(u.Role==='ADMIN')return {actions:EX3_ACTIONS.filter(a=>insExamAllowed_(u,a)),scope:{}};
  if(!['TEACHER','EMPLOYEE'].includes(u.Role))return {actions:[],scope:{}};
  const p=perms(u),g=p.examGrant;
  if(p.deny_exam===true||!g||g.enabled!==true||typeof g!=='object'||!Array.isArray(g.actions)||!g.scope||typeof g.scope!=='object')return {actions:[],scope:{}};
  const now=Date.now();
  if((g.from&&(!Number.isFinite(Date.parse(g.from))||now<Date.parse(g.from)))||(g.until&&(!Number.isFinite(Date.parse(g.until))||now>Date.parse(g.until))))return {actions:[],scope:{}};
- return {actions:g.actions.filter(a=>EX3_ACTIONS.includes(a)&&!EX3_ADMIN_ONLY.includes(a)&&(u.Role==='TEACHER'||!EX3_TEACHER_ONLY.includes(a))),scope:g.scope};
+ return {actions:g.actions.filter(a=>insExamAllowed_(u,a)&&EX3_ACTIONS.includes(a)&&!EX3_ADMIN_ONLY.includes(a)&&(u.Role==='TEACHER'||!EX3_TEACHER_ONLY.includes(a))),scope:g.scope};
 }
 const EX3_SCOPES=['sessionId','examId','classId','section','subjectId','department','timetableType'];
 function ex3Scope_(u,ctx={}){
@@ -81,7 +81,7 @@ function ex3Scope_(u,ctx={}){
  });
 }
 function ex3Can_(u,action,ctx={}){
- if(!EX3_ACTIONS.includes(action))return false;
+ if(!EX3_ACTIONS.includes(action)||!insExamAllowed_(u,action))return false;
  if(u.Role==='ADMIN')return true;
  const g=ex3Grant_(u);return g.actions.includes(action)&&ex3Scope_(u,ctx);
 }
@@ -124,7 +124,7 @@ function ex3Meta_(u){
  const grades=needsGrades?ex3Read_('Grades').filter(allowed):[];
  const assessmentGrades={};if(g.actions.includes('assessment.enter')||g.actions.includes('assessment.view')){const byId=new Map(grades.map(r=>[r.id,r]));for(const e of exams){const rubric=byId.get(e.gradeId);if(rubric)assessmentGrades[e.id]=rubric.bands.map(b=>({grade:b.grade,description:b.description||''}));}}
  const configData=config();
- return {actions:g.actions,tabs:Object.keys(EX3_TABS).filter(k=>EX3_TABS[k].some(a=>g.actions.includes(a))),sessions,classes:classesList,subjects,exams,components,classSubjects,
+ return {actions:g.actions,tabs:Object.keys(EX3_TABS).filter(k=>insAllowed_(u,'exam_'+k,'view')&&EX3_TABS[k].some(a=>g.actions.includes(a))),sessions,classes:classesList,subjects,exams,components,classSubjects,
   grades:(u.Role==='ADMIN'||g.actions.includes('exam.create'))?grades.map(ex3Public_):[],assessmentGrades,sectionOptions,sections:[...new Set(sectionOptions.map(x=>x.section))],
   permissionActions:u.Role==='ADMIN'?{TEACHER:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)),EMPLOYEE:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&!EX3_TEACHER_ONLY.includes(a))}:undefined,
   rooms:(g.actions.some(a=>a.startsWith('timetable.')||a.startsWith('seating.'))?ex3Read_('Rooms').map(ex3Public_):[]),
@@ -514,6 +514,7 @@ function ex3Settings_(u,q,write=false){ex3Admin_(u);const id='automation:'+q.ses
 function academicExamAutomationJob(){
  const lock=LockService.getScriptLock();lock.waitLock(30000);requestRows=new Map();
  try{
+  if(!insRelease_().exam_automation||!insRelease_().marks||!insRelease_().exam_results)return;
   const sys={UserID:'SYSTEM',Role:'ADMIN',Permissions_JSON:'{}'},settings=ex3Read_('Settings').filter(x=>x.id.startsWith('automation:'));
   for(const cfg of settings){const session=ex3OpenSession_(cfg.sessionId,false);if(session.status!=='ACTIVE')continue;
    const exams=ex3Read_('Exams').filter(x=>x.sessionId===cfg.sessionId&&x.status==='ACTIVE');
@@ -541,7 +542,7 @@ function initializeAcademicExamV3(){
 }
 function ex3Route_(u,q){
  if(!['ADMIN','TEACHER','EMPLOYEE'].includes(u.Role))ex3Fail_('Staff examination access only');
- const op=String(q.op||'');if(op==='meta')return ex3Meta_(u);
+ const op=String(q.op||'');insExamOperationGate_(u,q);if(op==='meta')return ex3Meta_(u);
  if(!ex3Grant_(u).actions.length)ex3Fail_('Exam Management permission required');
  // Bound sensitive request frequency for authenticated actors. The underlying
  // CacheService is advisory; authorization and record locking never depend on it.

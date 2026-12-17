@@ -13,7 +13,7 @@ for(const name of files){
 }
 console.log('PASS Module dependencies, platform separation and direct element bindings');
 for(const m of html.matchAll(/(?:src|href)="([^"]+)"/g)){const u=m[1];if(!/^(https?:|data:|#)/.test(u))assert.ok(fs.existsSync(path.join(root,u.split("?")[0])),u);}
-assert.ok(html.includes('width=device-width,initial-scale=1"'));assert.ok(!html.includes('user-scalable=no'));
+assert.ok(html.includes('width=device-width,initial-scale=1,viewport-fit=cover"'));assert.ok(!html.includes('user-scalable=no'));
 assert.ok(html.includes("https://script.google.com https://script.googleusercontent.com"));
 assert.ok(html.includes('assets/logo.webp'));
 console.log('PASS Local assets, accessible browser viewport, Apps Script CSP and school identity');

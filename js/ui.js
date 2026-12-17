@@ -1,7 +1,7 @@
-import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.4';
-import { logout } from './web.js?v=3.4';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.4';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.4';
+import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.5';
+import { logout } from './web.js?v=3.5';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.5';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.5';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -38,6 +38,7 @@ function renderTab(){
  });
  all('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==name);
  $('pageTitle').textContent=TAB_LABELS[name]||'Home';
+ dispatchEvent(new CustomEvent('sectionchange',{detail:name}));
  $('backPage').hidden=name==='home';
 }
 function go(name){

@@ -1,5 +1,5 @@
 // Local, deterministic assistance. No student data is sent to an external AI.
-export const TOOL_GROUPS=['Attendance','Student records','Academics','Staff & access','School settings'];
+export const TOOL_GROUPS=['Attendance','Student records','Academics','Staff & access','School settings','Analytics'];
 export const EXAM_GROUPS={
  'Overview & setup':['dashboard','sessions','subjects','classes','exams','grading'],
  'Exam preparation':['syllabus','timetable','admit','seating','invigilation'],
@@ -15,6 +15,9 @@ export function matchesText(query,...values){
 export function toolGroup(id,tab,modal){
  if(['mine','class','reports'].includes(tab)||['m-override','m-holiday'].includes(modal))return 'Attendance';
  if(tab==='exam')return 'Academics';
+ if(tab==='analytics')return 'Analytics';
+ if(tab==='employee')return 'Staff & access';
+ if(tab==='permissions'||tab==='developer')return 'School settings';
  if(['admissionTile','studentManageTile','studentBulkTile','promotionTile'].includes(id)||['m-pupil','m-promote','m-directory'].includes(modal))return 'Student records';
  if(['m-classes','m-config'].includes(modal))return 'School settings';
  return 'Staff & access';
