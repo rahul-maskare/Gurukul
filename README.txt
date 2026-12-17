@@ -1,4 +1,0 @@
-Gurukul School Devtola — workflow update
-Replace index.html, js/api.js, js/app.js, js/ui.js, css/styles.css and backend/Code.gs. Deploy a new Apps Script version. Retain all other files from the previous full release, including assets/logo.webp and js/student-id-print.js.
-Login/session now includes scoped directory, class lists and current roll-call metadata. Memory cache expires after 60 seconds; background refresh while visible. Sensitive details and photos load on demand. Mutations invalidate cache. Existing database records are not migrated or deleted. Existing photo references are reused. No external AI dependency.
-Local tests: previous verify.cjs and tests/verify.cjs, new tests/workflow.cjs, JS syntax. Live Apps Script, browser and physical printing tests remain pending. Test files are not deployment files.
