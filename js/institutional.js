@@ -1,7 +1,7 @@
-import {api} from './api.js?v=3.8.1';
-import {platformCall} from './web.js?v=3.8.1';
-import {schoolDate} from './intelligence.js?v=3.8.1';
-import {matchesText} from './organization.js?v=3.8.1';
+import {api} from './api.js?v=3.9';
+import {platformCall} from './web.js?v=3.9';
+import {schoolDate} from './intelligence.js?v=3.9';
+import {matchesText} from './organization.js?v=3.9';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
@@ -101,10 +101,10 @@ async function permissions(){
    const m=data.modules.find(x=>x.id===module.v()),r=ready(),tv=m?.id==='tv_display';
    module.e.disabled=!person.v()||loadedUser!==person.v()||saving;enabled.e.disabled=!r;scope.e.disabled=!r||!m?.isNew;dedicated.l.hidden=!tv;dedicated.e.disabled=!r;target.l.hidden=scope.v()!=='selected'||!m?.isNew;target.disable(!r);
    for(const [a,f] of actions)f.e.disabled=!r||tv&&a!=='view'||m?.isNew&&readOnly.includes(m.id)&&!['view','print','export'].includes(a);
-   save.disabled=!r||!m?.released&&enabled.v();advice.textContent=tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. Choose Institution-wide to display whole-school totals.':m&&!m.released?'Developer has not released this module.':!r?'Choose a registered user and module.':'Checked actions are granted only within the chosen scope.';
+   save.disabled=!r||!m?.released&&enabled.v();advice.textContent=tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. New TV grants default to Institution-wide for all classes and attendance totals. Existing restricted scopes are preserved; choose Institution-wide for the full school.':m&&!m.released?'Developer has not released this module.':!r?'Choose a registered user and module.':'Checked actions are granted only within the chosen scope.';
  }
  function update(){
-   const g=grants[module.v()],m=data.modules.find(x=>x.id===module.v()),tv=m?.id==='tv_display';enabled.e.checked=g?g.enabled:!!m&&!m.isNew;scope.e.value=g?.scope||(m?.isNew?'own':'assigned');dedicated.e.checked=tv&&(g?.displayOnly??true);target.set(g?.selected||[]);
+   const g=grants[module.v()],m=data.modules.find(x=>x.id===module.v()),tv=m?.id==='tv_display';enabled.e.checked=g?g.enabled:!!m&&!m.isNew;scope.e.value=g?.scope||(tv?'institution':m?.isNew?'own':'assigned');dedicated.e.checked=tv&&(g?.displayOnly??true);target.set(g?.selected||[]);
    for(const [a,f] of actions)f.e.checked=tv?a==='view':g?g.actions.includes(a):!!m&&(!m.isNew||a==='view');
    syncControls();
  }

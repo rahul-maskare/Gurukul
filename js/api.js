@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.8.1';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.9';
 let pending=0, overlay=null, slowTimer=null, observer=null;
 export const isBusy=()=>pending>0;
 // Keep scrolling and native touch gestures available. Only activation/editing

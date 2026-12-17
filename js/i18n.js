@@ -546,6 +546,12 @@ Breakdown|विस्तृत विवरण
 Retry leaderboard|रैंक सूची फिर लोड करें
 Not available|उपलब्ध नहीं
 TV Analytical Dashboard|टीवी विश्लेषण डैशबोर्ड
+Active students · % present|सक्रिय विद्यार्थी · % उपस्थित
+Whole-school total|पूरे विद्यालय का कुल
+Authorized total|अधिकृत कुल
+Present / active people|उपस्थित / सक्रिय व्यक्ति
+Leave / half-day|अवकाश / अर्ध दिवस
+Not marked|दर्ज नहीं
 Fixed screen · Today's aggregate attendance|स्थिर स्क्रीन · आज की कुल उपस्थिति
 Full screen|पूर्ण स्क्रीन
 Exit display|डिस्प्ले से बाहर

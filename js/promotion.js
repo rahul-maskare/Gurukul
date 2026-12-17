@@ -1,5 +1,5 @@
-import {api} from './api.js?v=3.8.1';
-import {nextClass,visiblePromotion} from './organization.js?v=3.8.1';
+import {api} from './api.js?v=3.9';
+import {nextClass,visiblePromotion} from './organization.js?v=3.9';
 const $=id=>document.getElementById(id),dialog=$('m-promote'),preview=$('promotionPreview'),commit=$('promotionCommit'),list=$('promotionRoster');
 let meta=null,plan=null,receipt=null,loading=false,seq=0;
 function say(msg,error=false){$('promotionMessage').textContent=msg;$('promotionMessage').classList.toggle('error',error);}

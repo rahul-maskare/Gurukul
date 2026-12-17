@@ -219,25 +219,42 @@ function insAttendance_(actor,q,module='analytics'){
  const groups=new Map(),trend=new Map(),details=[],counts={students:0,teachers:0,employees:0,Present:0,Absent:0,Leave:0,'Half-Day':0,'Comp-off':0,Holiday:0,'Week Off':0,Pending:0,Conflict:0,late:0,hours:0};
  const count=()=>({Present:0,Absent:0,Leave:0,'Half-Day':0,'Comp-off':0,Holiday:0,'Week Off':0,Pending:0,Conflict:0,late:0,hours:0});
  for(const d of days)trend.set(d,{date:d,...count()});
- const breakdown={students:count(),teachers:count(),employees:count()};
+ const breakdown={students:count(),teachers:count(),employees:count()},tvFlow=module==='tv_display'?{teachers:{open:0,closed:0,missing:0},employees:{open:0,closed:0,missing:0}}:null;
  for(const p of people){
   const kind=p.Role==='STUDENT'?'students':p.Role==='TEACHER'?'teachers':'employees',idx=kind==='students'?studentIndex:staffIndex;counts[kind]++;
   const key=kind+'|'+(p.Class_Or_Dept||'Unassigned'),group=groups.get(key)||{kind,name:p.Class_Or_Dept||'Unassigned',...count(),people:0};group.people++;groups.set(key,group);
   const personal={...insPerson_(p),...count()};
   for(const d of days){const r=idx.get(p.UserID+'|'+d),status=insState_(r,insOff_(d,hol)),late=status==='Present'&&String(r?.Remarks||'').includes('(Late)'),hours=insHours_(r)||0;
    for(const item of [counts,group,trend.get(d),personal,breakdown[kind]]){item[status]=(item[status]||0)+1;if(late)item.late++;item.hours+=hours;}
+   if(tvFlow&&kind!=='students'&&status==='Present'){const f=tvFlow[kind];if(!r?.['In Time'])f.missing++;else if(r['Out Time'])f.closed++;else f.open++;}
   }
   if(q.detail===true)details.push({...personal,...(days.length===1?{status:insState_(idx.get(p.UserID+'|'+days[0]),insOff_(days[0],hol)),in:idx.get(p.UserID+'|'+days[0])?.['In Time']||'',out:idx.get(p.UserID+'|'+days[0])?.['Out Time']||''}:{})});
  }
  const filterOptions=[...new Set(users().filter(x=>x.Active==='TRUE'&&insScope_(actor,module,x)&&x.Class_Or_Dept).map(x=>x.Class_Or_Dept))].sort();
- return {date:fmt('yyyy-MM-dd'),time:fmt('hh:mm a'),start:days[0],end:days[days.length-1],counts,breakdown,groups:[...groups.values()],trend:[...trend.values()],filterOptions,total:people.length,details:q.detail===true?details.slice(Math.max(0,Number(q.offset)||0),Math.max(0,Number(q.offset)||0)+50):[],note:'Historical attendance aggregates use the current active authorized roster; missing records remain pending.'};
+ return {date:fmt('yyyy-MM-dd'),time:fmt('hh:mm a'),start:days[0],end:days[days.length-1],counts,breakdown,groups:[...groups.values()],trend:[...trend.values()],filterOptions,total:people.length,...(tvFlow?{tvFlow}:{}),details:q.detail===true?details.slice(Math.max(0,Number(q.offset)||0),Math.max(0,Number(q.offset)||0)+50):[],note:'Historical attendance aggregates use the current active authorized roster; missing records remain pending.'};
 }
 // A dedicated TV request has no filter, arbitrary period, person record or export data.
 function insTvSummary_(u){
  const d=insAttendance_(u,{},'tv_display');
  const project=v=>Object.fromEntries(['Present','Absent','Leave','Half-Day','Comp-off','Holiday','Week Off','Pending','Conflict','late'].map(k=>[k,Number(v[k])||0]));
- return {date:d.date,time:d.time,school:SCHOOL_NAME,counts:{students:d.counts.students,teachers:d.counts.teachers,employees:d.counts.employees,...project(d.counts)},breakdown:Object.fromEntries(Object.entries(d.breakdown).map(([k,v])=>[k,project(v)])),groups:d.groups.filter(g=>g.kind==='students').map(g=>({name:g.name,people:g.people,...project(g)})).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))};
+ const scope=u.Role==='ADMIN'?'institution':insGrant_(u).tv_display?.scope,whole=scope==='institution';
+ const groups=new Map(d.groups.filter(g=>g.kind==='students').map(g=>[g.name,{name:g.name,people:g.people,...project(g)}]));
+ // Only institution-wide grants may enumerate all active classes (including
+ // classes with zero students); assigned grants may enumerate assigned classes.
+ // Selected-user, own and department scopes never expose other class names.
+ if(whole||scope==='assigned'){
+  const permitted=whole?null:new Set(classes(u));
+  for(const row of rows('Classes|Class_Master',CLASS_HEAD)){
+   const name=String(row.Name||'').trim();
+   if(row.Active==='TRUE'&&name&&(!permitted||permitted.has(name))&&!groups.has(name))groups.set(name,{name,people:0,...project({})});
+  }
+ }
+ return {date:d.date,time:d.time,school:SCHOOL_NAME,scope:whole?'institution':'restricted',
+  counts:{students:d.counts.students,teachers:d.counts.teachers,employees:d.counts.employees,...project(d.counts)},
+  breakdown:Object.fromEntries(Object.entries(d.breakdown).map(([k,v])=>[k,project(v)])),
+  staffFlow:d.tvFlow,groups:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))};
 }
+
 function insPolicySave_(u,q){
  insNeedAdmin_(u);insRequire_(u,'payroll','settings');
  if(!['working','calendar','fixed'].includes(q.method))throw Error('Select a calculation method');

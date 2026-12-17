@@ -11,15 +11,24 @@ assert.equal(ok(admin,'access').modules.tv_display,false);no(admin,'tvSummary');
 release('tv_display',true);
 assert.deepEqual(ok(admin,'access').capabilities.tv_display,['view']);no(e1,'tvSummary');no(t1,'tvSummary');no(developer,'tvSummary');
 no(admin,'grantSave',{userId:'E1',module:'tv_display',enabled:true,displayOnly:true,scope:'institution',actions:['view','update']});
+run("save('Classes|Class_Master',CLASS_HEAD,{ClassID:'CEMPTY',Name:'Class 10',Active:'TRUE'});save('Classes|Class_Master',CLASS_HEAD,{ClassID:'CINACTIVE',Name:'Closed class',Active:'FALSE'})");
 const d=ok(admin,'tvSummary',{start:'2026-11-01',end:'2026-11-05',detail:true,userId:'T1'});assert.equal(d.date,'2026-12-16');assert.equal(d.counts.students,3);assert.equal(d.counts.teachers,2);assert.equal(d.counts.employees,1);assert.equal(d.counts.Absent,1);assert.equal(d.counts.Pending,5);
+assert.equal(d.scope,'institution');assert.equal(d.groups.length,3);assert.deepEqual(d.groups.map(g=>g.name),['Class 5','Class 6','Class 10']);assert.equal(d.groups[2].people,0);assert.equal(d.groups[2].Pending,0);assert.deepEqual(d.staffFlow,{teachers:{open:0,closed:0,missing:0},employees:{open:0,closed:0,missing:0}});
 assert(!('details'in d));assert(!JSON.stringify(d).includes('S001'));assert(!JSON.stringify(d).includes('Test Teacher'));console.log('PASS TV release separate from ordinary analytics, deny by default, view-only grant, server-selected today and aggregate-only payload (no user IDs or names)');
 grant(true,true,'selected',['S001','E1']);const access=ok(e1,'access');assert.equal(access.displayOnly,true);assert.deepEqual(Object.keys(access.modules).filter(k=>access.modules[k]),['tv_display']);
-const scoped=ok(e1,'tvSummary');assert.equal(scoped.counts.students,1);assert.equal(scoped.counts.employees,1);assert.equal(scoped.counts.teachers,0);assert.equal(scoped.groups.length,1);assert.equal(scoped.groups[0].Absent,1);
+const scoped=ok(e1,'tvSummary');assert.equal(scoped.counts.students,1);assert.equal(scoped.counts.employees,1);assert.equal(scoped.counts.teachers,0);assert.equal(scoped.scope,'restricted');assert.equal(scoped.groups.length,1);assert.equal(scoped.groups[0].Absent,1);
 for(const action of ['people','report','checkin','status','roster','mark','studentList','studentDetail','exam','perms','config','saveUser','promote'])assert.equal(call({action,token:e1.token,cls:'Class 5',userId:'S001'}).ok,false,action);
 for(const k of ['attendanceAnalytics','analyticsOptions','academicAnalytics','salary','payrollDetail','tasks','grantGet','releaseList','awardPrint'])no(e1,k);
 const b=call({action:'bootstrap',token:e1.token}).data;assert.deepEqual(b.directory,{users:[],classes:[]});assert.deepEqual(b.studentList,[]);assert.deepEqual(b.rosters,{});assert.equal(b.attendance,null);assert(!('TARGET_LAT'in b.config));assert(!('ID_CARD_SIGNATURE_URL'in b.config));
 const session=call({action:'session',sessionOnly:true,token:e1.token}).data;assert.equal(session.photo,'');assert.equal(session.perms.institution.displayOnly,true);assert.deepEqual(Object.keys(session.perms).filter(k=>k.startsWith('can_')),[]);
 console.log('PASS Display-only same-session access blocks all ordinary API operations and suppresses directory/roster/photo payloads; selected user scope respected');
+// Each current-day staff record is classified by verified stored time fields.
+run("save('Staff@2026|December',STAFF,{Date:fixture.now,UserID:'T1','In Time':'10:05 AM',Remarks:'Present (Late)',Mode:'GPS'});save('Staff@2026|December',STAFF,{Date:fixture.now,UserID:'T2','In Time':'10:00 AM','Out Time':'04:00 PM','Total Hours':'6',Mode:'GPS'});save('Staff@2026|December',STAFF,{Date:fixture.now,UserID:'E1',Status:'Present',Mode:'Manual'})");
+const flow=ok(admin,'tvSummary');assert.deepEqual(flow.staffFlow.teachers,{open:1,closed:1,missing:0});assert.equal(flow.breakdown.teachers.Present,2);assert.equal(flow.breakdown.teachers.late,1);
+// A stored Present status without a start time must not be interpreted as being checked in.
+assert.deepEqual(flow.staffFlow.employees,{open:0,closed:0,missing:1});
+assert(!JSON.stringify(flow).includes('10:05 AM'));assert.equal(flow.groups.length,3);
+console.log('PASS all active classes including empty, natural order, scoped class privacy, exact staff check-in/check-out/pending-time counts and aggregate-only payload');
 release('tv_display',false);no(e1,'tvSummary');assert.equal(ok(e1,'access').displayOnly,true);assert.equal(call({action:'people',token:e1.token}).ok,false);
 release('tv_display',true);grant(false,true,'own');no(e1,'tvSummary');assert.equal(call({action:'people',token:e1.token}).ok,false);grant(true,true);release('attendance',false);no(e1,'tvSummary');release('attendance',true);assert.equal(ok(e1,'tvSummary').counts.students,3);
 grant(false,false,'own');assert.equal(ok(e1,'access').displayOnly,false);assert.equal(call({action:'people',token:e1.token}).ok,true);no(e1,'tvSummary');
