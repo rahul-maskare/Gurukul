@@ -34,7 +34,7 @@ fmt=(p,d)=>{const date=d||new Date('2026-12-16T10:30:00Z');const m=date.getUTCMo
  'dd-MM-yyyy':String(n).padStart(2,'0')+'-'+String(m).padStart(2,'0')+'-'+y,'EEEE':['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][date.getUTCDay()],
  'H':'11','m':'20','hh:mm a':'11:20 AM','yyyy-MM-dd HH:mm:ss':fixture.now+' 11:20:00'})[p]||fixture.now;};
 const testProperties=new Map([['TOKEN_SECRET','local_test_secret']]);
-props=()=>({getProperty:k=>testProperties.get(k)||null,setProperty:(k,v)=>testProperties.set(k,v)});
+props=()=>({getProperty:k=>testProperties.get(k)||null,setProperty:(k,v)=>testProperties.set(k,v),deleteProperty:k=>testProperties.delete(k)});
 audit=(u,act,detail)=>fixture.audits.push({actor:u.UserID,action:act,detail});
 logError=()=>{};logLogin=()=>{};savePhoto=()=>fixture.photo;privateStudentPhoto=()=> 'TEST_PRIVATE_PHOTO';centralStudentPhoto=(u,p)=>p.PrivatePhotoID?fixture.photo:u.PhotoUrl||'';
 const C={ORG_TITLE:'Gurukul School Devtola',BRANCH_NAME:'MAIN CAMPUS',TARGET_LAT:'21.82',TARGET_LNG:'80.2',RADIUS_METERS:'100',SHIFT_START:'10:00',SHIFT_END:'18:30',GRACE_MINS:'15',ACADEMIC_SESSION:'2026-27'};

@@ -1,7 +1,7 @@
-import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.6';
-import { logout } from './web.js?v=3.6';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.6';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.6';
+import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.7';
+import { logout } from './web.js?v=3.7';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.7';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.7';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -152,6 +152,7 @@ new MutationObserver(() => {
 
 window.gurukulBack=()=>{
  if(isBusy())return true;
+ if(document.documentElement.dataset.tvDedicated==='true')return true;
  const d=[...document.querySelectorAll('dialog[open]')].pop();
  if(d){if(d===drawer)closeDrawer();else if(d.id==='ask')d.close('no');else back(d);return true;}
  const current=navigation.current();if(navigation.back()){scrollPositions.set(current,window.scrollY||0);renderTab();window.scrollTo(0,scrollPositions.get(navigation.current())||0);return true;}

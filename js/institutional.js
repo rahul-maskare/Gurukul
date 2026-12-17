@@ -1,7 +1,7 @@
-import {api} from './api.js?v=3.6';
-import {platformCall} from './web.js?v=3.6';
-import {schoolDate} from './intelligence.js?v=3.6';
-import {matchesText} from './organization.js?v=3.6';
+import {api} from './api.js?v=3.7';
+import {platformCall} from './web.js?v=3.7';
+import {schoolDate} from './intelligence.js?v=3.7';
+import {matchesText} from './organization.js?v=3.7';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
@@ -17,7 +17,22 @@ function field(name,type='text',value='',options=[]){
  l.append(e);return {l,e,v:()=>type==='checkbox'?e.checked:type==='number'?Number(e.value):e.value};
 }
 function fields(root,items){const g=N('div','','ins-fields');for(const f of items)g.append(f.l);root.append(g);return g;}
-function chooser(name,list,defaultValue=''){return field(name,'select',defaultValue,[['','Choose '+name.toLowerCase()],...list.map(p=>[p.id,p.name+' ('+p.id+')'+(p.role?' · '+p.role:'')])]);}
+const personLabel=p=>p.name+' ('+p.id+')'+(p.role?' · '+p.role:'')+(p.active===false?' · Inactive':'');
+const sortedPeople=list=>[...list].sort((a,b)=>String(a.name).localeCompare(String(b.name),'en-IN',{numeric:true,sensitivity:'base'})||String(a.id).localeCompare(String(b.id)));
+function chooser(name,list,defaultValue=''){const ordered=sortedPeople(list),c=field(name,'select',defaultValue,[['','Choose '+name.toLowerCase()],...ordered.map(p=>[p.id,personLabel(p)])]);
+ // The underlying select always submits a registered ID. Search is local and
+ // retains the selected choice even when the other results are filtered.
+ if(ordered.length>12){const find=field('Find '+name.toLowerCase(),'search'),outer=N('div','','ins-person-picker');let timer;
+ find.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{const keep=c.v(),matches=ordered.filter(p=>p.id===keep||matchesText(find.v(),p.name,p.id,p.role,p.department));c.e.replaceChildren(uiOption('Choose '+name.toLowerCase(),''),...matches.map(p=>new Option(personLabel(p),p.id)));c.e.value=keep;},120);};outer.append(find.l,c.l);c.l=outer;}
+ return c;}
+function selectedUserChoices(list){
+ const all=sortedPeople(list),known=new Set(all.map(p=>p.id)),chosen=new Set(),wrap=N('div','','ins-scope-picker'),details=N('details','','ins-choice-dropdown'),summary=N('summary','Choose selected users'),search=field('Find selected users','search'),roleFilter=field('Role','select','',[['','All roles'],...new Set(all.map(p=>p.role).filter(Boolean))]),rows=N('div','','ins-choice-rows'),note=N('small'),clear=btn('Clear selection',()=>{chosen.clear();render();},'ghost');
+ let locked=false,timer;function render(){summary.textContent='Choose selected users · '+chosen.size;const items=all.filter(p=>(!roleFilter.v()||p.role===roleFilter.v())&&matchesText(search.v(),p.name,p.id,p.role,p.department));const visible=items.slice(0,80);rows.replaceChildren();
+ for(const p of visible){const l=N('label','','ins-choice-row'),box=N('input');box.type='checkbox';box.checked=chosen.has(p.id);box.disabled=locked;box.onchange=()=>{if(box.checked&&chosen.size>=100){box.checked=false;note.textContent='Maximum 100 selected users';return;}if(box.checked)chosen.add(p.id);else chosen.delete(p.id);summary.textContent='Choose selected users · '+chosen.size;};l.append(box,N('span',personLabel(p)));rows.append(l);}
+ note.textContent=!items.length?'No matching users':items.length>80?'Showing 80 of '+items.length+' · narrow your search':items.length+' available';clear.disabled=locked;search.e.disabled=locked;roleFilter.e.disabled=locked;}
+ search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(render,120);};roleFilter.e.onchange=render;details.append(summary,search.l,roleFilter.l,rows,note,clear);wrap.append(details);render();
+ return {l:wrap,v:()=>[...chosen],set(values){chosen.clear();for(const id of values||[])if(known.has(id)&&chosen.size<100)chosen.add(id);render();},disable(value){locked=value;render();}};
+}
 function section(title){const e=N('section','','ins-card');e.append(N('h3',title));return e;}
 function table(headers,rows){const w=N('div','','ins-table-wrap'),t=N('table','','ins-table'),thead=N('thead'),tr=N('tr');headers.forEach(h=>tr.append(N('th',h)));thead.append(tr);t.append(thead);const body=N('tbody');for(const r of rows){const row=N('tr');for(const v of r){const td=N('td');if(v instanceof Node)td.append(v);else td.textContent=val(v);row.append(td);}body.append(row);}t.append(body);w.append(t);return w;}
 function attendanceRing(c){const present=c.Present||0,absent=c.Absent||0,pending=c.Pending||0,leave=(c.Leave||0)+(c['Comp-off']||0)+(c['Half-Day']||0),total=present+absent+pending+leave;
@@ -50,7 +65,7 @@ function choosePeriod(p,start,end){
 }
 async function analytics(){
  const root=host('analytics');root.replaceChildren();const options=await call('analyticsOptions');
- const clock=N('div','','ins-live-clock'),filters=section('Attendance overview'),period=field('Reporting period','select','Today',['Today','Yesterday','This Week','This Month','Previous Month','This Quarter','This Year','Academic Year','Custom Date Range']),start=field('From','date',schoolDate()),end=field('To','date',schoolDate()),kind=field('Role','select','',[['','All roles'],['STUDENT','Students'],['TEACHER','Teachers'],['EMPLOYEE','Employees']]),department=field('Class / department','select','',[['','All classes / departments']]),who=chooser('Person (optional)',options.people);
+ const clock=N('div','','ins-live-clock'),filters=section('Attendance overview'),period=field('Reporting period','select','Today',['Today','Yesterday','This Week','This Month','Previous Month','This Quarter','This Year','Academic Year','Custom Date Range']),start=field('From','date',schoolDate()),end=field('To','date',schoolDate()),kind=field('Role','select','',[['','All roles'],['STUDENT','Students'],['TEACHER','Teachers'],['EMPLOYEE','Employees'],...[...new Set(options.people.map(p=>p.role))].filter(r=>!['STUDENT','TEACHER','EMPLOYEE'].includes(r)).map(r=>[r,r])]),department=field('Class / department','select','',[['','All classes / departments']]),who=chooser('Person (optional)',options.people);
  fields(filters,[period,start,end,kind,department,who]);period.e.onchange=()=>choosePeriod(period.v(),start,end);
  const result=N('div','','ins-results'),academicResult=N('div'),alertResult=N('div');
  const params=()=>({start:start.v(),end:end.v(),role:kind.v(),department:department.v(),userId:who.v()});
@@ -76,11 +91,45 @@ async function developer(){
  root.append(card);status('developer','Release registry loaded');
 }
 async function permissions(){
- const root=host('permissions');root.replaceChildren();const data=await call('grantUsers'),c=section('Individual User ID permissions'),search=field('Find user','search'),person=chooser('User',data.users),target=chooser('Selected user',data.targets),module=field('Module','select','',data.modules.map(x=>[x.id,x.name+(x.released?'':' · Not released')])),enabled=field('Enable module','checkbox',false),scope=field('Data scope','select','own',[['own','Own data'],['assigned','Assigned classes / existing scope'],['department','Assigned department'],['selected','Selected users'],['institution','Institution-wide']]);
- target.e.multiple=true;target.e.size=5;fields(c,[search,person,module,enabled,scope,target]);const actions=['view','create','update','delete','print','export','finalize','settings'].map(x=>[x,field(x[0].toUpperCase()+x.slice(1),'checkbox',x==='view')]);fields(c,actions.map(x=>x[1]));
- let grants={};const update=()=>{const g=grants[module.v()],m=data.modules.find(x=>x.id===module.v());enabled.e.checked=g?g.enabled:!m?.isNew;enabled.e.disabled=!m?.released;scope.e.value=g?.scope||(m?.isNew?'own':'assigned');scope.e.disabled=!m?.isNew;for(const [a,f] of actions){f.e.checked=g?g.actions.includes(a):!m?.isNew||a==='view';f.e.disabled=m?.isNew&&['payroll','salary','resignation','performance','analytics'].includes(m.id)&&!['view','print','export'].includes(a);}for(const o of target.e.options)o.selected=(g?.selected||[]).includes(o.value);};
- search.e.oninput=()=>{const keep=person.v();person.e.replaceChildren(new Option('Choose user',''),...data.users.filter(p=>matchesText(search.v(),p.id,p.name,p.role,p.department)).map(p=>new Option(p.name+' · '+p.id,p.id)));person.e.value=keep;};
- person.e.onchange=async()=>{try{grants=person.v()?await call('grantGet',{userId:person.v()}):{};update();}catch(e){status('permissions',e.message,true);}};module.e.onchange=update;update();c.append(btn('Save individual module permission',async()=>{if(!person.v())throw Error('Select user');await call('grantSave',{userId:person.v(),module:module.v(),enabled:enabled.v(),scope:scope.v(),selected:[...target.e.selectedOptions].map(o=>o.value).filter(Boolean),actions:actions.filter(([,f])=>f.v()&&!f.e.disabled).map(([k])=>k)});grants=await call('grantGet',{userId:person.v()});update();status('permissions','Permission saved. Backend access applies immediately.');}));
+ const root=host('permissions');root.replaceChildren();const data=await call('grantUsers'),c=section('Individual User ID permissions');
+ const search=field('Find user','search'),roles=field('Role','select','',[['','All roles'],...new Set(data.users.map(p=>p.role))]),accountStatus=field('Status','select','',[['','All statuses'],['active','Active'],['inactive','Inactive']]),person=field('Selected user','select','',[['','Choose registered staff']]),target=selectedUserChoices(data.targets),module=field('Module','select','',[['','Choose module'],...data.modules.map(x=>[x.id,x.name+(x.released?'':' · Not released')])]),enabled=field('Enable module','checkbox',false),scope=field('Data scope','select','own',[['own','Own data'],['assigned','Assigned classes / existing scope'],['department','Assigned department'],['selected','Selected users'],['institution','Institution-wide']]),dedicated=field('Display-only account','checkbox',true),advice=N('p','','ins-note');
+ fields(c,[search,roles,accountStatus,person,module,enabled,scope,dedicated]);c.append(advice,target.l);const actions=['view','create','update','delete','print','export','finalize','settings'].map(x=>[x,field(x[0].toUpperCase()+x.slice(1),'checkbox',x==='view')]);fields(c,actions.map(x=>x[1]));
+ let grants={},loadedUser='',request=0,saving=false;
+ const ready=()=>!!person.v()&&loadedUser===person.v()&&!!module.v()&&!saving;
+ const readOnly=['payroll','salary','resignation','performance','analytics'];
+ function syncControls(){
+   const m=data.modules.find(x=>x.id===module.v()),r=ready(),tv=m?.id==='tv_display';
+   module.e.disabled=!person.v()||loadedUser!==person.v()||saving;enabled.e.disabled=!r;scope.e.disabled=!r||!m?.isNew;dedicated.l.hidden=!tv;dedicated.e.disabled=!r;target.l.hidden=scope.v()!=='selected'||!m?.isNew;target.disable(!r);
+   for(const [a,f] of actions)f.e.disabled=!r||tv&&a!=='view'||m?.isNew&&readOnly.includes(m.id)&&!['view','print','export'].includes(a);
+   save.disabled=!r||!m?.released&&enabled.v();advice.textContent=tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. Choose Institution-wide to display whole-school totals.':m&&!m.released?'Developer has not released this module.':!r?'Choose a registered user and module.':'Checked actions are granted only within the chosen scope.';
+ }
+ function update(){
+   const g=grants[module.v()],m=data.modules.find(x=>x.id===module.v()),tv=m?.id==='tv_display';enabled.e.checked=g?g.enabled:!!m&&!m.isNew;scope.e.value=g?.scope||(m?.isNew?'own':'assigned');dedicated.e.checked=tv&&(g?.displayOnly??true);target.set(g?.selected||[]);
+   for(const [a,f] of actions)f.e.checked=tv?a==='view':g?g.actions.includes(a):!!m&&(!m.isNew||a==='view');
+   syncControls();
+ }
+ function refreshPeople(){
+   if(saving)return;const keep=person.v(),list=sortedPeople(data.users).filter(p=>(!roles.v()||p.role===roles.v())&&(!accountStatus.v()||(accountStatus.v()==='active')===p.active)&&matchesText(search.v(),p.id,p.name,p.role,p.department));
+   person.e.replaceChildren(uiOption('Choose registered staff',''),...list.map(p=>new Option(personLabel(p),p.id)));person.e.value=list.some(p=>p.id===keep)?keep:'';
+   if(person.v()!==keep)loadUser();
+ }
+ async function loadUser(){
+   const id=person.v(),version=++request;grants={};loadedUser='';module.e.value='';update();if(!id)return;
+   status('permissions','Loading permissions…');
+   try{const result=await call('grantGet',{userId:id});if(version!==request||person.v()!==id)return;grants=result;loadedUser=id;update();status('permissions','Choose a user and module');}
+   catch(e){if(version===request){loadedUser='';update();status('permissions',e.message,true);}}
+ }
+ const save=btn('Save individual module permission',async()=>{
+   if(!ready())throw Error('Choose a registered user and module');
+   if(scope.v()==='selected'&&!target.v().length)throw Error('Choose at least one selected user');
+   const tv=module.v()==='tv_display',body={userId:person.v(),module:module.v(),enabled:enabled.v(),scope:scope.v(),selected:scope.v()==='selected'?target.v():[],actions:actions.filter(([,f])=>f.v()&&!f.e.disabled).map(([k])=>k),...(tv?{displayOnly:dedicated.v()}:{})};
+   if(tv&&body.displayOnly&&!confirm('Set this account to dedicated display-only access? All other module operations will be blocked.'))return;
+   if(tv&&!body.displayOnly&&grants.tv_display?.displayOnly&&!confirm('Remove the dedicated display restriction? The account may regain its existing ordinary permissions.'))return;
+   clearTimeout(timer);saving=true;person.e.disabled=roles.e.disabled=accountStatus.e.disabled=search.e.disabled=true;syncControls();
+   try{await call('grantSave',body);grants=await call('grantGet',{userId:body.userId});status('permissions','Permission saved. Backend access applies immediately.');}
+   finally{saving=false;person.e.disabled=roles.e.disabled=accountStatus.e.disabled=search.e.disabled=false;update();setTimeout(syncControls,0);}
+ });
+ let timer;search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(refreshPeople,120);};roles.e.onchange=accountStatus.e.onchange=refreshPeople;person.e.onchange=loadUser;module.e.onchange=update;scope.e.onchange=syncControls;enabled.e.onchange=syncControls;refreshPeople();update();c.append(save);
  const original=section('Existing action permissions');original.append(btn('Attendance, admission, reports and user permissions',()=>{$('m-perms').showModal();},'ghost'));if(allowed('exam'))original.append(btn('Exam permission settings',()=>{dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'}));},'ghost'));root.append(c,original);status('permissions','Choose a user and module');
 }
 function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],['Assigned monthly salary',money(c?.monthlySalary??f?.summary?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Pending attendance / verification',c?.pending??0]];}
@@ -102,7 +151,7 @@ function adminPayActions(root,d,reload){
 async function payrollConfig(root,data){
  const c=section('Payroll policies'),name=field('Policy name'),method=field('Calculation method','select','working',['working','calendar','fixed']),effective=field('Effective date','date',schoolDate().slice(0,7)+'-01'),fixed=field('Fixed payable days','number',30),half=field('Half-day payable fraction','number',0.5),hours=field('Required working hours','number',8.5),leave=field('Recorded Leave paid','checkbox',true),comp=field('Comp-off paid','checkbox',true),off=field('Holiday / week off paid (calendar/fixed)','checkbox',true),late=field('Late deduction per day','number',0),ot=field('Overtime hourly rate','number',0);
  fields(c,[name,method,effective,fixed,half,hours,leave,comp,off,late,ot]);c.append(btn('Save new policy version',async()=>{await call('policySave',{name:name.v(),method:method.v(),effective:effective.v(),fixedDays:fixed.v(),halfFraction:half.v(),requiredHours:hours.v(),leavePaid:leave.v(),compPaid:comp.v(),offPaid:off.v(),lateDeduction:late.v(),overtimeRate:ot.v()});await employee();}));
- const s=section('Effective-dated salary structure'),person=chooser('Employee',data.people),policy=field('Payroll policy','select','',data.policies.map(p=>[p.id,p.name+' · '+p.effective])),date=field('Effective date','date',schoolDate().slice(0,7)+'-01'),basic=field('Monthly basic salary','number',0),allowance=field('Monthly allowances','number',0),deduction=field('Monthly fixed deductions','number',0);fields(s,[person,policy,date,basic,allowance,deduction]);s.append(btn('Save salary structure',async()=>{await call('structureSave',{userId:person.v(),policyId:policy.v(),effective:date.v(),basic:basic.v(),allowance:allowance.v(),fixedDeduction:deduction.v()});status('employee','Effective-dated structure saved');}));root.append(c,s);
+ const s=section('Effective-dated salary structure'),person=chooser('Employee',data.people),policy=field('Payroll policy','select','',[['','Choose payroll policy'],...data.policies.map(p=>[p.id,p.name+' · '+p.effective])]),date=field('Effective date','date',schoolDate().slice(0,7)+'-01'),basic=field('Monthly basic salary','number',0),allowance=field('Monthly allowances','number',0),deduction=field('Monthly fixed deductions','number',0);fields(s,[person,policy,date,basic,allowance,deduction]);s.append(btn('Save salary structure',async()=>{await call('structureSave',{userId:person.v(),policyId:policy.v(),effective:date.v(),basic:basic.v(),allowance:allowance.v(),fixedDeduction:deduction.v()});status('employee','Effective-dated structure saved');}));root.append(c,s);
 }
 async function resignation(root){
  const c=section('Resignation Application'),date=field('Application date','date',schoolDate()),last=field('Proposed last working date','date',schoolDate()),why=field('Reason','textarea'),message=field('Additional message (optional)','textarea');fields(c,[date,last,why,message]);c.append(N('p','Private document only. It is not submitted to the school and does not change your employment status.','ins-note'),btn('Preview resignation',async()=>{if(!why.v().trim()||last.v()<date.v())throw Error('Enter reason and valid dates');const d=await call('resignation'),rows=[['Date',date.v()],['To','The Principal, '+d.school.name],['Subject','Resignation application'],['Employee',d.person.name+' ('+d.person.id+')'],['Designation / department',d.person.role+' / '+d.person.department],['Proposed last working date',last.v()],['Application','Respected Sir/Madam,\nI hereby submit my resignation for the following reason: '+why.v()+'\n'+message.v()+'\nKindly accept my resignation with effect from the proposed last working date.\nYours faithfully,\n'+d.person.name]];

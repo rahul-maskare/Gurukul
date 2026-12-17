@@ -541,6 +541,26 @@ Save scoring policy|अंक नीति सहेजें
 Breakdown|विस्तृत विवरण
 Retry leaderboard|रैंक सूची फिर लोड करें
 Not available|उपलब्ध नहीं
+TV Analytical Dashboard|टीवी विश्लेषण डैशबोर्ड
+Fixed screen · Today's aggregate attendance|स्थिर स्क्रीन · आज की कुल उपस्थिति
+Full screen|पूर्ण स्क्रीन
+Exit display|डिस्प्ले से बाहर
+Class-wise student attendance|कक्षावार विद्यार्थी उपस्थिति
+Aggregate attendance only · India Standard Time|केवल कुल उपस्थिति · भारतीय मानक समय
+Display-only account|केवल डिस्प्ले खाता
+Choose registered staff|पंजीकृत कर्मचारी चुनें
+Choose module|मॉड्यूल चुनें
+Choose selected users|चुने हुए उपयोगकर्ता चुनें
+Find selected users|उपयोगकर्ता खोजें
+No matching users|कोई उपयोगकर्ता नहीं मिला
+Loading permissions…|अनुमतियाँ लोड हो रही हैं…
+Choose a user and module|उपयोगकर्ता और मॉड्यूल चुनें
+Total|कुल
+Holiday / weekly off|अवकाश / साप्ताहिक छुट्टी
+Conflict|विरोधाभासी रिकॉर्ड
+Today’s attendance|आज की उपस्थिति
+No class attendance in your authorized scope|आपके अधिकृत दायरे में कक्षा उपस्थिति नहीं है
+Waiting for admin to enable TV access|टीवी पहुँच के लिए व्यवस्थापक की अनुमति की प्रतीक्षा
 Refresh school data|विद्यालय का डेटा रीफ़्रेश करें
 The last sync is delayed. Check the connection before relying on current totals.|पिछला सिंक देर से हुआ है। वर्तमान आँकड़े देखने से पहले कनेक्शन जाँचें।
 View sync status|सिंक स्थिति देखें

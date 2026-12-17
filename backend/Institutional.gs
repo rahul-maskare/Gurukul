@@ -3,11 +3,11 @@ const INS_HEAD=['ID','UpdatedAt','Record_JSON'];
 const INS_TABLES=['Module_Registry','User_Module_Permissions','Payroll_Policies','Salary_Structures','Payroll_Records','Responsibilities','Performance_Rules','Performance_Scores','Employee_Awards','Institution_Job_Log'];
 const INS_MODULES={
  attendance:'Attendance Management',students:'Student Management',admission:'Admission Management',classes:'Class Management',cards:'ID Card Management',users:'User Management',reports:'Reports',exam:'Exam Management',marks:'Marks Management',timetable:'Timetable Management',permissions:'Module & Permission Management',settings:'School Settings',
- payroll:'Employee & Payroll Management',salary:'Salary History / My Salary',resignation:'Resignation Application',analytics:'Analytical Dashboard',performance:'Performance & Recognition',tasks:'Responsibilities'
+ payroll:'Employee & Payroll Management',salary:'Salary History / My Salary',resignation:'Resignation Application',analytics:'Analytical Dashboard',tv_display:'TV Analytical Dashboard',performance:'Performance & Recognition',tasks:'Responsibilities'
 };
 const INS_EXAM_TABS={dashboard:'Examination dashboard',sessions:'Academic sessions',subjects:'Subjects',classes:'Class subject setup',exams:'Examination setup',syllabus:'Syllabus / papers',timetable:'Timetable',attendance:'Examination attendance',marks:'Marks entry',grading:'Grading',assessments:'Co-scholastic assessment',results:'Results',annual:'Annual results',supplementary:'Supplementary exam',merit:'Merit list',admit:'Admit cards',seating:'Seating',invigilation:'Invigilation',marksheet:'Marksheets',reports:'Examination reports',intelligence:'Academic intelligence',permissions:'Exam permissions',automation:'Exam automation',history:'Exam history'};
 for(const [k,label] of Object.entries(INS_EXAM_TABS))INS_MODULES['exam_'+k]=label;
-const INS_NEW=['payroll','salary','resignation','analytics','performance','tasks'];
+const INS_NEW=['payroll','salary','resignation','analytics','tv_display','performance','tasks'];
 const INS_ACTIONS=['view','create','update','delete','print','export','finalize','settings'];
 const INS_SCOPES=['own','assigned','department','selected','institution'];
 const INS_REQUEST_CACHE=new WeakMap();
@@ -53,23 +53,45 @@ function initializeInstitutionalV4(){
  const lock=LockService.getScriptLock();lock.waitLock(30000);
  try{for(const t of INS_TABLES){const s=sheet(t,INS_HEAD),h=s.getRange(1,1,1,3).getDisplayValues()[0];if(h.join('|')!==INS_HEAD.join('|'))throw Error('Existing sheet header conflict: '+t);}return 'Institutional tables ready; no existing records changed';}finally{lock.releaseLock();}
 }
-// Editor-only setup. No default password, no password returned or written to logs.
-// If script properties UI is read-only, the bound spreadsheet prompt offers another path.
+// Editor-only setup. No default password or plaintext credential in source/logs.
+// The legacy property or a bound spreadsheet dialog is still supported.
 function insDeveloperSetupSecret_(){
  let secret=props().getProperty('GURUKUL_DEVELOPER_SETUP_SECRET');
- if(!secret){const ui=SpreadsheetApp.getUi(),answer=ui.prompt('Developer credential','Enter a unique random password of at least 24 characters from your password manager. It is not logged.',ui.ButtonSet.OK_CANCEL);if(answer.getSelectedButton()!==ui.Button.OK)throw Error('Credential setup cancelled');secret=answer.getResponseText();}
+ if(!secret){
+  let ui,answer;
+  try{ui=SpreadsheetApp.getUi();answer=ui.prompt('Developer credential','Enter a unique random password of at least 24 characters from your password manager. It is not logged.',ui.ButtonSet.OK_CANCEL);}
+  catch(_){throw Error('No spreadsheet dialog is available in this execution context. Use the offline Gurukul Developer Setup generator and run its one-time hashed-credential helper in the Apps Script editor, or set the temporary GURUKUL_DEVELOPER_SETUP_SECRET property.');}
+  if(answer.getSelectedButton()!==ui.Button.OK)throw Error('Credential setup cancelled');
+  secret=answer.getResponseText();
+ }
  if(typeof secret!=='string'||secret.length<24||secret.length>256||secret.trim()!==secret||new Set(secret).size<12)throw Error('Choose a unique random password of 24–256 characters');
  return secret;
 }
+// Private script-editor helper. Not an API action or browser-callable endpoint.
+// Only accept the existing salted digest format; credential generation stays offline.
+function insApplyDeveloperHash_(digest,rotate){
+ if(typeof digest!=='string'||!/^[a-f0-9]{8}:[a-f0-9]{64}$/.test(digest)||typeof rotate!=='boolean')throw Error('Invalid developer setup digest or operation');
+ const lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  const existing=insDeveloper_();
+  if(rotate&&!existing)throw Error('Provision developer first');
+  if(!rotate&&existing)throw Error('Developer already provisioned; use owner-only rotation');
+  if(!rotate&&users().some(x=>x.UserID.toUpperCase()==='DEVELOPER'))throw Error('Reserved DEVELOPER ID conflicts with an existing user. Contact script owner.');
+  if(rotate&&existing.PasswordHash===digest)throw Error('Generate a new developer credential for rotation');
+  props().setProperty('GURUKUL_DEVELOPER_HASH',digest);
+  props().deleteProperty('GURUKUL_DEVELOPER_SETUP_SECRET');
+  return rotate?'Developer password rotated; prior developer sessions revoked':'Developer account provisioned; use the password saved from the setup generator';
+ }finally{lock.releaseLock();}
+}
 function provisionGurukulDeveloper(){
  if(insDeveloper_())throw Error('Developer already provisioned; use owner-only rotation');
- const secret=insDeveloperSetupSecret_(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{if(insDeveloper_())throw Error('Developer already provisioned');if(users().some(x=>x.UserID.toUpperCase()==='DEVELOPER'))throw Error('Reserved DEVELOPER ID conflicts with an existing user. Contact script owner.');
- props().setProperty('GURUKUL_DEVELOPER_HASH',hash(secret));props().deleteProperty('GURUKUL_DEVELOPER_SETUP_SECRET');return 'Developer account provisioned; use the password you supplied';}finally{lock.releaseLock();}
+ const secret=insDeveloperSetupSecret_();
+ insApplyDeveloperHash_(hash(secret),false);
+ return 'Developer account provisioned; use the password you supplied';
 }
 function rotateGurukulDeveloper(){
- if(!insDeveloper_())throw Error('Provision developer first');const secret=insDeveloperSetupSecret_(),lock=LockService.getScriptLock();lock.waitLock(30000);
- try{if(!insDeveloper_())throw Error('Developer not provisioned');props().setProperty('GURUKUL_DEVELOPER_HASH',hash(secret));props().deleteProperty('GURUKUL_DEVELOPER_SETUP_SECRET');return 'Prior developer sessions revoked';}finally{lock.releaseLock();}
+ if(!insDeveloper_())throw Error('Provision developer first');
+ return insApplyDeveloperHash_(hash(insDeveloperSetupSecret_()),true);
 }
 function insRelease_(){
  const cache=insCache_();if(cache?.has(':release'))return cache.get(':release');
@@ -80,7 +102,10 @@ function insRelease_(){
  if(cache)cache.set(':release',map);return map;
 }
 function insGrant_(u){const cache=insCache_();let map=cache?.get(':grants');if(!map){map=new Map(insRows_('User_Module_Permissions').map(r=>[r.id,r.modules]));if(cache)cache.set(':grants',map);}return map.get(u.UserID)||{};}
+function insDisplayOnly_(u){return insStaff_(u)&&insGrant_(u).tv_display?.displayOnly===true;}
 function insAllowed_(u,module,action='view'){
+ if(insDisplayOnly_(u)&&module!=='tv_display')return false;
+ if(module==='tv_display'&&action!=='view')return false;
  if(!Object.prototype.hasOwnProperty.call(INS_MODULES,module)||!insRelease_()[module])return false;
  if(u.Role==='DEVELOPER')return false;
  if(u.Role==='ADMIN')return true;
@@ -90,15 +115,15 @@ function insAllowed_(u,module,action='view'){
  return insStaff_(u)&&g?.enabled===true&&Array.isArray(g.actions)&&g.actions.includes(action);
 }
 function insAccess_(u){
- const released=insRelease_(),grants=insGrant_(u),modules={};
+ const released=insRelease_(),grants=insGrant_(u),modules={},displayOnly=insDisplayOnly_(u);
  for(const key of Object.keys(INS_MODULES)){
   const g=grants[key],allowed=u.Role==='ADMIN'||u.Role!=='DEVELOPER'&&(!INS_NEW.includes(key)?g?.enabled!==false:insStaff_(u)&&g?.enabled===true&&g.actions.includes('view'));
-  modules[key]=!!released[key]&&!!allowed;
+  modules[key]=!!released[key]&&!!allowed&&(!displayOnly||key==='tv_display');
  }
- const capabilities=Object.fromEntries(Object.keys(INS_MODULES).filter(k=>modules[k]).map(k=>[k,u.Role==='ADMIN'?INS_ACTIONS:grants[k]?.actions||INS_ACTIONS]));
- return {modules,capabilities,developer:u.Role==='DEVELOPER',released:u.Role==='DEVELOPER'||u.Role==='ADMIN'?released:undefined};
+ const capabilities=Object.fromEntries(Object.keys(INS_MODULES).filter(k=>modules[k]).map(k=>[k,k==='tv_display'?['view']:u.Role==='ADMIN'?INS_ACTIONS:grants[k]?.actions||INS_ACTIONS]));
+ return {modules,capabilities,displayOnly,developer:u.Role==='DEVELOPER',released:u.Role==='DEVELOPER'||u.Role==='ADMIN'?released:undefined};
 }
-function insClientPerms_(u){const p=perms(u),institution=insAccess_(u);
+function insClientPerms_(u){const p=insDisplayOnly_(u)?{}:perms(u),institution=insAccess_(u);
  if(u.Role!=='ADMIN')for(const [action,module] of Object.entries(INS_LEGACY))if(!institution.modules[module]&&!(action==='studentList'&&institution.modules.cards))p['deny_'+action]=true;
  return {...p,institution};}
 function insRequire_(u,module,action='view'){if(!insAllowed_(u,module,action))throw Error(INS_MODULES[module]+' is not released or permission is denied');}
@@ -110,6 +135,7 @@ function insLegacyAction_(q){
  return 'update';
 }
 function insGateRoute_(u,q){
+ if(insDisplayOnly_(u)&&!['session','bootstrap','institution'].includes(q.action))throw Error('Display-only account: operation not permitted');
  if(u.Role==='DEVELOPER'&&!['session','bootstrap','institution'].includes(q.action))throw Error('Developer account is for release and software controls. Use authorized institutional account for school records.');
  if(q.action==='people')return; // limited shared selector: directory redaction in insDirectory_.
  const m=q.action==='studentList'&&!insAllowed_(u,'students','view')&&insAllowed_(u,'cards','print')?'cards':INS_LEGACY[q.action];if(m){insRequire_(u,m,q.action==='exam'?'view':insLegacyAction_(q));if(u.Role!=='ADMIN'&&insGrant_(u)[m]){
@@ -125,7 +151,7 @@ function insExamAllowed_(u,action){
  return insAllowed_(u,'exam','view')&&insAllowed_(u,insExamModule_(action),op)&&Object.entries(EX3_TABS).some(([tab,actions])=>actions.includes(action)&&insAllowed_(u,'exam_'+tab,'view'));
 }
 function insDirectory_(u,dir){
- if(u.Role==='DEVELOPER')return {users:[],classes:[]};
+ if(u.Role==='DEVELOPER'||insDisplayOnly_(u))return {users:[],classes:[]};
  const m=insAccess_(u).modules,staff=m.users||m.permissions||m.attendance||m.reports,student=m.students||m.admission||m.classes||m.cards||m.attendance||m.reports;
  return {users:dir.users.filter(x=>x.role==='STUDENT'?student:staff||x.id===u.UserID).map(x=>m.users?x:{id:x.id,name:x.name,role:x.role,classes:x.classes,on:x.on}),classes:student||m.exam?dir.classes:[]};
 }
@@ -151,13 +177,14 @@ function insSaveGrant_(u,q){
  const key=q.module;if(!Object.prototype.hasOwnProperty.call(INS_MODULES,key))throw Error('Unknown module');if(q.enabled!==true&&q.enabled!==false)throw Error('Choose enabled or disabled');
  if(q.enabled&&!insRelease_()[key])throw Error('Developer has not released this module');
  const actions=ex3List_(q.actions,'actions',8);if(actions.some(a=>!INS_ACTIONS.includes(a)))throw Error('Invalid action');if(q.enabled&&!actions.includes('view'))throw Error('View permission is required');
+ if(key==='tv_display'&&(actions.some(a=>a!=='view')||typeof q.displayOnly!=='boolean'))throw Error('TV dashboard is view-only; choose the dedicated display setting');
  const scope=q.scope;if(!INS_SCOPES.includes(scope))throw Error('Invalid scope');if(!INS_NEW.includes(key)&&scope!=='assigned')throw Error('Existing modules retain their existing role/assignment scope. Choose Assigned');
  const selected=scope==='selected'?ex3List_(q.selected,'selected users',100):[];
  if(scope==='selected'&&(!selected.length||selected.some(id=>!users().some(x=>x.UserID===id))))throw Error('Select valid users');
  // Existing modules retain their underlying role/action/scope checks; explicit module controls are an additional restriction.
  // New payroll settings, finalization and employee salary write operations are admin-only.
  if(['payroll','salary','resignation','performance','analytics'].includes(key)&&actions.some(a=>!['view','print','export'].includes(a)))throw Error('Staff grants for this module are read/print/export only');
- const old=insGet_('User_Module_Permissions',target.UserID),modules={...(old?.modules||{}),[key]:{enabled:q.enabled,actions,scope,selected}};insWrite_('User_Module_Permissions',{...old,id:target.UserID,modules,actor:u.UserID});audit(u,'MODULE_GRANT',target.UserID+' '+key+' '+q.enabled);return {saved:true};
+ const old=insGet_('User_Module_Permissions',target.UserID),modules={...(old?.modules||{}),[key]:{enabled:q.enabled,actions,scope,selected,...(key==='tv_display'?{displayOnly:q.displayOnly}:{})}};insWrite_('User_Module_Permissions',{...old,id:target.UserID,modules,actor:u.UserID});audit(u,'MODULE_GRANT',target.UserID+' '+key+' '+q.enabled);return {saved:true};
 }
 function insDayList_(start,end){
  const a=insDate_(start,'start date'),b=insDate_(end,'end date');if(a>b||b>fmt('yyyy-MM-dd')||Date.parse(b)-Date.parse(a)>366*86400000)throw Error('Choose a valid past/current range of up to 367 days');
@@ -185,10 +212,10 @@ function insPeriod_(q){
  const now=fmt('yyyy-MM-dd');if(q.start||q.end)return insDayList_(q.start,q.end);
  return [now];
 }
-function insAttendance_(actor,q){
- insRequire_(actor,'analytics');if(!insRelease_().attendance)throw Error('Attendance module is not released');
+function insAttendance_(actor,q,module='analytics'){
+ insRequire_(actor,module);if(!insRelease_().attendance)throw Error('Attendance module is not released');
  const days=insPeriod_(q),hol=new Map(rows('Holidays').map(x=>[x.Date,x.Type])),staffIndex=insAttendanceIndex_(days,'Staff'),studentIndex=insAttendanceIndex_(days,'Students');
- const people=users().filter(x=>x.Active==='TRUE'&&(insStaff_(x)||x.Role==='STUDENT')&&insScope_(actor,'analytics',x)&&(!q.role||q.role===x.Role)&&(!q.kind||q.kind===(x.Role==='STUDENT'?'students':x.Role==='TEACHER'?'teachers':'employees'))&&(!q.department||q.department===x.Class_Or_Dept)&&(!q.unassigned||!x.Class_Or_Dept)&&(!q.userId||q.userId===x.UserID));
+ const people=users().filter(x=>x.Active==='TRUE'&&(insStaff_(x)||x.Role==='STUDENT')&&insScope_(actor,module,x)&&(!q.role||q.role===x.Role)&&(!q.kind||q.kind===(x.Role==='STUDENT'?'students':x.Role==='TEACHER'?'teachers':'employees'))&&(!q.department||q.department===x.Class_Or_Dept)&&(!q.unassigned||!x.Class_Or_Dept)&&(!q.userId||q.userId===x.UserID));
  const groups=new Map(),trend=new Map(),details=[],counts={students:0,teachers:0,employees:0,Present:0,Absent:0,Leave:0,'Half-Day':0,'Comp-off':0,Holiday:0,'Week Off':0,Pending:0,Conflict:0,late:0,hours:0};
  const count=()=>({Present:0,Absent:0,Leave:0,'Half-Day':0,'Comp-off':0,Holiday:0,'Week Off':0,Pending:0,Conflict:0,late:0,hours:0});
  for(const d of days)trend.set(d,{date:d,...count()});
@@ -200,10 +227,16 @@ function insAttendance_(actor,q){
   for(const d of days){const r=idx.get(p.UserID+'|'+d),status=insState_(r,insOff_(d,hol)),late=status==='Present'&&String(r?.Remarks||'').includes('(Late)'),hours=insHours_(r)||0;
    for(const item of [counts,group,trend.get(d),personal,breakdown[kind]]){item[status]=(item[status]||0)+1;if(late)item.late++;item.hours+=hours;}
   }
-  details.push({...personal,...(days.length===1?{status:insState_(idx.get(p.UserID+'|'+days[0]),insOff_(days[0],hol)),in:idx.get(p.UserID+'|'+days[0])?.['In Time']||'',out:idx.get(p.UserID+'|'+days[0])?.['Out Time']||''}:{})});
+  if(q.detail===true)details.push({...personal,...(days.length===1?{status:insState_(idx.get(p.UserID+'|'+days[0]),insOff_(days[0],hol)),in:idx.get(p.UserID+'|'+days[0])?.['In Time']||'',out:idx.get(p.UserID+'|'+days[0])?.['Out Time']||''}:{})});
  }
- const filterOptions=[...new Set(users().filter(x=>x.Active==='TRUE'&&insScope_(actor,'analytics',x)&&x.Class_Or_Dept).map(x=>x.Class_Or_Dept))].sort();
- return {date:fmt('yyyy-MM-dd'),time:fmt('hh:mm a'),start:days[0],end:days[days.length-1],counts,breakdown,groups:[...groups.values()],trend:[...trend.values()],filterOptions,total:details.length,details:q.detail===true?details.slice(Math.max(0,Number(q.offset)||0),Math.max(0,Number(q.offset)||0)+50):[],note:'Historical attendance aggregates use the current active authorized roster; missing records remain pending.'};
+ const filterOptions=[...new Set(users().filter(x=>x.Active==='TRUE'&&insScope_(actor,module,x)&&x.Class_Or_Dept).map(x=>x.Class_Or_Dept))].sort();
+ return {date:fmt('yyyy-MM-dd'),time:fmt('hh:mm a'),start:days[0],end:days[days.length-1],counts,breakdown,groups:[...groups.values()],trend:[...trend.values()],filterOptions,total:people.length,details:q.detail===true?details.slice(Math.max(0,Number(q.offset)||0),Math.max(0,Number(q.offset)||0)+50):[],note:'Historical attendance aggregates use the current active authorized roster; missing records remain pending.'};
+}
+// A dedicated TV request has no filter, arbitrary period, person record or export data.
+function insTvSummary_(u){
+ const d=insAttendance_(u,{},'tv_display');
+ const project=v=>Object.fromEntries(['Present','Absent','Leave','Half-Day','Comp-off','Holiday','Week Off','Pending','Conflict','late'].map(k=>[k,Number(v[k])||0]));
+ return {date:d.date,time:d.time,school:SCHOOL_NAME,counts:{students:d.counts.students,teachers:d.counts.teachers,employees:d.counts.employees,...project(d.counts)},breakdown:Object.fromEntries(Object.entries(d.breakdown).map(([k,v])=>[k,project(v)])),groups:d.groups.filter(g=>g.kind==='students').map(g=>({name:g.name,people:g.people,...project(g)})).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))};
 }
 function insPolicySave_(u,q){
  insNeedAdmin_(u);insRequire_(u,'payroll','settings');
@@ -437,6 +470,8 @@ function installInstitutionalAutomation(){if(!ScriptApp.getProjectTriggers().som
 function insRoute_(u,q){
  const op=q.op;
  if(op==='access')return insAccess_(u);
+ if(op==='tvSummary')return insTvSummary_(u);
+ if(insDisplayOnly_(u))throw Error('Display-only account: operation not permitted');
  if(op==='releaseList'||op==='releaseSave'){
   if(u.Role!=='DEVELOPER')throw Error('Developer only');const release=insRelease_();
   if(op==='releaseList')return Object.entries(INS_MODULES).map(([id,name])=>({id,name,enabled:release[id],stored:insGet_('Module_Registry',id)?.enabled??!INS_NEW.includes(id)}));
@@ -445,7 +480,7 @@ function insRoute_(u,q){
  }
  if(u.Role==='DEVELOPER')throw Error('Institutional administration requires an authorized school account');
  switch(op){
-  case 'grantUsers':insNeedAdmin_(u);insRequire_(u,'permissions');return {users:users().filter(insStaff_).map(insPerson_),targets:users().filter(x=>x.Role==='STUDENT'||insStaff_(x)).map(insPerson_),modules:Object.entries(INS_MODULES).map(([id,name])=>({id,name,released:insRelease_()[id],isNew:INS_NEW.includes(id)}))};
+  case 'grantUsers':insNeedAdmin_(u);insRequire_(u,'permissions');return {users:users().filter(insStaff_).map(x=>({...insPerson_(x),active:x.Active==='TRUE'})),targets:users().filter(x=>x.Role==='STUDENT'||insStaff_(x)).map(x=>({...insPerson_(x),active:x.Active==='TRUE'})),modules:Object.entries(INS_MODULES).map(([id,name])=>({id,name,released:insRelease_()[id],isNew:INS_NEW.includes(id)}))};
   case 'grantGet':insNeedAdmin_(u);insRequire_(u,'permissions');{const p=users().find(x=>x.UserID===q.userId&&insStaff_(x));if(!p)throw Error('Select valid staff');return insGrant_(p);}
   case 'grantSave':return insSaveGrant_(u,q);
   case 'payrollConfig':insNeedAdmin_(u);insRequire_(u,'payroll','settings');return {people:users().filter(x=>insStaff_(x)&&x.Active==='TRUE').map(insPerson_),policies:insRows_('Payroll_Policies').map(insPublic_),structures:q.userId?insRows_('Salary_Structures').filter(x=>x.userId===q.userId).map(insPublic_):[]};

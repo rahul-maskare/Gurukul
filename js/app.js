@@ -1,15 +1,15 @@
-import {recordChoices,matchesText} from './organization.js?v=3.6';
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.6';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.6';
-import './student-id-print.js?v=3.6';
-import { createSessionRestorer } from './startup.js?v=3.6';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.6';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.6';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.6';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.6';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.6';
-import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.6';
-import './promotion.js?v=3.6';
+import {recordChoices,matchesText} from './organization.js?v=3.7';
+import {receipt,finish,clearReceipt} from './feedback.js?v=3.7';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.7';
+import './student-id-print.js?v=3.7';
+import { createSessionRestorer } from './startup.js?v=3.7';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.7';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.7';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.7';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.7';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.7';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.7';
+import './promotion.js?v=3.7';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -97,6 +97,7 @@ async function enter(u) {
   const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   $('override').elements.date.value = today;
   $('report').elements.month.value = today.slice(0, 7);
+  if(u.perms?.institution?.displayOnly===true){refreshSnapshot().catch(()=>{});return;}
   renderReportUsers();
   // A valid session is enough to open the portal. Populate directory/roster data separately.
   if(u.attendance)renderAttendance(u.attendance);
@@ -506,6 +507,7 @@ addEventListener('snapshotrefresh',e=>{
  if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
  signedInUser.config=v.config;signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
+ if(v.permissions?.institution?.displayOnly===true)return;
  const safeToApply=()=>!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden;
  const apply=()=>{if(signedInUser?.snapshot!==v)return;if(!firstDirectory&&!safeToApply()){pendingDirectory=v;return;}pendingDirectory=null;pickers({snapshot:v,ifChanged:true}).catch(()=>{pendingDirectory=v;});};
  if(firstDirectory)apply();else if(safeToApply()){if(globalThis.GurukulMotion?.isScrolling())GurukulMotion.whenIdle(apply);else apply();}else pendingDirectory=v;

@@ -260,16 +260,16 @@ function login(q) {
   return q.sessionOnly===true?session(u,q):{...session(u,q), snapshot:bootstrap(u)};
 }
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
-function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(u.Role==='ADMIN')keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
+function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(insDisplayOnly_(u))return Object.fromEntries(['ORG_TITLE','BRANCH_NAME'].filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));if(u.Role==='ADMIN')keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
 function session(u,q={}) {
   const body = (Date.now() + (u.Role==='DEVELOPER'?2*3600000:30*86400000)) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
   const c = clientConfig(u), bound=q.deviceBound===true&&['TEACHER','EMPLOYEE'].includes(u.Role);
-  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: insClientPerms_(u), photo: u.Role==='DEVELOPER'?'':staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!insAllowed_(u,'attendance')?null:today(u).row };
+  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: insClientPerms_(u), photo: u.Role==='DEVELOPER'||insDisplayOnly_(u)?'':staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!insAllowed_(u,'attendance')?null:today(u).row };
 }
 
 // Only scoped directory and current attendance metadata; no sensitive profiles or image blobs.
 function bootstrap(u,q={}){
- const p=insClientPerms_(u), admin=u.Role==='ADMIN', directory=insDirectory_(u,people(u)), c=clientConfig(u),m=p.institution.modules;
+ const p=insClientPerms_(u), admin=u.Role==='ADMIN', directory=insDisplayOnly_(u)?{users:[],classes:[]}:insDirectory_(u,people(u)), c=clientConfig(u),m=p.institution.modules;
  const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!m.attendance?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
  if(m.admission&&(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses)))out.admissionClasses=activeClasses();
  if((m.students&&insAllowed_(u,'students','view')||m.cards&&insAllowed_(u,'cards','print'))&&(admin||((canEditStudent(u)||canPrintStudent(u))&&!perms(u).deny_studentList)))out.studentList=studentList(u);

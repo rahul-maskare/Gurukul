@@ -1,4 +1,4 @@
-import {requestHealth} from './api.js?v=3.6';
+import {requestHealth} from './api.js?v=3.7';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
 function navState(){

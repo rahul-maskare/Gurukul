@@ -15,7 +15,7 @@ export function matchesText(query,...values){
 export function toolGroup(id,tab,modal){
  if(['mine','class','reports'].includes(tab)||['m-override','m-holiday'].includes(modal))return 'Attendance';
  if(tab==='exam')return 'Academics';
- if(tab==='analytics')return 'Analytics';
+ if(tab==='analytics'||tab==='tv')return 'Analytics';
  if(tab==='employee')return 'Staff & access';
  if(tab==='permissions'||tab==='developer')return 'School settings';
  if(['admissionTile','studentManageTile','studentBulkTile','promotionTile'].includes(id)||['m-pupil','m-promote','m-directory'].includes(modal))return 'Student records';
