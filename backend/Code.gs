@@ -190,11 +190,12 @@ function route(q) {
     case 'attendanceGet': admin(); return attendanceGet(u,q);
     case 'studentAdminUpdate': admin(); return studentAdminUpdate(u,q);
     case 'roster': return roster(u, q);
+    case 'promote': return promoteClass(u,q);
     case 'mark': return mark(u, q);
     case 'session': return q.sessionOnly===true?session(u,q):{...session(u,q), snapshot:bootstrap(u)};
     case 'status': return today(u).row;
     case 'checkin': return checkin(u, q);
-    case 'checkout': return checkout(u);
+    case 'checkout': return checkout(u,q);
     case 'leave': return leave(u, q);
     case 'report': return q.type === 'yearly' ? yearlyReport(u,q) : report(u, q);
     case 'studentList': return studentList(u);
@@ -247,7 +248,7 @@ function bootstrap(u){
  const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','STUDENT','PARENT'].includes(u.Role)?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
  if(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses))out.admissionClasses=activeClasses();
  if(admin||((canEditStudent(u)||canPrintStudent(u))&&!p.deny_studentList))out.studentList=studentList(u);
- if((admin||u.Role==='TEACHER'&&p.can_mark_student_attendance!==false)&&!p.deny_roster&&!p.deny_mark){for(const cls of directory.classes)out.rosters[cls]=roster(u,{cls});}
+ if(canRollCall(u)){for(const cls of attendanceClasses(u))out.rosters[cls]=roster(u,{cls});}
  return out;
 }
 function today(u) {
@@ -260,35 +261,53 @@ function distance(a, b, c, d) {
   const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
   return 12742000 * Math.asin(Math.sqrt(h));
 }
+// One server-side location policy for staff check-in/out and student roll call.
+function attendanceProof(u,q,allowAdmin=false){
+  if(allowAdmin&&u.Role==='ADMIN')return {mode:'Admin',distance:null};
+  if(['ADMIN','STUDENT','PARENT'].includes(u.Role))throw Error('Attendance is restricted to eligible staff');
+  const p=perms(u);
+  if(q.remote===true){
+    if(p.MANUAL_REMOTE!==true)throw Error('Remote attendance permission required');
+    return {mode:'Remote',distance:null};
+  }
+  // Both clients attach the original GPS fix epoch on every attendance write.
+  const {lat,lng,accuracy,fixAt}=q;
+  if(![lat,lng,accuracy].every(Number.isFinite)||lat < -90||lat > 90||lng < -180||lng > 180||accuracy<0)throw Error('Invalid or missing location. Enable GPS and retry.');
+  if(q.mock===true)throw Error('Mock location is not allowed');
+  if(!Number.isFinite(fixAt)||Date.now()-fixAt>120000||fixAt-Date.now()>30000)throw Error('Location expired. Obtain a fresh GPS fix.');
+  const c=config(),raw=[c.TARGET_LAT,c.TARGET_LNG,c.RADIUS_METERS];
+  if(raw.some(v=>v==null||String(v).trim()===''))throw Error('Invalid school geofence configuration. Contact admin.');
+  const [targetLat,targetLng,radius]=raw.map(Number);
+  if(![targetLat,targetLng,radius].every(Number.isFinite)||Math.abs(targetLat)>90||Math.abs(targetLng)>180||radius<=0)throw Error('Invalid school geofence configuration. Contact admin.');
+  const d=distance(lat,lng,targetLat,targetLng);
+  if(!Number.isFinite(d)||d>radius||accuracy>150||d+accuracy>radius)throw Error('Outside geofence or insufficient GPS accuracy: '+Math.round(d)+' m away, accuracy '+Math.round(accuracy)+' m. Move inside the school area and retry.');
+  return {mode:'Geofence',distance:Math.round(d)};
+}
+function attendanceAudit(proof){return proof.mode+(proof.distance===null?'':' ('+proof.distance+' m)');}
 function checkin(u, q) {
-  if (['ADMIN', 'STUDENT', 'PARENT'].includes(u.Role)) throw Error('Students and parents do not check in');
-  const c = config(), t = today(u), remote = perms(u).MANUAL_REMOTE === true;
-  if (t.row['In Time'] || t.row['Out Time']) throw Error('Already checked in today');
-  if (['Absent','Comp-off','Half-Day','Leave'].includes(t.row.Mode)) throw Error('Leave already recorded. Ask admin to correct attendance.');
-  const located = [q.lat, q.lng, q.accuracy].every(Number.isFinite);
-  if (!located || q.lat < -90 || q.lat > 90 || q.lng < -180 || q.lng > 180 || q.accuracy < 0) throw Error('Invalid or missing location');
-  const [targetLat,targetLng,radius] = [c.TARGET_LAT,c.TARGET_LNG,c.RADIUS_METERS].map(Number);
-  if (![targetLat,targetLng,radius].every(Number.isFinite) || Math.abs(targetLat)>90 || Math.abs(targetLng)>180 || radius<=0) throw Error('Invalid school geofence configuration. Contact admin.');
-  const d = distance(q.lat, q.lng, targetLat, targetLng);
-  if (!remote && (q.accuracy > 150 || d > Number(c.RADIUS_METERS)))
-    throw Error('Outside geofence: ' + Math.round(d) + ' m away, GPS accuracy ' + Math.round(q.accuracy) + ' m');
-  const [h, m] = c.SHIFT_START.split(':').map(Number);
-  const late = Number(fmt('H')) * 60 + Number(fmt('m')) > h * 60 + m + Number(c.GRACE_MINS);
-  Object.assign(t.row, { 'In Time': fmt('hh:mm a'), Mode: remote ? 'Remote' : 'Geofence', Remarks: late ? 'Present (Late)' : 'Present', 'Verified Distance (m)': located ? Math.round(d) : '' });
-  save(t.tab, STAFF, t.row);
-  audit(u,'CHECK_IN',t.row.Date); return {message:'Checked in at '+t.row['In Time'],attendance:t.row};
+  if (['ADMIN','STUDENT','PARENT'].includes(u.Role)) throw Error('Personal attendance is restricted to eligible staff');
+  const c=config(),t=today(u);
+  if(t.row['In Time']||t.row['Out Time'])throw Error('Already checked in today');
+  if(['Absent','Comp-off','Half-Day','Leave'].includes(t.row.Mode))throw Error('Leave already recorded. Ask admin to correct attendance.');
+  const proof=attendanceProof(u,q);
+  const [h,m]=c.SHIFT_START.split(':').map(Number);
+  const late=Number(fmt('H'))*60+Number(fmt('m'))>h*60+m+Number(c.GRACE_MINS);
+  Object.assign(t.row,{'In Time':fmt('hh:mm a'),Mode:proof.mode,Remarks:late?'Present (Late)':'Present','Verified Distance (m)':proof.distance===null?'':proof.distance});
+  save(t.tab,STAFF,t.row);
+  audit(u,'CHECK_IN',t.row.Date+' '+attendanceAudit(proof));return {message:'Checked in at '+t.row['In Time']+' ('+proof.mode+')',attendance:t.row};
 }
 const mins = s => { const [, h, m, p] = s.match(/(\d+):(\d+) (\w+)/); return (h % 12 + (p === 'PM' ? 12 : 0)) * 60 + Number(m); };
-function checkout(u) {
+function checkout(u,q={}) {
   if (['ADMIN','STUDENT','PARENT'].includes(u.Role)) throw Error('Personal attendance is disabled for this role');
   const t = today(u), r = t.row;
   if (!r['In Time'] || r['Out Time']) throw Error('No open check-in today');
   if (['Absent','Comp-off','Leave'].includes(r.Mode)) throw Error('Leave is already recorded');
+  const proof=attendanceProof(u,q);
   r['Out Time'] = fmt('hh:mm a');
   if(mins(r['Out Time'])<mins(r['In Time']))throw Error('Checkout precedes check-in; ask admin to correct attendance');
   r['Total Hours'] = ((mins(r['Out Time']) - mins(r['In Time'])) / 60).toFixed(2);
   save(t.tab, STAFF, r);
-  audit(u,'CHECK_OUT',r.Date); return {message:'Checked out at '+r['Out Time'],attendance:r};
+  audit(u,'CHECK_OUT',r.Date+' '+attendanceAudit(proof)); return {message:'Checked out at '+r['Out Time']+' ('+proof.mode+')',attendance:r};
 }
 function leave(u, q) {
   if (u.Role === 'ADMIN') throw Error('Administrator attendance is disabled');
@@ -426,9 +445,15 @@ function setConfig(a, q) {
 
 const STUDENT = ['Date','Day','Class','StudentID','StudentName','Status','MarkedBy_Teacher','Remarks'];
 const classes = u => [...new Set(String(u.Class_Or_Dept || '').split(',').map(x => x.trim()).filter(Boolean).concat(u.Role==='TEACHER'?activeTemporary().filter(r=>r.TeacherID===u.UserID).map(r=>r.Class):[]))];
+function canRollCall(u){
+ if(u.Role==='ADMIN')return true;
+ const p=perms(u);
+ return ['TEACHER','EMPLOYEE'].includes(u.Role)&&p.can_mark_student_attendance===true&&!p.deny_roster&&!p.deny_mark;
+}
+function attendanceClasses(u){return u.Role==='ADMIN'?activeClasses():activeClasses().filter(c=>classes(u).includes(c));}
 function classList(u, cls) {
-  const allowed = u.Role === 'ADMIN' || (u.Role === 'TEACHER' && classes(u).includes(cls) && perms(u).can_mark_student_attendance !== false);
-  if (!allowed || !activeClasses().includes(cls)) throw Error('You are not assigned to this class');
+  if(!canRollCall(u))throw Error('Student attendance permission required');
+  if(!attendanceClasses(u).includes(cls))throw Error('You are not assigned to this class');
   return users().filter(x => x.Role === 'STUDENT' && x.Active === 'TRUE' && x.Class_Or_Dept === cls);
 }
 function roster(u, q) {
@@ -443,7 +468,8 @@ function mark(u, q) {
   const list = classList(u, q.cls), date = fmt('yyyy-MM-dd'), tab = monthTab('Students', new Date());
   const done = rows(tab, STUDENT).filter(r => r.Date === date);
   let saved = 0, failed = 0;
-  if(!Array.isArray(q.marks)||!q.marks.length||new Set(q.marks.map(m=>m.id)).size!==q.marks.length||q.marks.some(m=>!list.some(s=>s.UserID===m.id)||!['Present','Absent','Leave'].includes(m.status))) throw Error('Invalid or duplicate attendance entries');
+  if(!Array.isArray(q.marks)||!q.marks.length||q.marks.some(m=>!m||typeof m!=='object'||typeof m.id!=='string'||m.remarks!=null&&(typeof m.remarks!=='string'||m.remarks.length>300))||new Set(q.marks.map(m=>m.id)).size!==q.marks.length||q.marks.some(m=>!list.some(s=>s.UserID===m.id)||!['Present','Absent','Leave'].includes(m.status))) throw Error('Invalid or duplicate attendance entries');
+  const proof=attendanceProof(u,q,true);
   (q.marks || []).forEach(m => {
     const s = list.find(x => x.UserID === m.id);
     if (!s || !['Present','Absent','Leave'].includes(m.status)) return;
@@ -454,8 +480,8 @@ function mark(u, q) {
     saved++;
     if (alert) try { MailApp.sendEmail(s.Email, 'Absence: ' + s.FullName, s.FullName + ' was marked absent on ' + fmt('dd-MM-yyyy') + '.'); } catch (e) { failed++; }
   });
-  audit(u, 'ROLL_CALL', q.cls + ' ' + saved);
-  return saved + ' students saved' + (failed ? ', ' + failed + ' parent emails failed' : '');
+  audit(u, 'ROLL_CALL', q.cls + ' ' + saved+' '+attendanceAudit(proof));
+  return saved + ' students saved ('+proof.mode+')' + (failed ? ', ' + failed + ' parent emails failed' : '');
 }
 const CLASS_HEAD=['ClassID','Name','Active'];
 function classRecords(){const key='Classes|Class_Master';let list=rows(key,CLASS_HEAD);if(!list.length){[1,2,3,4,5,6,7,8].forEach(n=>save(key,CLASS_HEAD,{ClassID:Utilities.getUuid(),Name:'Class '+n,Active:'TRUE'}));list=rows(key,CLASS_HEAD);}return list;}
@@ -466,7 +492,7 @@ const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : S
 function people(u) {
   const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports===true;
   const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
-  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:legacyPhoto(x.PhotoUrl),hasPhoto:!!x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : own };
+  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:legacyPhoto(x.PhotoUrl),hasPhoto:!!x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : activeClasses().filter(c=>own.includes(c)) };
 }
 function importUsers(a, q) {
   const all = users(), skipped = [], created = [];
@@ -529,9 +555,9 @@ function override(a, q) {
   return 'Attendance updated';
 }
 
-const PERMS = ['can_admit_students','can_mark_student_attendance','can_edit_student_profiles','can_view_sensitive_students','can_print_student_cards','can_print_all_reports','MANUAL_REMOTE'];
+const PERMS = ['can_admit_students','can_mark_student_attendance','can_edit_student_profiles','can_view_sensitive_students','can_print_student_cards','can_print_all_reports','MANUAL_REMOTE','can_promote_students'];
 const perms = u => { try { const p = JSON.parse(u.Permissions_JSON || '{}'); if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error(); return p; } catch(e) { throw Error('Invalid permissions. Contact administrator.'); } };
-const ACTION_RULES = ["studentList","studentDetail","studentPatch","studentCard","admissionClasses", "admissionGet", "admitStudent", "checkin", "checkout", "classManage", "config", "holiday", "import", "leave", "mark", "override", "people", "perms", "report", "resetDevice", "roster", "saveUser", "session", "status"];
+const ACTION_RULES = ["studentList","studentDetail","studentPatch","studentCard","admissionClasses", "admissionGet", "admitStudent", "checkin", "checkout", "classManage", "config", "holiday", "import", "leave", "mark", "override", "people", "perms", "promote", "report", "resetDevice", "roster", "saveUser", "session", "status"];
 
 function enforceAction(u,q) {
  if(u.Role === 'ADMIN') return;
@@ -547,10 +573,10 @@ function permissions(a, q) {
   if (q.load) return perms(u);
   if (u.Role === "ADMIN") throw Error("Administrator permissions cannot be restricted here");
   const p = perms(u);
-  PERMS.forEach(k => p[k] = q[k] === 'on');
+  PERMS.forEach(k => {if(k==='can_promote_students'&&!(q.positivePermissions===true&&q.access&&typeof q.access[k]==='boolean')&&!Object.prototype.hasOwnProperty.call(q,k))return;p[k]=q[k]==='on'||(q.positivePermissions===true&&q.access?.[k]===true);});
   if(q.positivePermissions===true && q.access && typeof q.access==='object'){
     ACTION_RULES.forEach(k=>{const key='allow_'+k;if(typeof q.access[key]!=='boolean')return;if(q.access[key])delete p['deny_'+k];else p['deny_'+k]=true;});
-  }else{ACTION_RULES.forEach(k => { const key='deny_'+k; if(q[key]==='on') p[key]=true; else delete p[key]; });}
+  }else{ACTION_RULES.forEach(k => { const key='deny_'+k; if(k==='promote'&&!Object.prototype.hasOwnProperty.call(q,key))return;if(q[key]==='on') p[key]=true; else delete p[key]; });}
   // Infrastructure access must not prevent users from loading their own session/status.
   delete p.deny_session; delete p.deny_status; delete p.deny_people;
   u.Permissions_JSON = JSON.stringify(p);
@@ -734,4 +760,92 @@ function studentAdminUpdate(a,q){
  const old=u.Class_Or_Dept+' '+u.Active;
  u.Class_Or_Dept=q.classes;u.Active=q.active;save(USERS,HEAD[USERS],u);audit(a,'STUDENT_CLASS_STATUS',u.UserID+' '+old+' -> '+q.classes+' '+q.active+'; '+String(q.reason).slice(0,100));
  return 'Student class/status updated';
+}
+
+// Controlled current-class promotion. Historical attendance and examination
+// enrollment/result records are never modified. One promotion per student
+// per configured school academic session, with a resumable operation receipt.
+const PROMOTION_TAB='Classes|Promotion_History';
+const PROMOTION_HEAD=['OperationID','AcademicSession','StudentID','FromClassID','ToClassID','ActorID','Status','Reason','UpdatedAt','BatchHash'];
+function canPromote(u){
+ if(u.Role==='ADMIN')return true;
+ const p=perms(u);
+ return ['TEACHER','EMPLOYEE'].includes(u.Role)&&p.can_promote_students===true&&!p.deny_promote;
+}
+function promotionSources(u,active){
+ if(u.Role==='ADMIN')return active;
+ // Temporary teaching coverage is not authorization for permanent promotion.
+ const assigned=String(u.Class_Or_Dept||'').split(',').map(v=>v.trim()).filter(Boolean);
+ return active.filter(c=>assigned.includes(c.Name));
+}
+function promoteClass(u,q){
+ if(!canPromote(u))throw Error('Class promotion permission required');
+ const active=classRecords().filter(c=>c.Active==='TRUE'),sources=promotionSources(u,active),session=currentSession();
+ const fullHistory=rows(PROMOTION_TAB,PROMOTION_HEAD),history=fullHistory.filter(r=>r.AcademicSession===session);
+ const pendingOps=[...new Set(history.filter(r=>r.Status==='PENDING'&&r.ActorID===u.UserID&&sources.some(c=>c.ClassID===r.FromClassID)).map(r=>r.OperationID))];
+ if(q.mode==='meta')return {session,sources:sources.map(c=>({id:c.ClassID,name:c.Name})),targets:active.map(c=>({id:c.ClassID,name:c.Name})),limit:100,pending:pendingOps.map(id=>{const h=history.find(r=>r.OperationID===id);return {id,label:(active.find(c=>c.ClassID===h.FromClassID)?.Name||h.FromClassID)+' → '+(active.find(c=>c.ClassID===h.ToClassID)?.Name||h.ToClassID)};})};
+ if(q.mode==='resume'){
+  if(!pendingOps.includes(q.operationId))throw Error('No pending promotion receipt for this user and session');
+  const batch=history.filter(r=>r.OperationID===q.operationId),h=batch[0],ids=batch.map(r=>r.StudentID);
+  const hash=hmac(JSON.stringify([u.UserID,session,h.FromClassID,h.ToClassID,h.Reason,[...ids].sort()]));
+  if(batch.some(r=>r.ActorID!==u.UserID||r.BatchHash!==hash))throw Error('Incomplete receipt reservation. Contact administrator for reconciliation.');
+  return {session,fromClassId:h.FromClassID,toClassId:h.ToClassID,studentIds:ids,operationId:q.operationId,reason:h.Reason,confirm:true,confirmOccupied:true};
+ }
+ if(!['preview','commit'].includes(q.mode))throw Error('Invalid promotion operation');
+ const from=sources.find(c=>c.ClassID===q.fromClassId),to=active.find(c=>c.ClassID===q.toClassId);
+ if(!from)throw Error('Source class is not assigned or active');
+ if(!to||to.ClassID===from.ClassID)throw Error('Choose a different active destination class');
+ const students=users().filter(s=>s.Role==='STUDENT'&&s.Active==='TRUE');
+ const previous=new Map(history.map(r=>[r.StudentID,r]));
+ const targetCount=students.filter(s=>s.Class_Or_Dept===to.Name).length;
+ if(q.mode==='preview')return {session,from:from.Name,to:to.Name,targetCount,students:students.filter(s=>s.Class_Or_Dept===from.Name).map(s=>({id:s.UserID,name:s.FullName,eligible:!previous.has(s.UserID),status:previous.get(s.UserID)?.Status||''}))};
+ if(q.confirm!==true||q.session!==session)throw Error('Confirm the current academic session and review the promotion');
+ const reason=String(q.reason||'').trim();
+ if(!reason||reason.length>200||safe(reason)!==reason)throw Error('Enter a valid promotion reason (maximum 200 characters; start with text)');
+ const op=String(q.operationId||'');
+ if(!/^[A-Za-z0-9_-]{12,80}$/.test(op))throw Error('Invalid promotion receipt');
+ const ids=q.studentIds;
+ if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!id||id.length>150))throw Error('Select 1–100 unique students');
+ const batchHash=hmac(JSON.stringify([u.UserID,session,from.ClassID,to.ClassID,reason,[...ids].sort()]));
+ const sameOp=fullHistory.filter(r=>r.OperationID===op);
+ if(sameOp.some(r=>r.ActorID!==u.UserID||r.AcademicSession!==session||r.FromClassID!==from.ClassID||r.ToClassID!==to.ClassID||r.Reason!==reason||r.BatchHash!==batchHash||!ids.includes(r.StudentID)))throw Error('Promotion receipt belongs to a different operation');
+ // Validate the entire selection before the first write. Replays can resume
+ // only the same actor, session, from/to and selected students.
+ const plan=ids.map(id=>{
+  const h=previous.get(id),student=students.find(s=>s.UserID===id);
+  if(!student)throw Error('Student is inactive or not found: '+id);
+  if(h){
+   if(h.OperationID!==op||h.ActorID!==u.UserID||h.FromClassID!==from.ClassID||h.ToClassID!==to.ClassID)throw Error('Student already has a promotion record this session: '+id);
+   if(!['PENDING','COMPLETE'].includes(h.Status))throw Error('Invalid promotion history; contact administrator');
+   if(h.Status==='COMPLETE')return {student,h,done:true};
+   if(![from.Name,to.Name].includes(student.Class_Or_Dept))throw Error('Student class changed during promotion; contact administrator: '+id);
+  }else if(student.Class_Or_Dept!==from.Name)throw Error('Student no longer belongs to source class: '+id);
+  return {student,h,done:false};
+ });
+ const resumedInTarget=plan.filter(x=>x.h&&x.student.Class_Or_Dept===to.Name).length;
+ if(plan.some(x=>!x.done)&&targetCount>resumedInTarget&&q.confirmOccupied!==true)throw Error('Destination already has students. Review and confirm combining classes.');
+ let moved=0,replayed=0;
+ try{
+  // Reserve the entire validated receipt in one range write, before moving
+  // anyone. A new login can recover the same selection from pending history.
+  const pending=plan.filter(x=>!x.h).map(x=>({OperationID:op,AcademicSession:session,StudentID:x.student.UserID,FromClassID:from.ClassID,ToClassID:to.ClassID,ActorID:u.UserID,Status:'PENDING',Reason:reason,UpdatedAt:fmt('yyyy-MM-dd HH:mm:ss'),BatchHash:batchHash}));
+  if(pending.length)appendRows(PROMOTION_TAB,PROMOTION_HEAD,pending.map(r=>PROMOTION_HEAD.map(k=>r[k])));
+  const reserved=new Map(rows(PROMOTION_TAB,PROMOTION_HEAD).filter(r=>r.OperationID===op).map(r=>[r.StudentID,r]));
+  for(const item of plan){
+   if(item.done){replayed++;continue;}
+   const student=item.student;
+   const h=reserved.get(student.UserID);
+   if(!h||h.BatchHash!==batchHash)throw Error('Promotion receipt reservation missing');
+   if(student.Class_Or_Dept===from.Name){
+    student.Class_Or_Dept=to.Name;
+    save(USERS,HEAD[USERS],student);
+   }
+   h.Status='COMPLETE';h.UpdatedAt=fmt('yyyy-MM-dd HH:mm:ss');
+   save(PROMOTION_TAB,PROMOTION_HEAD,h);
+   moved++;
+   audit(u,'STUDENT_PROMOTION',student.UserID+' '+from.Name+' -> '+to.Name+' '+session+' '+op);
+  }
+ }catch(e){logError('class promotion '+op,e);throw Error('Promotion interrupted. '+moved+' student(s) confirmed in this request. Keep the same selection and receipt and retry; contact administrator if needed.');}
+ audit(u,'CLASS_PROMOTION',from.Name+' -> '+to.Name+' '+session+' '+op+' moved '+moved+' replayed '+replayed);
+ return {operationId:op,session,moved,replayed,remaining:students.filter(s=>s.Class_Or_Dept===from.Name).length,message:moved+' student(s) promoted'+(replayed?', '+replayed+' already completed':'')};
 }

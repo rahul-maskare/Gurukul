@@ -1,10 +1,11 @@
+import {canRollCall} from './attendance-access.js?v=3.1';
 const TABS=['home','mine','class','reports','office','exam'];
 export const TAB_LABELS={home:'Home',mine:'My attendance',class:'Student attendance',reports:'Reports',office:'Administration',exam:'Exam Management'};
 // Shared tab access model; role/permissions remain enforced by Apps Script.
 export function allowedTabs(role,p={}){
  const admin=role==='ADMIN',allow=k=>admin||p['deny_'+k]!==true;
  const mine=!['','ADMIN','STUDENT','PARENT'].includes(role);
- return {home:true,mine,class:admin||(role==='TEACHER'&&p.can_mark_student_attendance!==false&&allow('roster')&&allow('mark')),reports:!!role&&role!=='STUDENT'&&allow('report')&&(role!=='PARENT'||p.can_print_all_reports===true),office:admin,exam:admin||(['TEACHER','EMPLOYEE'].includes(role)&&p.deny_exam!==true&&p.examGrant?.enabled===true&&Array.isArray(p.examGrant.actions)&&p.examGrant.actions.length>0&&(!p.examGrant.from||Date.now()>=Date.parse(p.examGrant.from))&&(!p.examGrant.until||Date.now()<=Date.parse(p.examGrant.until)))};
+ return {home:true,mine,class:canRollCall(role,p),reports:!!role&&role!=='STUDENT'&&allow('report')&&(role!=='PARENT'||p.can_print_all_reports===true),office:admin,exam:admin||(['TEACHER','EMPLOYEE'].includes(role)&&p.deny_exam!==true&&p.examGrant?.enabled===true&&Array.isArray(p.examGrant.actions)&&p.examGrant.actions.length>0&&(!p.examGrant.from||Date.now()>=Date.parse(p.examGrant.from))&&(!p.examGrant.until||Date.now()<=Date.parse(p.examGrant.until)))};
 }
 export function createNavigation(){
  let access={home:true},current='home',history=[];

@@ -197,3 +197,22 @@ details{margin:6px 0}
 }
 
 @media screen {body:has(#requestLoading) #syncStrip{visibility:hidden;} }
+
+/* Geofence and promotion controls — preserve common field dimensions. */
+@media screen{
+.attendance-remote{display:flex;align-items:center;gap:10px;line-height:1.45;cursor:pointer}
+.attendance-remote[hidden]{display:none!important}
+.attendance-remote input[type=checkbox],.promotion-row input[type=checkbox]{width:18px;height:18px;min-width:18px;min-height:18px;margin:0;flex:none}
+.attendance-remote span{min-width:0}
+.attendance-remote small{display:block}
+.promotion-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.promotion-tools button{width:auto;min-width:0}
+.promotion-roster{max-height:300px;overflow:auto;border:1px solid var(--line,#aab8b4);border-radius:12px;padding:4px 8px}
+.promotion-row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line,#d0d8d5)}
+.promotion-row:last-child{border-bottom:0}
+.promotion-row span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.promotion-row small{font-size:.8em;opacity:.8}
+#promotionMessage:empty{display:none}
+#promotionMessage.error{color:#b42318}
+#m-promote{width:min(94vw,680px)}
+}

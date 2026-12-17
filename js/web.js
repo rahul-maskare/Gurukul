@@ -1,6 +1,6 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL} from './config.js?v=2.4';
-import {secureRequest} from './secure-transport.js?v=3.0';
+import {secureRequest} from './secure-transport.js?v=3.1';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
@@ -55,7 +55,7 @@ async function request(action,raw,timeout){
 function locationFix(){
  return new Promise((resolve,reject)=>{
   if(!navigator.geolocation){reject(Error('Location unavailable. Use HTTPS and a supported browser.'));return;}
-  navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),
+  navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,fixAt:p.timestamp}),
     e=>reject(Error(e.code===1?'Allow location access in your browser, then retry.':'Could not obtain your location. Try again.')),
     {enableHighAccuracy:true,timeout:20000,maximumAge:0});
  });

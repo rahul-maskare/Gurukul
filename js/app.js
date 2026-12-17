@@ -1,12 +1,14 @@
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.0';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.0';
-import './student-id-print.js?v=3.0';
-import { createSessionRestorer } from './startup.js?v=3.0';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.0';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.0';
-import { hasUnsavedRoll } from './teacher.js?v=3.0';
+import {receipt,finish,clearReceipt} from './feedback.js?v=3.1';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.1';
+import './student-id-print.js?v=3.1';
+import { createSessionRestorer } from './startup.js?v=3.1';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.1';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.1';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.1';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.1';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.1';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.1';
+import './promotion.js?v=3.1';
 const $ = id => document.getElementById(id);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
 const say = t => $('msg').textContent = t;
@@ -104,6 +106,10 @@ const canPrintCards=()=>role==='ADMIN'||(signedInUser?.perms?.can_print_student_
 function applyAccess(){
  const access=allowedTabs(role,signedInUser?.perms||{}),mine=access.mine,roll=access.class;
  $('staff').hidden=!mine;$('admin').hidden=role!=='ADMIN';$('teacher').hidden=!roll;
+ setRollActor(role,signedInUser?.perms||{});
+ const remote=canRemote(role,signedInUser?.perms||{});
+ $('staffRemoteOption').hidden=!remote;$('staffRemote').disabled=!remote;if(!remote)$('staffRemote').checked=false;
+ $('promotionTile').hidden=!canPromote(role,signedInUser?.perms||{});
  $('pupil').hidden=!(role==='ADMIN'||(signedInUser?.perms?.can_admit_students===true&&allowed('admitStudent')&&allowed('admissionClasses')));
  $('admissionTile').hidden=$('pupil').hidden;$('studentManageTile').hidden=!(canEditProfiles()||canPrintCards());$('studentBulkTile').hidden=role!=='ADMIN';
  dispatchEvent(new CustomEvent('navigationaccess',{detail:access}));
@@ -132,11 +138,12 @@ $('smartAction').onclick=()=>{
  }
 };
 
-function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('attendanceState').textContent=ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today'; const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';hint.textContent=next;$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
+function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;$('attendanceState').textContent=ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today'; const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';hint.textContent=next;$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
 async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
 
-$('in').onclick = run(()=>withBusy(async()=>{const result=await api('checkin',await gps());renderAttendance(result.attendance);return result.message;}));
-$('out').onclick = run(async () => await ask('Check out now?') ? api('checkout').then(m=>{renderAttendance(m.attendance);return m.message;}) : '');
+const staffProof=()=>attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
+$('in').onclick = run(()=>withBusy(async()=>{const result=await api('checkin',await staffProof());$('staffRemote').checked=false;renderAttendance(result.attendance);return result.message;}));
+$('out').onclick = run(async()=>{if(!await ask('Check out now?'))return '';return withBusy(async()=>{const result=await api('checkout',await staffProof());$('staffRemote').checked=false;renderAttendance(result.attendance);return result.message;});});
 $('leave').onsubmit = run(async()=>{const result=await api('leave',form($('leave')));$('m-leave').close();$('leave').reset();renderAttendance(result.attendance);return result.message;});
 for (const id of ['pupil', 'override', 'reset', 'holiday', 'config']) {
   const action = { pupil: 'admitStudent', user: 'saveUser', override: 'override', reset: 'resetDevice', holiday: 'holiday', config: 'config' }[id];
@@ -275,15 +282,17 @@ function updatePermUI(){
  if(p.can_admit_students&&(!p.allow_admitStudent||!p.allow_admissionClasses))notes.push('Student registration is granted but blocked by a restriction.');
  if(p.can_mark_student_attendance&&(!p.allow_roster||!p.allow_mark))notes.push('Class roll call is granted but blocked by a restriction.');
  if(p.can_print_all_reports&&!p.allow_report)notes.push('Report access is granted but reports are blocked.');
- if(p.MANUAL_REMOTE&&!p.allow_checkin)notes.push('Remote check-in is granted but check-in is blocked.');
+ if(p.MANUAL_REMOTE&&!p.allow_checkin&&!p.allow_checkout&&(!p.can_mark_student_attendance||!p.allow_mark))notes.push('Remote attendance is granted but all attendance writes are restricted.');
  if(p.can_edit_student_profiles&&u.role!=='TEACHER')notes.push('Profile editing requires teacher role and assigned classes.');
- if(p.can_mark_student_attendance&&u.role!=='TEACHER')notes.push('Roll call still requires the teacher role and assigned class.');
+ if(p.can_mark_student_attendance&&!['TEACHER','EMPLOYEE'].includes(u.role))notes.push('Roll call requires a teacher/employee and an assigned class.');
+ if(p.can_promote_students&&(!p.allow_promote||!['TEACHER','EMPLOYEE'].includes(u.role)))notes.push('Promotion requires the action grant, teacher/employee role and an assigned source class.');
+ if((p.can_mark_student_attendance||p.can_promote_students)&&['TEACHER','EMPLOYEE'].includes(u.role)&&!String(u.classes||'').trim())notes.push('Assign at least one school class to this staff account.');
  
  $('permAdvice').textContent=notes.join(' ')||'No conflicting settings detected. Role and class rules still apply.';
  $('permAdvice').classList.toggle('perm-warning',notes.length>0);
 }
 $('permSearch').oninput=()=>{const sel=$('perms').elements.userId, keep=sel.value,q=$('permSearch').value.trim().toLowerCase();const list=directoryUsers.filter(u=>u.role!=='STUDENT'&&[u.name,u.id,u.role,u.phone].join(' ').toLowerCase().includes(q));sel.replaceChildren(new Option('Choose a person',''),...list.map(u=>new Option(`${u.name} (${u.id}) — ${u.role}`,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';updatePermUI();};
-$('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name.startsWith('allow_')?p['deny_'+b.name.slice(6)]!==true:b.name==='can_mark_student_attendance'?p[b.name]!==false:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
+$('perms').elements.userId.onchange=run(async()=>{const id=$('perms').elements.userId.value;permLoadedId='';permBaseline=null;updatePermUI();const u=directoryUsers.find(x=>x.id===id);if(!u||u.role==='ADMIN')return;const p=await api('perms',{userId:id,load:true});if($('perms').elements.userId.value!==id)return;boxes().forEach(b=>b.checked=b.name.startsWith('allow_')?p['deny_'+b.name.slice(6)]!==true:p[b.name]===true);permBaseline=Object.fromEntries(boxes().map(b=>[b.name,b.checked]));permLoadedId=id;updatePermUI();});
 boxes().forEach(b=>b.onchange=updatePermUI);
 $('permReset').onclick=()=>{if(permBaseline)boxes().forEach(b=>b.checked=permBaseline[b.name]);updatePermUI();};
 $('perms').onsubmit=run(async()=>{if(!permBaseline||permLoadedId!==$('perms').elements.userId.value||$('permSave').disabled)return;const result=await api('perms',{...form($('perms')),positivePermissions:true,access:Object.fromEntries(boxes().map(b=>[b.name,b.checked]))});$('perms').reset();permBaseline=null;permLoadedId='';boxes().forEach(b=>b.checked=false);updatePermUI();return result;});

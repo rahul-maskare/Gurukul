@@ -2,7 +2,7 @@ const assert=require('assert/strict'),{call,login,inspect}=require('./mock-serve
 let total=0;const test=(name,fn)=>{fn();console.log('PASS '+name);total++};
 const admin=login('ADMIN'),teacher=login('T1'),employee=login('E1'),other=login('T2');
 assert.ok(admin.ok&&teacher.ok&&employee.ok&&other.ok);
-const req=(session,action,body={})=>call({action,token:session.data.token,...body});
+const req=(session,action,body={})=>call({action,token:session.data.token,...(['mark','checkin','checkout'].includes(action)?{lat:21.82,lng:80.2,accuracy:5,fixAt:Date.now()}:{}),...body});
 const ok=(session,action,body)=>{const r=req(session,action,body);assert.equal(r.ok,true,r.error);return r.data};
 const deny=(session,action,body,pattern)=>{const r=req(session,action,body);assert.equal(r.ok,false);if(pattern)assert.match(r.error,pattern);return r};
 const state=(name)=>inspect().tables[name]||[];

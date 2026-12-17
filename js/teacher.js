@@ -1,8 +1,17 @@
-import {receipt} from './feedback.js?v=3.0';
-import { api } from './api.js?v=3.0';
+import {receipt} from './feedback.js?v=3.1';
+import { api,withBusy } from './api.js?v=3.1';
+import {platformCall} from './web.js?v=3.1';
+import {canRemote,attendanceBody} from './attendance-access.js?v=3.1';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
-let cls = '';
+let cls = '', actorRole='', actorPerms={};
+export function setRollActor(role,permissions){
+ actorRole=role;actorPerms=permissions||{};
+ const granted=canRemote(role,actorPerms),option=$('rollRemoteOption'),control=$('rollRemote');
+ option.hidden=!granted;control.disabled=!granted;if(!granted)control.checked=false;
+ $('rollLocationNote').textContent=role==='ADMIN'?'Administrative roll call; no GPS required.':granted?'Location is verified on every submission. Select remote only when needed.':'Student attendance is accepted only inside the school geofence. GPS will be checked when you submit.';
+}
+
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 export function hasUnsavedRoll(){
  return !$('roll').hidden&&[...$('list').children].some(r=>r.dataset.original!==JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]));
@@ -40,7 +49,7 @@ $('roll').onsubmit = async e => {
   const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value }));
   say('');
   if(marks.some(m=>!m.status)){say('Mark all pending students before submitting.');return;}
-  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await api('mark', { cls, marks:changed });receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
+  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await withBusy(async()=>{const proof=await attendanceBody(actorRole,actorPerms,$('rollRemote').checked,()=>platformCall('location',[],120000));return api('mark',{cls,marks:changed,...proof});});$('rollRemote').checked=false;receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
 };
 
 

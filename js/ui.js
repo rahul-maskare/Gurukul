@@ -1,6 +1,6 @@
-import { logout } from './web.js?v=3.0';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.0';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.0';
+import { logout } from './web.js?v=3.1';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.1';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.1';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -65,10 +65,10 @@ function updateHomeGroups(){
 function rebuildTools(){
  updateHomeGroups();
  const tools=[];
- for(const id of ['admissionTile','studentManageTile','studentBulkTile']){
+ for(const id of ['admissionTile','studentManageTile','studentBulkTile','promotionTile']){
   const tile=$(id);if(tile&&!tile.hidden)tools.push(tile);
  }
- if(!$('admin').hidden)tools.push(...all('#admin .tile:not([hidden])'));
+ if(!$('admin').hidden)tools.push(...all('#admin .tile:not([hidden]):not([data-open="m-promote"])'));
  $('drawerTools').replaceChildren(...tools.map(tile=>{
   const button=Object.assign(document.createElement('button'),{type:'button',textContent:tile.querySelector('b').textContent});
   button.onclick=()=>{closeDrawer();if(!tile.hidden&&(!tile.closest('#admin')||!$('admin').hidden))tile.click();};
