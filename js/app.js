@@ -1,15 +1,16 @@
-import {recordChoices,matchesText} from './organization.js?v=3.7';
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.7';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.7';
-import './student-id-print.js?v=3.7';
-import { createSessionRestorer } from './startup.js?v=3.7';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.7';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.7';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.7';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.7';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.7';
-import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.7';
-import './promotion.js?v=3.7';
+import {createReportView,reportPhoto} from './report-view.js?v=3.8';
+import {recordChoices,matchesText} from './organization.js?v=3.8';
+import {receipt,finish,clearReceipt} from './feedback.js?v=3.8';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.8';
+import './student-id-print.js?v=3.8';
+import { createSessionRestorer } from './startup.js?v=3.8';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.8';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.8';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.8';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.8';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.8';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.8';
+import './promotion.js?v=3.8';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -166,9 +167,26 @@ for (const id of ['pupil', 'override', 'reset', 'holiday', 'config']) {
   $(id).onsubmit = run(async () => api(action, await withPhoto($(id))));
 }
 $('reportType').onchange=()=>{const f=$('report').elements.month;const year=$('reportType').value==='yearly';f.type=year?'number':'month';f.value=new Date().toISOString().slice(0,year?4:7);f.min=year?'2020':'';f.max=year?'2100':'';};
-async function renderReport(request) {
-  $('print').hidden=true;$('sheet').replaceChildren();
-  const r = await api('report', request);
+let reportRevision=0,printingReport=false;
+const reportView=createReportView({onState:loading=>{
+ $('showReport').disabled=loading;
+ $('reportProgress').hidden=!loading||printingReport;
+ $('reportCancel').hidden=!loading||printingReport;
+}});
+const reportKey=()=>JSON.stringify(form($('report')));
+function clearReport(){
+ ++reportRevision;reportView.cancel();$('print').hidden=true;$('sheet').replaceChildren();$('reportMessage').textContent='';
+}
+$('reportCancel').onclick=()=>{clearReport();uiText($('reportMessage'),'Report loading cancelled.');};
+addEventListener('sectionchange',e=>{if(e.detail!=='reports'&&reportView.busy()&&!printingReport)clearReport();});
+addEventListener('navigationaccess',e=>{if(e.detail.reports!==true)clearReport();});
+async function renderReport(request,{official=false}={}) {
+  const key=reportKey(),revision=++reportRevision;
+  $('print').hidden=true;$('sheet').replaceChildren();$('reportMessage').textContent='';
+  const result=await reportView.load(async valid=>{
+  const r = await api('report', request,{fresh:true,silent:!official});
+  if(!valid()||revision!==reportRevision||key!==reportKey())return null;
+  if(!r||!Array.isArray(r.days)||!r.days.length||r.days.length>366)throw Error('No valid report records returned. Check the selected period.');
   const groups = new Map();
   for (const d of r.days) {
     const raw = String(d.date), m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/), n = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
@@ -207,31 +225,38 @@ async function renderReport(request) {
     <table><colgroup>${[15,15,12,12,26,20].map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${['DATE','DAY','IN TIME','OUT TIME','SIGNATURE','REMARKS'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${days.map(d=>`<tr class="${['Holiday','Week Off'].includes(status(d))?'off':''}">${[d.date,d.day,d.in,d.out,'',d.remarks||d.status||''].map((v,i)=>`<td${i===5&&/^Absent\b/i.test(status(d))?' class="absent-remark"':''}>${esc(v??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="report-verify"><div><b>ATTENDANCE VERIFICATION</b><p>Reporting period: ${esc(days[0].date)} – ${esc(days.at(-1).date)}</p><p>Unrecorded dates are left blank.</p>${r.student&&r.percent!=null&&groups.size===1?`<p>Attendance: ${esc(r.percent)}%</p>`:''}</div><div class="report-stamp">Official stamp &amp; authorized signatory</div></div><footer>This is a computer-generated attendance report based on system records.<br>Subject to verification and approval by the school administration.</footer></section>`;
   }).join('');
-  await Promise.all([...$('sheet').querySelectorAll('.report-avatar')].map(async avatar => {
-    for (const url of photos) {
-      const img = new Image();
-      img.alt = 'Profile photo of ' + (r.name || 'user');
-      img.referrerPolicy = 'no-referrer';
-      const loaded = await new Promise(resolve => {
-        const timer = setTimeout(() => resolve(false), 8000);
-        img.onload = () => { clearTimeout(timer); resolve(true); };
-        img.onerror = () => { clearTimeout(timer); resolve(false); };
-        img.src = url;
-      });
-      if (loaded) { avatar.replaceChildren(img); break; }
-    }
-  }));
+  const photo=reportPhoto(photos).then(img=>{
+   if(!img||revision!==reportRevision||key!==reportKey())return;
+   img.alt='Profile photo of '+(r.name||'user');
+   for(const avatar of $('sheet').querySelectorAll('.report-avatar'))avatar.replaceChildren(img.cloneNode(true));
+  }).catch(()=>{/* Initials remain available when optional image fails. */});
+  if(official)await photo;
+  if(!valid()||revision!==reportRevision||key!==reportKey())return null;
   $('print').hidden=!(signedInUser?.perms?.institution?.capabilities?.reports||['print']).includes('print');
+  return true;
+  },{preview:!official});
+  return result===true;
 }
-$('report').onsubmit=run(async()=>renderReport(form($('report'))));
-$('report').addEventListener('change',()=>{$('print').hidden=true;$('sheet').replaceChildren();});
+$('report').onsubmit=async e=>{
+ e.preventDefault();if(reportView.busy()||printingReport)return;
+ try{const key=reportKey();const ok=await renderReport(form($('report')));if(!ok&&key!==reportKey()&&!reportView.busy())uiText($('reportMessage'),'Selection changed. Show report again.');}
+ catch(err){uiText($('reportMessage'),err.message||'Unable to load report. Try again.');}
+};
+$('report').addEventListener('change',clearReport);
 $('print').onclick=run(()=>withBusy(async()=>{
- // A fresh authorized report is required for every print.
- await renderReport({...form($('report')),officialPrint:true});
- const css=await (await fetch('css/styles.css')).text();
+ if(printingReport||reportView.busy())return;
+ printingReport=true;$('print').disabled=true;
+ try{
+ // Printing always revalidates permission and fetches current records.
+ if(!await renderReport({...form($('report')),officialPrint:true},{official:true}))return;
+ const revision=reportRevision,key=reportKey();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+ let css;try{const response=await fetch('css/styles.css',{signal:controller.signal});if(!response.ok)throw Error('Could not load report print format. Try again.');css=await response.text();}finally{clearTimeout(timer);}
+ if(revision!==reportRevision||key!==reportKey()||!allowedTabs(role,signedInUser?.perms||{}).reports)return;
  const content=$('sheet').innerHTML;
  const html='<!doctype html><html><head><meta charset="utf-8"><style>'+css+'\n@page{size:A4 portrait;margin:8mm}body{background:white;color:#172b40}#sheet .attendance-page{width:auto;min-height:0;margin:0;padding:0}</style></head><body><main id="sheet">'+content+'</main></body></html>';
- return platformCall('print',[html,'attendance'],30000);
+ return await platformCall('print',[html,'attendance'],30000);
+ }finally{printingReport=false;$('print').disabled=false;}
 }));
 
 let directoryUsers = [], directoryClasses = [], previousDirectoryKey='',pendingDirectory=null;
@@ -492,6 +517,9 @@ for(const sel of document.querySelectorAll('select[multiple][name=classes]')){ne
 addEventListener('syncstate',e=>{
  if(!signedInUser)return;
  if(e.detail.state==='updating'){pendingDirectory=null;directoryReady=false;}
+ if(e.detail.state==='ready'&&pendingDirectory&&!reportView.busy()&&!printingReport&&!globalThis.GurukulMotion?.isScrolling()&&!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden){
+  const value=pendingDirectory;pendingDirectory=null;pickers({snapshot:value,ifChanged:true}).catch(()=>{if(signedInUser?.snapshot===value)pendingDirectory=value;});
+ }
  if(e.detail.state==='stale'||(e.detail.state==='ready'&&recommendation?.sync))renderNextAction();
  if(e.detail.state==='stale'&&!sameSchoolDay(e.detail.updatedAt)){
    for(const id of ['in','out','leaveTile'])$(id).hidden=true;
@@ -508,8 +536,8 @@ addEventListener('snapshotrefresh',e=>{
  signedInUser.config=v.config;signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
  if(v.permissions?.institution?.displayOnly===true)return;
- const safeToApply=()=>!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden;
- const apply=()=>{if(signedInUser?.snapshot!==v)return;if(!firstDirectory&&!safeToApply()){pendingDirectory=v;return;}pendingDirectory=null;pickers({snapshot:v,ifChanged:true}).catch(()=>{pendingDirectory=v;});};
+ const safeToApply=()=>!reportView.busy()&&!printingReport&&!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden;
+ const apply=()=>{if(signedInUser?.snapshot!==v)return;if(!firstDirectory&&(!safeToApply()||globalThis.GurukulMotion?.isScrolling())){pendingDirectory=v;return;}pendingDirectory=null;pickers({snapshot:v,ifChanged:true}).catch(()=>{pendingDirectory=v;});};
  if(firstDirectory)apply();else if(safeToApply()){if(globalThis.GurukulMotion?.isScrolling())GurukulMotion.whenIdle(apply);else apply();}else pendingDirectory=v;
 });
 

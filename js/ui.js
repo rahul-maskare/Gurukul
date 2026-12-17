@@ -1,7 +1,7 @@
-import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.7';
-import { logout } from './web.js?v=3.7';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.7';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.7';
+import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.8';
+import { logout } from './web.js?v=3.8';
+import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.8';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.8';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();

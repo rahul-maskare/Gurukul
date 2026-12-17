@@ -142,6 +142,10 @@ Search name or ID|नाम या आईडी खोजें
 Select report user|रिपोर्ट के लिए यूज़र चुनें
 My own sheet|मेरा रिकॉर्ड
 Show report|रिपोर्ट दिखाएँ
+Loading report…|रिपोर्ट लोड हो रही है…
+Cancel loading|लोडिंग रद्द करें
+Report loading cancelled.|रिपोर्ट लोडिंग रद्द कर दी गई।
+Still working… Please wait|कार्य जारी है… कृपया प्रतीक्षा करें
 Print / Save PDF|प्रिंट / PDF सहेजें
 Quick navigation|त्वरित नेविगेशन
 Modules|मॉड्यूल

@@ -232,3 +232,28 @@ details{margin:6px 0}
  .exam-menu-search{margin-bottom:8px}
  #drawerCategory,#homeCategory{width:100%}
 }
+
+/* 3.8: keep native scrolling available during foreground operations.
+   Only activation is guarded by JS; the status badge never intercepts touch. */
+@media screen{
+ #requestLoading{position:fixed!important;inset:auto 12px max(96px,env(safe-area-inset-bottom)) auto!important;display:block!important;z-index:2147483647!important;width:max-content;max-width:calc(100vw - 24px);background:transparent!important;color:var(--ink);pointer-events:none!important;touch-action:auto!important}
+ #requestLoading .loading-panel{display:flex;align-items:center;gap:9px;min-width:0!important;max-width:100%;padding:10px 14px!important;font-size:13px!important;text-align:left;border-radius:16px!important;box-shadow:0 4px 14px #0002!important}
+ #requestLoading .loading-panel::before{width:17px;height:17px;margin:0!important;flex:none}
+ .report-load-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+ #reportProgress{font-size:14px;color:var(--ink)}
+ #reportMessage{margin:0;font-size:14px;overflow-wrap:anywhere}
+ #reportMessage:empty{display:none}
+ #reportCancel{width:auto;min-height:44px}
+ /* Use the document as vertical scroll owner, even for yearly reports. */
+ #sheet{overflow:visible;max-width:100%;touch-action:pan-y}
+ #sheet .attendance-page{width:min(210mm,100%);min-height:0;margin:12px auto;padding:clamp(8px,2vw,30px);overflow-wrap:anywhere}
+ #sheet .attendance-page header{height:auto;min-height:0}
+ #sheet .attendance-page th{white-space:normal;overflow-wrap:anywhere}
+ @media(max-width:580px){
+  #sheet .attendance-page .attendance-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #sheet .attendance-page .report-line{flex-wrap:wrap;gap:4px}
+  #sheet .attendance-page th,#sheet .attendance-page td{font-size:10px;padding:4px 2px}
+  #sheet .attendance-page .report-verify{flex-wrap:wrap;gap:8px}
+  #sheet .attendance-page .report-stamp{width:100%}
+ }
+}

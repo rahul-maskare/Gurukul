@@ -1,11 +1,11 @@
-import {api} from './api.js?v=3.7';
-import {platformCall} from './web.js?v=3.7';
-import {schoolDate} from './intelligence.js?v=3.7';
-import {matchesText} from './organization.js?v=3.7';
+import {api} from './api.js?v=3.8';
+import {platformCall} from './web.js?v=3.8';
+import {schoolDate} from './intelligence.js?v=3.8';
+import {matchesText} from './organization.js?v=3.8';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
-let access={},role='',uid='',active='home',loaded=new Set(),opening=false,recognitionLoaded=false;
+let access={},role='',uid='',active='home',loaded=new Set(),opening=new Set(),recognitionLoaded=false;
 const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true});
 const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status=(k,t,error=false)=>{const e=panel(k).querySelector('.ins-status');e.textContent=t;e.classList.toggle('error',error);};
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
@@ -177,7 +177,7 @@ async function employee(){
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
 const routes={analytics,developer,permissions,employee};
-async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening||loaded.has(tab)&&!force)return;opening=true;status(tab,'Loading…');try{await routes[tab]();loaded.add(tab);}catch(e){status(tab,e.message+' — use Refresh to retry.',true);}finally{opening=false;}}
+async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);status(tab,'Loading…');try{await routes[tab]();loaded.add(tab);}catch(e){status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);}}
 addEventListener('institutionaccess',e=>{
  const old=JSON.stringify(access);access=e.detail.permissions||{};role=e.detail.role;uid=e.detail.userId;if(old!==JSON.stringify(access)){loaded.clear();for(const k of Object.keys(routes))host(k).replaceChildren();recognitionLoaded=false;}
  const report=$('insReportLinks');report.replaceChildren();if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Salary and performance reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));

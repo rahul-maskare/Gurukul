@@ -1,19 +1,41 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.7';
-let pending=0, overlay=null, blocked=[];
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.8';
+let pending=0, overlay=null, slowTimer=null, observer=null;
 export const isBusy=()=>pending>0;
+// Keep scrolling and native touch gestures available. Only activation/editing
+// is gated while foreground work is pending; no persistent inert or focus trap.
+function placeLoader(){
+ if(!overlay)return;
+ const host=[...document.querySelectorAll('dialog[open]')].pop()||document.body;
+ if(overlay.parentNode!==host && overlay.parent!==host)host.append(overlay);
+}
 export function busy(){
  if(++pending!==1)return;
- const toast=document.getElementById('msg');if(toast){toast.textContent='';if(typeof toast.hidePopover==='function'&&toast.matches(':popover-open'))toast.hidePopover();}
- overlay=document.createElement('div');overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
- overlay.tabIndex=-1;overlay.id='requestLoading';
- overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#102b39bb;display:grid;place-items:center;color:white;font:600 18px system-ui;';
- const panel=document.createElement('div');panel.className='loading-panel';panel.style.cssText='padding:22px 24px;text-align:center';if(globalThis.GurukulI18n)GurukulI18n.text(panel,'Loading…');else panel.textContent='Loading…';overlay.append(panel);
- const host=[...document.querySelectorAll('dialog[open]')].pop()||document.body;
- blocked=[...host.children].map(e=>[e,e.inert]);blocked.forEach(([e])=>e.inert=true);host.append(overlay);overlay.focus();
+ try{
+  const toast=document.getElementById('msg');if(toast){toast.textContent='';if(typeof toast.hidePopover==='function'&&toast.matches(':popover-open'))toast.hidePopover();}
+  overlay=document.createElement('div');overlay.id='requestLoading';overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
+  overlay.style.cssText='pointer-events:none;touch-action:auto';
+  const panel=document.createElement('div');panel.className='loading-panel';
+  const label=t=>{if(globalThis.GurukulI18n)GurukulI18n.text(panel,t);else panel.textContent=t;};
+  label('Loading…');overlay.append(panel);placeLoader();
+  // Reparent if a workflow closes or opens a dialog while awaiting its result.
+  if(typeof MutationObserver==='function'){observer=new MutationObserver(placeLoader);observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});}
+  slowTimer=setTimeout(()=>{if(pending)label('Still working… Please wait');},8000);
+ }catch(_){/* An optional indicator cannot trap the operation or skip cleanup. */}
 }
-export function idle(){if(pending===0||--pending!==0)return;overlay?.remove();blocked.forEach(([e,v])=>e.inert=v);blocked=[];if(refreshRequested)Promise.resolve().then(refreshAfterWrite);}
+export function idle(){
+ if(pending===0||--pending!==0)return;
+ clearTimeout(slowTimer);slowTimer=null;observer?.disconnect();observer=null;
+ try{overlay?.remove();}catch{}finally{overlay=null;if(refreshRequested)Promise.resolve().then(refreshAfterWrite);}
+}
 export async function withBusy(fn){busy();try{return await fn();}finally{idle();}}
-for(const event of ['click','submit','keydown','pointerdown','change'])document.addEventListener(event,e=>{if(pending&&e.isTrusted){e.preventDefault();e.stopImmediatePropagation();}},true);
+function blockActivation(e){
+ if(!pending||!e.isTrusted)return;
+ // Wheel, touchmove, pointerdown and scrolling keys on non-input surfaces
+ // must not be cancelled. Block duplicate actions and edits, including keyboard.
+ if(e.type==='keydown'&&!e.target?.closest?.('input,textarea,select,button,[contenteditable=true]')&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End',' '].includes(e.key))return;
+ e.preventDefault();e.stopImmediatePropagation();
+}
+for(const event of ['click','submit','keydown','beforeinput','change'])document.addEventListener(event,blockActivation,true);
 document.addEventListener('cancel',e=>{if(pending)e.preventDefault();},true);
 // Bounded, in-memory timing aggregates. No payloads, IDs, tokens, or raw error messages.
 const health=new Map();
@@ -125,7 +147,7 @@ export async function api(action,body={},options={}){
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;
- const share=reuse||institutionRead||(action==='exam'&&examShare.has(body.op));
+ const share=reuse||action==='report'||institutionRead||(action==='exam'&&examShare.has(body.op));
  const examVersion=examGeneration,institutionVersion=institutionGeneration;
  const key=share?generation+':'+(action==='exam'?examVersion+':':action==='institution'?institutionVersion+':':'')+action+':'+JSON.stringify(body):null;
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));
@@ -147,7 +169,7 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=options.silent===true&&(action==='session'||institutionRead)?work():withBusy(work);
+  const callPromise=options.silent===true&&(action==='session'||action==='report'||institutionRead)?work():withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;
