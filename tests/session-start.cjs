@@ -17,12 +17,13 @@ const src=fs.readFileSync(path.resolve(__dirname,'../website/js/startup.js'),'ut
   return {resume,events,valid:()=>valid,setValid:v=>valid=v,setNetwork:f=>network=f};
  }
  let f=fixture({initial:{userId:'T1',snapshot:{}}});await f.resume();
- assert.deepEqual(f.events,['loading','snapshot','ready','enter']);pass('Prevalidated initial session enters portal without another server call');
- f=fixture();await f.resume();assert.deepEqual(f.events,['loading','fetch','snapshot','ready','enter']);pass('Page recreation restores saved token before portal opens');
+ assert.deepEqual(f.events,['loading','snapshot','enter','ready']);pass('Prevalidated initial session enters portal without another server call');
+ f=fixture();await f.resume();assert.deepEqual(f.events,['loading','fetch','snapshot','enter','ready']);pass('Page recreation restores saved token before portal opens');
  f=fixture({valid:false});await f.resume();assert.deepEqual(f.events,['logout']);pass('No valid token requires login');
  f=fixture({network:()=>Promise.reject(Error('Offline'))});await f.resume();assert.deepEqual(f.events,['loading','fetch','failed:Offline']);assert.equal(f.valid(),true);pass('Offline restore keeps token and does not open portal');
- f.setNetwork(()=>Promise.resolve({userId:'T1',snapshot:{}}));await f.resume();assert.deepEqual(f.events.slice(-4),['fetch','snapshot','ready','enter']);pass('Retry restores without entering credentials');
+ f.setNetwork(()=>Promise.resolve({userId:'T1',snapshot:{}}));await f.resume();assert.deepEqual(f.events.slice(-4),['fetch','snapshot','enter','ready']);pass('Retry restores without entering credentials');
  f=fixture();f.setNetwork(()=>{f.setValid(false);return Promise.reject(Error('Session expired'));});await f.resume();assert.equal(f.events.at(-1),'logout');assert.ok(!f.events.includes('enter'));pass('Server invalidation requires login and never exposes portal');
  let finish;f=fixture({network:()=>new Promise(r=>finish=r)});const p=f.resume();await f.resume();assert.equal(f.events.filter(x=>x==='fetch').length,1);finish({snapshot:{}});await p;assert.equal(f.events.filter(x=>x==='enter').length,1);pass('Rapid retry cannot start another restore or dashboard');
+ f=fixture({network:()=>Promise.resolve({userId:'T1',role:'TEACHER'})});await f.resume();assert.deepEqual(f.events,['loading','fetch','enter','ready']);pass('Lightweight session without snapshot opens the portal before directory sync');
  console.log(passed+' startup cases passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

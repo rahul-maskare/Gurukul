@@ -1,18 +1,19 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
-import {API_URL} from './config.js';
+import {API_URL} from './config.js?v=2.3.1';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
-let token=read('token'),device=read('deviceId'),epoch=0,closed=false;
+let token=read('token'),device=read('deviceId'),epoch=0,closed=false,validated=false;
 const active=new Set();
 export function hasSession(){return !!token&&!closed;}
+export function isSessionValidated(){return hasSession()&&validated;}
 export function consumeInitial(){return null;}
 export function rememberedId(){return read('gurukulUserId');}
-function clear(){closed=true;epoch++;token='';write('token','');for(const controller of active)controller.abort();}
+function clear(){validated=false;closed=true;epoch++;token='';write('token','');for(const controller of active)controller.abort();}
 export function logout(){if(closed)return;clear();location.reload();}
 const identity=t=>String(t||'').split('.')[1];
 addEventListener('storage',e=>{
  if(e.key!=='token')return;
- if(!e.newValue||identity(e.newValue)!==identity(token)){closed=true;epoch++;token='';for(const c of active)c.abort();location.reload();}
+ if(!e.newValue||identity(e.newValue)!==identity(token)){validated=false;closed=true;epoch++;token='';for(const c of active)c.abort();location.reload();}
  else if(!closed)token=e.newValue;
 });
 async function request(action,raw,timeout){
@@ -33,12 +34,13 @@ async function request(action,raw,timeout){
      signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'follow'});
    if(!res.ok)throw Error('Server HTTP '+res.status);
    let out;try{out=await res.json();}catch{throw Error('Invalid server response. Check Apps Script deployment.');}
+   if(controller.signal.aborted)throw Error('Request timed out. Retry connection.');
    if(version!==epoch||closed)throw Error('Session closed');
    if(!out||out.ok!==true)throw Error(out?.error||'Request failed');
    const data=out.data;
    if(route==='login'||route==='session'){
      if(!data?.token||!data.role||data.role==='STUDENT')throw Error('Invalid account session.');
-     token=data.token;write('token',token);write('gurukulUserId',data.userId||body.userId||'');
+     token=data.token;validated=true;write('token',token);write('gurukulUserId',data.userId||body.userId||'');
      if(renewal){if(!data.snapshot)throw Error('The server needs the current Gurukul backend.');return data.snapshot;}
      const {token:privateToken,...user}=data;return user;
    }

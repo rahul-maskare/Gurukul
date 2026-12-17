@@ -5,5 +5,5 @@ function run(args,opt={}){const r=spawnSync(process.execPath,args,{cwd:root,stdi
 for(const file of fs.readdirSync(js).filter(x=>x.endsWith('.js')))run(['--input-type=module','--check'],{input:fs.readFileSync(path.join(js,file)),stdio:['pipe','inherit','inherit']});
 run(['--check'],{input:fs.readFileSync(path.join(root,'backend/Code.gs')),stdio:['pipe','inherit','inherit']});
 console.log('PASS JavaScript and Apps Script syntax');
-for(const name of ['static','verify','workflow','integration','navigation','session-start','web-frontend'])run(['--experimental-vm-modules','tests/'+name+'.cjs']);
+for(const name of ['static','boot','verify','workflow','integration','navigation','session-start','web-frontend'])run(['--experimental-vm-modules','tests/'+name+'.cjs']);
 console.log('ALL LOCAL CHECKS PASSED. Live Apps Script and physical browser printing remain deployment acceptance checks.');

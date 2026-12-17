@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const code=fs.readFileSync(path.join(__dirname,'../website/js/boot.js'),'utf8');
+const elements={sessionStart:{hidden:false,dataset:{phase:'boot'}},sessionStatus:{textContent:''},sessionRetry:{disabled:true},sessionSwitch:{}};
+let reloads=0,removed=[],timer;
+vm.runInNewContext(code,{document:{getElementById:id=>elements[id]},location:{reload:()=>reloads++},localStorage:{removeItem:k=>removed.push(k)},confirm:()=>true,setTimeout:fn=>timer=fn});
+timer();assert.match(elements.sessionStatus.textContent,/scripts are taking longer/);assert.equal(elements.sessionRetry.disabled,false);elements.sessionRetry.onclick();assert.equal(reloads,1);
+console.log('PASS independent recovery works if main modules fail to load');
+elements.sessionStart.dataset.phase='loading';timer();assert.match(elements.sessionStatus.textContent,/server is taking longer/);
+console.log('PASS delayed session has meaningful recovery text');
+elements.sessionSwitch.onclick();assert.deepEqual(removed,['token']);assert.equal(reloads,2);
+console.log('PASS account switch removes only token, preserves device ID');
+elements.sessionStart.hidden=true;elements.sessionStatus.textContent='unchanged';timer();assert.equal(elements.sessionStatus.textContent,'unchanged');
+console.log('PASS recovery watchdog does not interfere with successful startup');

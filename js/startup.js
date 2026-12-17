@@ -5,12 +5,12 @@ export function createSessionRestorer({hasSession,logout,consumeInitial,fetchSes
     if(restoring)return;
     if(!hasSession()){logout();return;}
     restoring=true;
-    loading();
     try{
+      loading();
       const u=consumeInitial()||await fetchSession();
       if(u.snapshot)seedSnapshot(u.snapshot);
-      ready();
       await enter(u);
+      ready();
     }catch(err){
       if(!hasSession()){logout();return;}
       failed(err);

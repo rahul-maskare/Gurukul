@@ -1,12 +1,12 @@
-# Gurukul School Devtola — Web 2.3 Modern UI
+# Gurukul School Devtola — Web 2.3.1 Modern UI — session recovery
 This update adapts the original Gurukul Android 2.3 visual system to browsers. It is a distinct school-branded interface, with responsive light/dark themes, role-aware home, smart next-action guidance, searchable navigation drawer, previous-screen button, mobile quick navigation, consistent fields, and a dedicated sign-in page. The school logo is centralized at website/assets/logo.webp.
 
 ## Deploy
 1. Back up the currently deployed GitHub Pages files and the Apps Script project/Google Sheets.
 2. Copy **the contents of website/** into the root of the existing Gurukul GitHub Pages repository. Keep the directory structure (index.html, css/, js/, assets/). Do not publish tests or backend files to the public website.
 3. The API URL in website/js/config.js is unchanged from the existing Gurukul application. If your endpoint differs, update that single setting and its allowed HTTPS origin in the HTML Content Security Policy.
-4. If the Apps Script backend has not already been upgraded for Android 2.3, replace its Code.gs with backend/Code.gs, keep the existing bound spreadsheet and script properties, and edit the existing web-app deployment to use the new version. Do not create a fresh blank database or rerun destructive setup. The included backend is identical to the Android 2.3 backend; it includes attendanceGet and studentAdminUpdate. Do not open the website via file://; deploy over HTTPS.
-5. Open https://rahul-maskare.github.io/Gurukul/ after deployment. Check administrator and teacher login, scoped attendance, profile, and ID card printing with test accounts before staff use. The live site has NOT been modified by this package.
+4. To enable fast session restoration, replace its Code.gs with backend/Code.gs, keep the existing bound spreadsheet and script properties, and edit the existing web-app deployment to use the new version. Do not create a fresh blank database or rerun destructive setup. The included backend retains the Android 2.3 API and adds an optional sessionOnly flag to login and session. Older Android APKs and other services that omit the flag continue receiving the full snapshot. It includes attendanceGet and studentAdminUpdate. Do not open the website via file://; deploy over HTTPS.
+5. Open https://rahul-maskare.github.io/Gurukul/ after deployment. Check administrator and teacher login, scoped attendance, profile, and ID card printing with test accounts before staff use. The live site has NOT been modified by this package. After deploying the files, use Ctrl+F5 or open the portal again; versioned JS and CSS URLs prevent mixing old and new cached modules.
 
 ## Functions retained
 - Admin-only user registration, user management, permissions, classes and assignments (including temporary assignments), student admissions/bulk registration, attendance correction, reports and settings.
@@ -32,3 +32,12 @@ Browser visual rendering/physical PDF printing and live Google Apps Script integ
 - Test teacher roll call for assigned class and deny unassigned class; verify actual sheet record.
 - Test permitted student registration, selective update, ID card with actual photo, and admin attendance correction.
 - Preview and print a monthly attendance report (A4) and an ID card (54 × 86 mm); visually verify layout, text and photo.
+
+## 2.3.1 startup recovery
+- Starts on DOMContentLoaded without waiting for remote photographs or other slow images.
+- Validates the remembered signed token with sessionOnly:true; authorized profile, role and attendance are returned without the full directory/roster snapshot.
+- Opens the authorized portal and synchronizes the larger snapshot in a separate request. An older backend ignoring the flag remains compatible, but cannot provide the faster validation response.
+- Suppresses background synchronization until the saved session is validated.
+- Session request has a 30-second timeout. Independent recovery controls remain available even if the primary modules fail to load. After eight seconds a helpful waiting message appears.
+- Retry or reload preserves the saved token. Switching accounts removes only the token, not the previously registered deviceId or remembered user ID. Expired/authentication-invalid tokens are cleared by the existing authentication flow.
+- No database migration, API URL change, or APK rebuild required. Do not clear all browser site data; that also clears the registered device ID.

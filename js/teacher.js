@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api } from './api.js?v=2.3.1';
 const $ = id => document.getElementById(id);
 const say = t => $('msg').textContent = t;
 let cls = '';

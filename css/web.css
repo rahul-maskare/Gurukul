@@ -14,6 +14,8 @@
  #passwordToggle{position:absolute;right:5px;min-height:38px;padding:6px 12px;border-radius:12px;font-size:12px}
  #loginError{margin:0;color:var(--danger);font-size:14px}
  .session-start{max-width:440px;margin-inline:auto}
+ #sessionRecovery{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+ .session-reload{display:inline-block;color:var(--accent);padding:10px 4px;font-weight:600;text-decoration:underline}
  #appHeader #backPage{font-size:29px;line-height:1}
  #requestLoading{background:#182c22aa!important}
  @media(min-width:1000px){

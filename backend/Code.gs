@@ -172,7 +172,7 @@ function route(q) {
     case 'studentAdminUpdate': admin(); return studentAdminUpdate(u,q);
     case 'roster': return roster(u, q);
     case 'mark': return mark(u, q);
-    case 'session': return {...session(u), snapshot:bootstrap(u)};
+    case 'session': return q.sessionOnly===true?session(u):{...session(u), snapshot:bootstrap(u)};
     case 'status': return today(u).row;
     case 'checkin': return checkin(u, q);
     case 'checkout': return checkout(u);
@@ -211,7 +211,7 @@ function login(q) {
   }
   cache.remove(key);
   logLogin(q.userId, 'OK', '');
-  return {...session(u), snapshot:bootstrap(u)};
+  return q.sessionOnly===true?session(u):{...session(u), snapshot:bootstrap(u)};
 }
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
 function session(u) {

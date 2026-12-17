@@ -1,4 +1,4 @@
-import { platformCall, hasSession, logout } from './web.js';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2.3.1';
 let pending=0, overlay=null, blocked=[];
 export const isBusy=()=>pending>0;
 export function busy(){
@@ -16,7 +16,7 @@ export async function withBusy(fn){busy();try{return await fn();}finally{idle();
 for(const event of ['click','submit','keydown','pointerdown','change'])document.addEventListener(event,e=>{if(pending&&e.isTrusted){e.preventDefault();e.stopImmediatePropagation();}},true);
 document.addEventListener('cancel',e=>{if(pending)e.preventDefault();},true);
 async function request(action,body={},silent=false){
- const call=()=>platformCall('request',[action,JSON.stringify(body)],55000);
+ const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='session'?30000:55000);
  return silent?call():withBusy(call);
 }
 let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0;
@@ -36,7 +36,7 @@ export function currentSnapshot(){return snapshot;}
 export function clearSnapshot(){generation++;snapshot=null;stamp=0;}
 function expire(e){if(e.message.startsWith('Session expired')){clearSnapshot();logout();}throw e;}
 export async function refreshSnapshot(){
- if(!hasSession()||writeDepth)return;
+ if(!isSessionValidated()||writeDepth)return;
  if(refreshPromise)return refreshPromise;
  const version=generation;
  publishSync('refreshing');
@@ -89,7 +89,7 @@ export async function api(action,body={},options={}){
  }
 }
 function scheduledRefresh(){
- if(hasSession()&&!document.hidden&&!pending&&!writeDepth&&Date.now()>=retryAfter&&(!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
+ if(isSessionValidated()&&!document.hidden&&!pending&&!writeDepth&&Date.now()>=retryAfter&&(!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
 }
 setInterval(scheduledRefresh,15000);
 document.addEventListener('visibilitychange',scheduledRefresh);

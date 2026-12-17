@@ -1,10 +1,10 @@
-import './student-id-print.js';
-import { createSessionRestorer } from './startup.js';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js';
-import { parseDelimited, readWorkbook } from './spreadsheet.js';
-import { hasUnsavedRoll } from './teacher.js';
+import './student-id-print.js?v=2.3.1';
+import { createSessionRestorer } from './startup.js?v=2.3.1';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=2.3.1';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=2.3.1';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=2.3.1';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=2.3.1';
+import { hasUnsavedRoll } from './teacher.js?v=2.3.1';
 const $ = id => document.getElementById(id);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
 const say = t => $('msg').textContent = t;
@@ -15,7 +15,7 @@ const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => platformCall('location',[],120000);
 function showLogin(){
- $('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
+ $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
  $('login').elements.userId.value=rememberedId();
 }
 $('passwordToggle').onclick=()=>{
@@ -24,7 +24,7 @@ $('passwordToggle').onclick=()=>{
 };
 $('login').onsubmit=async e=>{
  e.preventDefault();$('loginError').hidden=true;
- try{const u=await api('login',form($('login')));$('login').elements.password.value='';await enter(u);}
+ try{const u=await api('login',{...form($('login')),sessionOnly:true});$('login').elements.password.value='';await enter(u);}
  catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
@@ -80,8 +80,10 @@ async function enter(u) {
   $('override').elements.date.value = today;
   $('report').elements.month.value = today.slice(0, 7);
   renderReportUsers();
-  if (u.role !== 'STUDENT') await pickers();
-  if(u.attendance)renderAttendance(u.attendance); else await refreshAttendance().catch(()=>{});
+  // A valid session is enough to open the portal. Populate directory/roster data separately.
+  if(u.attendance)renderAttendance(u.attendance);
+  if(u.snapshot?.directory)await pickers({snapshot:u.snapshot});
+  else refreshSnapshot().catch(()=>{});
 }
 const allowed = action => role==='ADMIN'||signedInUser?.perms?.['deny_'+action]!==true;
 const canEditProfiles=()=>role==='ADMIN'||(role==='TEACHER'&&signedInUser?.perms?.can_edit_student_profiles===true&&allowed('studentList')&&allowed('studentDetail')&&allowed('studentPatch'));
@@ -288,27 +290,29 @@ $('here').onclick = run(async () => {
 });
 const resume=createSessionRestorer({
   hasSession,logout:showLogin,consumeInitial,
-  fetchSession:()=>api('session',{},{silent:true}),
+  fetchSession:()=>api('session',{sessionOnly:true},{silent:true}),
   seedSnapshot,enter,
   loading:()=>{
-    $('sessionStart').hidden=false;
-    $('sessionRecovery').hidden=true;
+    $('sessionStart').dataset.phase='loading';$('sessionStart').hidden=false;
+    $('sessionRecovery').hidden=false;$('sessionRetry').disabled=true;
     $('sessionStatus').textContent='Restoring your secure session…';
   },
-  ready:()=>{$('sessionStart').hidden=true;},
+  ready:()=>{$('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('sessionRetry').disabled=false;},
   failed:err=>{
     signedInUser=null;
     $('portal').hidden=true;
     $('menu').hidden=$('bottomNav').hidden=$('syncStrip').hidden=$('syncButton').hidden=true;
     document.body.classList.remove('portal-ready');
-    $('sessionStart').hidden=false;
+    $('sessionStart').dataset.phase='failed';$('sessionStart').hidden=false;$('sessionRetry').disabled=false;
     $('sessionStatus').textContent=err.message||'Could not connect. Your saved session is still protected.';
     $('sessionRecovery').hidden=false;
   }
 });
 $('sessionRetry').onclick=resume;
 $('sessionSwitch').onclick=()=>{if(confirm('Sign out of this device and use another account?'))logout();};
-addEventListener('load',resume);
+// Do not wait for remote images, missing photos, or slow subresources.
+if(document.readyState==='complete')queueMicrotask(resume);
+else document.addEventListener('DOMContentLoaded',resume,{once:true});
 async function shrink(file) {
   const img = await createImageBitmap(file), scale = Math.min(1, 320 / Math.max(img.width, img.height));
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
@@ -407,10 +411,11 @@ addEventListener('syncstate',e=>{
 addEventListener('snapshotrefresh',e=>{
  if(!signedInUser)return;
  const v=e.detail;
- if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
+ const firstDirectory=!signedInUser.snapshot?.directory;
+ if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
  signedInUser.config=v.config;signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
- if(!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden)pickers({snapshot:v,ifChanged:true}).catch(()=>{});
+ if(firstDirectory||(!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden))pickers({snapshot:v,ifChanged:true}).catch(()=>{});
 });
 
 let correctionKey='';

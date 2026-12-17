@@ -12,11 +12,12 @@ function browser(storage=new Map()){
   if(env.fail==='network')throw new TypeError('offline');
   if(env.fail==='html')return {ok:true,json:async()=>{throw Error('html')}};
   if(env.fail==='http')return {ok:false,status:503};
+  if(env.fail==='hang')await new Promise((resolve,reject)=>opt.signal.addEventListener('abort',()=>{const e=Error('aborted');e.name='AbortError';reject(e);},{once:true}));
   if(env.defer)await new Promise(r=>env.respond=r);
   return {ok:true,json:async()=>call(q)};
  }});
  const mods=new Map();
- function load(name){const file=path.resolve(dir,name);if(!mods.has(file))mods.set(file,new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context:ctx,identifier:file}));return mods.get(file);}
+ function load(name){const file=path.resolve(dir,name.split("?")[0]);if(!mods.has(file))mods.set(file,new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context:ctx,identifier:file}));return mods.get(file);}
  env.init=async()=>{const a=load('api.js');await a.link((spec,ref)=>load(path.resolve(path.dirname(ref.identifier),spec)));await a.evaluate();env.api=a.namespace;env.web=load('web.js').namespace;};
  env.load=load;env.ctx=ctx;env.storage=storage;return env;
 }
@@ -29,8 +30,11 @@ function browser(storage=new Map()){
  const ac=c.api;const before=c.calls.length;const dir=await ac.api('people');assert.ok(dir.users.some(x=>x.id==='S001'));assert.ok(!dir.users.some(x=>x.id==='S003'));await ac.api('roster',{cls:'Class 5'});assert.equal(c.calls.length,before);pass('Scoped login snapshot eliminates repeat directory and roster network calls');
  dir.users.length=0;assert.ok((await ac.api('people')).users.length);pass('Cache returns detached data');
  const n=c.calls.length;await ac.api('studentDetail',{userId:'S001'});await ac.api('studentCard',{userId:'S001'});assert.equal(c.calls.length,n+2);await assert.rejects(()=>ac.api('studentCard',{userId:'S003'}));pass('Private detail and card requests are fresh; other class denied');
- const d=browser(c.storage);await d.init();assert.equal(d.web.hasSession(),true);assert.equal(d.web.rememberedId(),'T1');const renewed=await d.api.api('session',{},{silent:true});assert.equal(renewed.userId,'T1');assert.equal(d.calls.length,1);pass('Reopening restores and renews session without password');
+ const d=browser(c.storage);await d.init();assert.equal(d.web.hasSession(),true);
+ assert.equal(d.web.isSessionValidated(),false);await d.api.refreshSnapshot();assert.equal(d.calls.length,0);pass('Background sync cannot start before the saved token is validated');assert.equal(d.web.rememberedId(),'T1');const renewed=await d.api.api('session',{},{silent:true});assert.equal(renewed.userId,'T1');assert.equal(d.calls.length,1);pass('Reopening restores and renews session without password');
+ const l=browser(c.storage);await l.init();const lightweight=await l.api.api('session',{sessionOnly:true},{silent:true});assert.equal(lightweight.userId,'T1');assert.equal(lightweight.snapshot,undefined);assert.equal(l.web.isSessionValidated(),true);assert.equal(l.calls.length,1);await l.api.refreshSnapshot();assert.ok(l.api.currentSnapshot().directory.users.length);pass('Lightweight restore validates first and fetches directory separately');
  d.fail='network';await assert.rejects(()=>d.api.api('session',{},{silent:true}),/Connection unavailable/);assert.equal(d.web.hasSession(),true);d.fail='';pass('Offline restore preserves remembered login');
+ d.fail='hang';await assert.rejects(()=>d.web.platformCall('request',['session',JSON.stringify({sessionOnly:true})],20),/timed out/);assert.equal(d.web.hasSession(),true);d.fail='';await d.api.api('session',{sessionOnly:true},{silent:true});pass('Hung connection times out, retains saved token and can retry');
  d.fail='html';await assert.rejects(()=>d.api.api('session',{},{silent:true}),/Invalid server response/);d.fail='http';await assert.rejects(()=>d.api.api('session',{},{silent:true}),/HTTP 503/);d.fail='';pass('Unexpected HTML and server errors handled');
  const gps=await d.web.platformCall('location');assert.equal(gps.lat,21.82);assert.equal(gps.accuracy,5);pass('Browser location forwards coordinates and accuracy');
  d.api.busy();d.api.busy();assert.equal(d.document.body.children.filter(e=>e.id==='requestLoading').length,1);assert.equal(d.main.inert,true);d.api.idle();d.api.idle();assert.equal(d.main.inert,false);pass('One blocking loader across nested operations');
