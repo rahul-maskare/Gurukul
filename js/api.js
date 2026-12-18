@@ -143,7 +143,7 @@ export async function api(action,body={},options={}){
  const institutionRead=action==='institution'&&['access','releaseList','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
- const mutation=action==='institution'?['grantSave','releaseSave'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const mutation=action==='institution'?['grantSave','releaseSave','releaseBulk'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;

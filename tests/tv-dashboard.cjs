@@ -9,7 +9,7 @@ const release=(module,enabled)=>ok(developer,'releaseSave',{module,enabled,confi
 const grant=(enabled,displayOnly,scope='institution',selected=[])=>ok(admin,'grantSave',{userId:'E1',module:'tv_display',enabled,displayOnly,scope,selected,actions:['view']});
 assert.equal(ok(admin,'access').modules.tv_display,false);no(admin,'tvSummary');no(e1,'tvSummary');no(admin,'grantSave',{userId:'E1',module:'tv_display',enabled:true,displayOnly:true,scope:'institution',actions:['view']});
 release('tv_display',true);
-assert.deepEqual(ok(admin,'access').capabilities.tv_display,['view']);no(e1,'tvSummary');no(t1,'tvSummary');no(developer,'tvSummary');
+assert.deepEqual(ok(admin,'access').capabilities.tv_display,['view']);no(e1,'tvSummary');no(t1,'tvSummary');assert.equal(ok(developer,'tvSummary').scope,'institution');
 no(admin,'grantSave',{userId:'E1',module:'tv_display',enabled:true,displayOnly:true,scope:'institution',actions:['view','update']});
 run("save('Classes|Class_Master',CLASS_HEAD,{ClassID:'CEMPTY',Name:'Class 10',Active:'TRUE'});save('Classes|Class_Master',CLASS_HEAD,{ClassID:'CINACTIVE',Name:'Closed class',Active:'FALSE'})");
 const d=ok(admin,'tvSummary',{start:'2026-11-01',end:'2026-11-05',detail:true,userId:'T1'});assert.equal(d.date,'2026-12-16');assert.equal(d.counts.students,3);assert.equal(d.counts.teachers,2);assert.equal(d.counts.employees,1);assert.equal(d.counts.Absent,1);assert.equal(d.counts.Pending,5);

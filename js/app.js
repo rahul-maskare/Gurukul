@@ -4,13 +4,13 @@ import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
 import './student-id-print.js?v=3.10';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.10';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.10';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.12.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.12.0';
 import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.10';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.10';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.12.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.10';
+import './promotion.js?v=3.12.0';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -76,7 +76,7 @@ async function enter(u) {
   const initials=displayName.split(/\s+/).filter(Boolean).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase()||'G';
   $('who').textContent=displayName;
   $('welcomeTitle').textContent=displayName?'Welcome, '+displayName:'Welcome';
-  $('profileMeta').textContent=[String(u.role||'').replaceAll('_',' ').toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()),u.branch].filter(Boolean).join(' · ');
+  $('profileMeta').textContent=[String(u.accountRole||u.role||'').replaceAll('_',' ').toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()),u.branch].filter(Boolean).join(' · ');
   $('profileInitial').textContent=initials;
   $('drawerInitial').textContent=initials;
   $('me').hidden=!u.photo;
@@ -93,7 +93,7 @@ async function enter(u) {
   applyAccess();
   latestAttendance=u.attendance||null;
   renderNextAction();
-  dispatchEvent(new CustomEvent('signedin', { detail: u.role }));
+  dispatchEvent(new CustomEvent('signedin', { detail: u.accountRole||u.role }));
   const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   $('override').elements.date.value = today;
   $('report').elements.month.value = today.slice(0, 7);
@@ -104,7 +104,7 @@ async function enter(u) {
   if(u.snapshot?.directory)await pickers({snapshot:u.snapshot});
   else refreshSnapshot().catch(()=>{});
 }
-const allowed = action => role==='ADMIN'||signedInUser?.perms?.['deny_'+action]!==true;
+const allowed = action => signedInUser?.perms?.['deny_'+action]!==true;
 const canEditProfiles=()=>signedInUser?.perms?.institution?.modules?.students!==false&&(role==='ADMIN'||(role==='TEACHER'&&signedInUser?.perms?.can_edit_student_profiles===true&&allowed('studentList')&&allowed('studentDetail')&&allowed('studentPatch')));
 const canPrintCards=()=>signedInUser?.perms?.institution?.modules?.cards!==false&&(role==='ADMIN'||(signedInUser?.perms?.can_print_student_cards===true&&allowed('studentList')&&allowed('studentCard')));
 function applyAccess(){
@@ -120,12 +120,29 @@ function applyAccess(){
  const m=signedInUser?.perms?.institution?.modules;
  if(m){
   $('admissionTile').hidden=$('admissionTile').hidden||!m.admission;
+  $('pupil').hidden=$('pupil').hidden||!m.admission;
+  for(const label of document.querySelectorAll('[data-employee-label]'))uiText(label,m.payroll?'Employee & Payroll Management':'Employee services');
   $('studentBulkTile').hidden=$('studentBulkTile').hidden||!m.admission;
   $('studentManageTile').hidden=$('studentManageTile').hidden||(!m.students&&!m.cards);
   $('promotionTile').hidden=$('promotionTile').hidden||!m.classes;
   const mapping={'m-user':'users','m-manage-users':'users','m-csv':'users','m-directory':'users','m-reset':'users','m-config':'settings','m-classes':'classes','m-promote':'classes','m-holiday':'attendance','m-override':'attendance','m-perms':'permissions'};
-  for(const b of document.querySelectorAll('#admin [data-open]'))if(mapping[b.dataset.open])b.hidden=!m[mapping[b.dataset.open]];
-  if(role==='DEVELOPER')for(const id of ['admissionTile','studentBulkTile','studentManageTile','promotionTile'])$(id).hidden=true;
+  const caps=signedInUser.perms.institution.capabilities||{},actions={'m-user':'create','m-manage-users':'update','m-csv':'create','m-directory':'view','m-reset':'update','m-config':'settings','m-classes':'update','m-promote':'update','m-holiday':'update','m-override':'update','m-perms':'settings'};
+  for(const b of document.querySelectorAll('#admin [data-open]'))if(mapping[b.dataset.open])b.hidden=!m[mapping[b.dataset.open]]||!(caps[mapping[b.dataset.open]]||[]).includes(actions[b.dataset.open]||'view');
+  // Legacy action permissions are only rendered for modules this actor can access.
+  const extra={can_admit_students:'admission',can_mark_student_attendance:'attendance',can_promote_students:'classes',can_edit_student_profiles:'students',can_print_student_cards:'cards',can_view_sensitive_students:'students',can_print_all_reports:'reports',MANUAL_REMOTE:'attendance'};
+  const actionModules={checkin:'attendance',checkout:'attendance',roster:'attendance',mark:'attendance',report:'reports',leave:'attendance',admitStudent:'admission',admissionClasses:'admission',admissionGet:'admission',studentList:'students',studentDetail:'students',studentPatch:'students',promote:'classes',studentCard:'cards'};
+  for(const b of $('perms').querySelectorAll('[type=checkbox]')){
+   const module=extra[b.name]||actionModules[b.name.replace(/^allow_/,'')],visible=!!m[module];
+   b.disabled=!visible;const label=b.closest('label');if(label)label.hidden=!visible;
+  }
+  for(const fieldset of $('perms').querySelectorAll('fieldset'))fieldset.hidden=![...fieldset.querySelectorAll('[type=checkbox]')].some(b=>!b.disabled);
+  // Do not advertise another administrator's management actions.
+  const privileged=signedInUser.perms.institution.developer===true;
+  const registrationRole=$('user').elements.role;
+  if(registrationRole)for(const o of registrationRole.options)if(o.value==='ADMIN'){o.hidden=!privileged;o.disabled=!privileged;}
+  const manageSelect=$('manageSelect');
+  if(manageSelect&&manageSelect.options)for(const o of manageSelect.options){const u=directoryUsers.find(u=>u.id===o.value);if(u?.role==='ADMIN'&&u.id!==signedInUser.userId&&!signedInUser.perms.institution.developer)o.disabled=true;}
+
  }
  dispatchEvent(new CustomEvent('navigationaccess',{detail:access}));
  dispatchEvent(new CustomEvent('institutionaccess',{detail:{role,userId:signedInUser?.userId,permissions:signedInUser?.perms?.institution}}));
@@ -308,7 +325,7 @@ $('csv').onsubmit = run(async () => {
 });
 
 
-const boxes = () => [...$('perms').querySelectorAll('[type=checkbox]')];
+const boxes = () => [...$('perms').querySelectorAll('[type=checkbox]')].filter(b=>!b.disabled);
 let permBaseline=null, permLoadedId='';
 function updatePermUI(){
  const f=$('perms'), u=directoryUsers.find(x=>x.id===f.elements.userId.value), ready=!!u&&permLoadedId===u.id&&!!permBaseline&&u.role!=='ADMIN';
@@ -460,7 +477,7 @@ $('pupil').onsubmit=async e=>{
 let managedTask='';
 function renderManagedUsers(preferred){
  const sel=$('manageSelect'),keep=preferred??sel.value,roleSel=$('manageRole'),oldRole=roleSel.value;
- const staff=directoryUsers.filter(u=>u.role!=='STUDENT'),roles=[...new Set(staff.map(u=>u.role))].sort();
+ const staff=directoryUsers.filter(u=>u.role!=='STUDENT'&&(u.role!=='ADMIN'||u.id===signedInUser?.userId||signedInUser?.perms?.institution?.developer===true)),roles=[...new Set(staff.map(u=>u.role))].sort();
  roleSel.replaceChildren(new Option('All staff roles',''),...roles.map(x=>new Option(x.replaceAll('_',' '),x)));roleSel.value=roles.includes(oldRole)?oldRole:'';
  const list=recordChoices(staff,{role:roleSel.value,status:$('manageStatus').value,query:$('manageSearch').value});
  sel.replaceChildren(new Option('Select user',''),...list.map(u=>new Option(u.name+' ('+u.id+') — '+u.role,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';showManagedUser();

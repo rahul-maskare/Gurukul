@@ -1,8 +1,8 @@
 import {scopedSearchRecords} from './liquid-ui.js?v=3.11';
 import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.10';
 import { logout } from './web.js?v=3.10';
-import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=3.10';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.10';
+import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=3.12.0';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.12.0';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();

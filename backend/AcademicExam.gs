@@ -58,7 +58,7 @@ function ex3Append_(n,batch){
 function ex3Get_(n,id){const r=ex3Read_(n).find(x=>x.id===id);if(!r)ex3Fail_('Record not found');return r;}
 function ex3Public_(r){const d={...r};delete d._row;return d;}
 function ex3Audit_(u,action,target,reason='',previous=null,updated=null){
- const id=ex3Id_(),at=ex3Now_(),record={id,at,actor:u.UserID,role:u.Role,action,target:String(target),reason,previous,updated,updatedAt:at};
+ const id=ex3Id_(),at=ex3Now_(),record={id,at,actor:u.UserID,role:insActualRole_(u),action,target:String(target),reason,previous,updated,updatedAt:at};
  ex3Write_('History',record);audit(u,'EXAM_'+action,id+' '+target);return id;
 }
 function ex3Admin_(u){if(u.Role!=='ADMIN')ex3Fail_('Administrator only');}
@@ -126,7 +126,7 @@ function ex3Meta_(u){
  const configData=config();
  return {actions:g.actions,tabs:Object.keys(EX3_TABS).filter(k=>insAllowed_(u,'exam_'+k,'view')&&EX3_TABS[k].some(a=>g.actions.includes(a))),sessions,classes:classesList,subjects,exams,components,classSubjects,
   grades:(u.Role==='ADMIN'||g.actions.includes('exam.create'))?grades.map(ex3Public_):[],assessmentGrades,sectionOptions,sections:[...new Set(sectionOptions.map(x=>x.section))],
-  permissionActions:u.Role==='ADMIN'?{TEACHER:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)),EMPLOYEE:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&!EX3_TEACHER_ONLY.includes(a))}:undefined,
+  permissionActions:u.Role==='ADMIN'?{TEACHER:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&insExamAllowed_(u,a)),EMPLOYEE:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&!EX3_TEACHER_ONLY.includes(a)&&insExamAllowed_(u,a))}:undefined,
   rooms:(g.actions.some(a=>a.startsWith('timetable.')||a.startsWith('seating.'))?ex3Read_('Rooms').map(ex3Public_):[]),
   staff:(u.Role==='ADMIN'||g.actions.includes('timetable.manage')||g.actions.includes('seating.manage'))?users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE'&&inScope({department:x.Class_Or_Dept||''})).map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept})):[],
   school:{name:SCHOOL_NAME,branch:configData.BRANCH_NAME||'',dise:configData.DISE_CODE||''},currentSession:currentSession()};
@@ -426,14 +426,14 @@ function ex3TTGenerate_(u,q){
 }
 function ex3GrantSave_(u,q){
  ex3Admin_(u);const reason=ex3Reason_(q),ids=ex3List_(q.userIds,'staff users',100);if(!ids.length)ex3Fail_('Select staff');const targets=users().filter(x=>ids.includes(x.UserID)&&['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE');if(targets.length!==ids.length)ex3Fail_('Invalid staff selection');
- const actions=ex3List_(q.actions,'permissions',100);if(actions.some(x=>!EX3_ACTIONS.includes(x)||EX3_ADMIN_ONLY.includes(x)))ex3Fail_('Administrator privileges cannot be granted');if(targets.some(t=>t.Role==='EMPLOYEE')&&actions.some(a=>EX3_TEACHER_ONLY.includes(a)))ex3Fail_('Employees cannot receive academic marks or private results permissions');
+ const actions=ex3List_(q.actions,'permissions',100);if(actions.some(x=>!EX3_ACTIONS.includes(x)||EX3_ADMIN_ONLY.includes(x)||!insExamAllowed_(u,x)))ex3Fail_('Administrator privileges cannot be granted');if(targets.some(t=>t.Role==='EMPLOYEE')&&actions.some(a=>EX3_TEACHER_ONLY.includes(a)))ex3Fail_('Employees cannot receive academic marks or private results permissions');
  const scope={};for(const key of EX3_SCOPES){const v=q.scope?.[key];scope[key]=Array.isArray(v)?[...new Set(v.map(x=>ex3Text_(x,key,100,false)))]:[];}
  const from=q.from?ex3Timestamp_(q.from,'permission start'):'',until=q.until?ex3Timestamp_(q.until,'permission end'):'';if(from&&until&&from>=until)ex3Fail_('Invalid permission validity');
  const g={enabled:q.enabled===true,actions,scope,from,until};
  if(JSON.stringify(g).length>18000)ex3Fail_('Permission scope too large');
- targets.forEach(t=>{const p=perms(t),previous=p.examGrant||null;p.examGrant=g;t.Permissions_JSON=JSON.stringify(p);save(USERS,HEAD[USERS],t);ex3Audit_(u,'PERMISSION_CHANGE',t.UserID,reason,previous,g);});return {updated:targets.length};
+ targets.forEach(t=>{const p=perms(t),previous=p.examGrant||null;const preserved=(previous?.actions||[]).filter(action=>!insExamAllowed_(u,action));p.examGrant={...g,actions:[...new Set([...g.actions,...preserved])]};t.Permissions_JSON=JSON.stringify(p);save(USERS,HEAD[USERS],t);ex3Audit_(u,'PERMISSION_CHANGE',t.UserID,reason,previous,g);});return {updated:targets.length};
 }
-function ex3GrantList_(u){ex3Admin_(u);return users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE').map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept,grant:perms(x).examGrant||null}));}
+function ex3GrantList_(u){ex3Admin_(u);return users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE').map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept,grant:perms(x).examGrant?{...perms(x).examGrant,actions:(perms(x).examGrant.actions||[]).filter(a=>insExamAllowed_(u,a))}:null}));}
 function ex3Syllabus_(u,q,write=false){
  const e=ex3Exam_(q.examId,write),ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,subjectId:q.subjectId,section:q.section||''};if(!e.classIds.includes(ctx.classId)||!ex3Components_(e.id,ctx.classId,ctx.section).some(c=>c.subjectId===ctx.subjectId))ex3Fail_('Subject outside examination');
  ex3Need_(u,write?'syllabus.manage':'syllabus.view',ctx);

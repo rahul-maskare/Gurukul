@@ -111,7 +111,7 @@ function save(name, head, obj) {
 const SCHOOL_NAME = 'Gurukul School Devtola';
 const config = () => ({...Object.fromEntries(rows('Config').map(r => [r.Key, r.Value])), ORG_TITLE:SCHOOL_NAME, ID_CARD_NAME:SCHOOL_NAME, DISE_CODE:'23450120615'});
 const users = () => rows('Users_&_Roles');
-const audit = (u, action, d) => sheet('Audit_Log', HEAD.Audit_Log).appendRow([new Date(), u.UserID, u.Role, action, safe(d)]);
+const audit = (u, action, d) => sheet('Audit_Log', HEAD.Audit_Log).appendRow([new Date(), u.UserID, insActualRole_(u), action, safe(d)]);
 
 const hex = b => b.map(x => ((x + 256) % 256).toString(16).padStart(2, '0')).join('');
 const hmac = m => hex(Utilities.computeHmacSha256Signature(m, props().getProperty('TOKEN_SECRET')));
@@ -197,9 +197,10 @@ const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType
 function route(q) {
   if (q.action === 'login') return login(q);
   const [exp, id, sig, version, extra] = String(q.token || '').split('.');
-  const u = id==='DEVELOPER'?insDeveloper_():users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
+  let u = id==='DEVELOPER'?insDeveloper_():users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
   if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || extra!==undefined || (version!==undefined&&version!=='v2') || sig !== sign(exp + '.' + id+(version==='v2'?'.v2':''), u)) throw Error('Session expired. Log in again.');
   if((version==='v2'||q.deviceBound===true)&&['TEACHER','EMPLOYEE'].includes(u.Role)&&(!u.DeviceID||String(q.deviceId||'')!==String(u.DeviceID)))throw Error('Session expired. Registered device does not match.');
+  u=insEffectiveActor_(u);
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
   insGateRoute_(u,q);
   enforceAction(u,q);
@@ -244,7 +245,7 @@ function route(q) {
 function login(q) {
   const key = 'fail_' + q.userId, cache = CacheService.getScriptCache(), fails = Number(cache.get(key) || 0);
   if (fails >= 5) throw Error('Too many attempts. Wait 15 minutes.');
-  const u = q.userId==='DEVELOPER'?insDeveloper_():users().find(x => x.UserID === q.userId && x.Active === 'TRUE');
+  let u = q.userId==='DEVELOPER'?insDeveloper_():users().find(x => x.UserID === q.userId && x.Active === 'TRUE');
   if (!u || u.Role === 'STUDENT' || !u.PasswordHash || hash(String(q.password), u.PasswordHash.split(':')[0]) !== u.PasswordHash) {
     cache.put(key, String(fails + 1), 900);
     logLogin(q.userId, 'FAIL', 'wrong id or password');
@@ -257,20 +258,21 @@ function login(q) {
   }
   cache.remove(key);
   logLogin(q.userId, 'OK', '');
+  u=insEffectiveActor_(u);
   return q.sessionOnly===true?session(u,q):{...session(u,q), snapshot:bootstrap(u)};
 }
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
-function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(insDisplayOnly_(u))return Object.fromEntries(['ORG_TITLE','BRANCH_NAME'].filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));if(u.Role==='ADMIN')keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
+function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(insDisplayOnly_(u))return Object.fromEntries(['ORG_TITLE','BRANCH_NAME'].filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));if(u.Role==='ADMIN'&&insAllowed_(u,'settings'))keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(insAllowed_(u,'cards')&&(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard)))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
 function session(u,q={}) {
-  const body = (Date.now() + (u.Role==='DEVELOPER'?2*3600000:30*86400000)) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
+  const body = (Date.now() + (insIsDeveloper_(u)?2*3600000:30*86400000)) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
   const c = clientConfig(u), bound=q.deviceBound===true&&['TEACHER','EMPLOYEE'].includes(u.Role);
-  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: insClientPerms_(u), photo: u.Role==='DEVELOPER'||insDisplayOnly_(u)?'':staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!insAllowed_(u,'attendance')?null:today(u).row };
+  return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, accountRole:insActualRole_(u), org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: insClientPerms_(u), photo: insIsDeveloper_(u)||insDisplayOnly_(u)?'':staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!insAllowed_(u,'attendance')?null:today(u).row };
 }
 
 // Only scoped directory and current attendance metadata; no sensitive profiles or image blobs.
 function bootstrap(u,q={}){
  const p=insClientPerms_(u), admin=u.Role==='ADMIN', directory=insDisplayOnly_(u)?{users:[],classes:[]}:insDirectory_(u,people(u)), c=clientConfig(u),m=p.institution.modules;
- const out={directory,role:u.Role,permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!m.attendance?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
+ const out={directory,role:u.Role,accountRole:insActualRole_(u),permissions:p,config:c,academicSession:currentSession(),attendance:['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!m.attendance?null:today(u).row,admissionClasses:[],studentList:[],rosters:Object.create(null)};
  if(m.admission&&(admin||(p.can_admit_students===true&&!p.deny_admitStudent&&!p.deny_admissionClasses)))out.admissionClasses=activeClasses();
  if((m.students&&insAllowed_(u,'students','view')||m.cards&&insAllowed_(u,'cards','print'))&&(admin||((canEditStudent(u)||canPrintStudent(u))&&!perms(u).deny_studentList)))out.studentList=studentList(u);
  if(m.attendance&&insAllowed_(u,'attendance','view')&&canRollCall(u)){
@@ -422,7 +424,7 @@ function admissionValues(q,old,now){
 function admitStudent(a,q) {
   requireAdmission(a);
   const id=String(q.userId||'').trim(), name=String(q.name||'').trim(), cl=String(q.classes||'').trim();
-  if(!id || safe(id)!==id || !name || !activeClasses().includes(cl)) throw Error('Valid student ID, name and class required');
+  if(!id || id.toUpperCase()==='DEVELOPER' || safe(id)!==id || !name || !activeClasses().includes(cl)) throw Error('Valid student ID, name and class required');
   const old=users().find(x=>x.UserID===id);
   if(old && old.Role!=='STUDENT') throw Error('ID belongs to a staff account');
   if(old && q.edit!==true) throw Error('Student ID already registered');
@@ -450,6 +452,7 @@ function saveUser(a, q) {
     if(!String(q.name||'').trim()||!ROLES.includes(q.role)||q.role==='STUDENT') throw Error('Name and valid staff role required');
     if(String(q.password||'').length<8) throw Error('Password needs 8+ characters');
   } else if(mode!=='update'||!existing) throw Error('Select an existing user or register a new one');
+  if(!insIsDeveloper_(a)&&((existing?.Role==='ADMIN'&&id!==a.UserID)||q.role==='ADMIN'&&id!==a.UserID))throw Error('Only Developer can manage other administrator accounts');
   const u=existing||{UserID:id,Permissions_JSON:'{}',Active:'TRUE'};
   const task=mode==='create'?'create':q.task;
   if(!['create','details','password','photo','assignment','active'].includes(task)) throw Error('Invalid update option');
@@ -464,6 +467,7 @@ function saveUser(a, q) {
 function resetDevice(a, q) {
   const u = users().find(x => x.UserID === q.userId);
   if (!u) throw Error('User not found');
+  if(u.Role==='ADMIN'&&!insIsDeveloper_(a))throw Error('Only Developer can reset administrators');
   u.DeviceID = '';
   save('Users_&_Roles', HEAD['Users_&_Roles'], u);
   audit(a, 'RESET_DEVICE', q.userId);
@@ -611,13 +615,13 @@ function permissions(a, q) {
   const u = users().find(x => x.UserID === q.userId);
   if (!u) throw Error('User not found');
   if (u.Role === 'STUDENT') throw Error('Students have no login permissions');
-  if (q.load) return perms(u);
+  if (q.load) return Object.fromEntries(Object.entries(perms(u)).filter(([key])=>insLegacyPermissionVisible_(a,key)));
   if (u.Role === "ADMIN") throw Error("Administrator permissions cannot be restricted here");
   const p = perms(u);
-  PERMS.forEach(k => {if(k==='can_promote_students'&&!(q.positivePermissions===true&&q.access&&typeof q.access[k]==='boolean')&&!Object.prototype.hasOwnProperty.call(q,k))return;p[k]=q[k]==='on'||(q.positivePermissions===true&&q.access?.[k]===true);});
+  PERMS.forEach(k => {if(!insLegacyPermissionVisible_(a,k))return;if(k==='can_promote_students'&&!(q.positivePermissions===true&&q.access&&typeof q.access[k]==='boolean')&&!Object.prototype.hasOwnProperty.call(q,k))return;p[k]=q[k]==='on'||(q.positivePermissions===true&&q.access?.[k]===true);});
   if(q.positivePermissions===true && q.access && typeof q.access==='object'){
-    ACTION_RULES.forEach(k=>{const key='allow_'+k;if(typeof q.access[key]!=='boolean')return;if(q.access[key])delete p['deny_'+k];else p['deny_'+k]=true;});
-  }else{ACTION_RULES.forEach(k => { const key='deny_'+k; if(k==='promote'&&!Object.prototype.hasOwnProperty.call(q,key))return;if(q[key]==='on') p[key]=true; else delete p[key]; });}
+    ACTION_RULES.forEach(k=>{const key='allow_'+k;if(!insLegacyPermissionVisible_(a,key))return;if(typeof q.access[key]!=='boolean')return;if(q.access[key])delete p['deny_'+k];else p['deny_'+k]=true;});
+  }else{ACTION_RULES.forEach(k => { const key='deny_'+k;if(!insLegacyPermissionVisible_(a,key))return; if(k==='promote'&&!Object.prototype.hasOwnProperty.call(q,key))return;if(q[key]==='on') p[key]=true; else delete p[key]; });}
   // Infrastructure access must not prevent users from loading their own session/status.
   delete p.deny_session; delete p.deny_status; delete p.deny_people;
   u.Permissions_JSON = JSON.stringify(p);

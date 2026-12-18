@@ -7,10 +7,10 @@ const admin=login('ADMIN').data,t1=login('T1').data,t2=login('T2').data,e1=login
 assert.equal(admin.perms.institution.modules.analytics,false);no(admin,'attendanceAnalytics');
 assert.equal(call({action:'login',userId:'DEVELOPER',password:'TestPass123'}).ok,false);
 run("testProperties.set('GURUKUL_DEVELOPER_HASH',hash('FixtureDeveloperSecret2026','dead1234'))");
-const dev=call({action:'login',userId:'DEVELOPER',password:'FixtureDeveloperSecret2026',sessionOnly:true}).data;assert.equal(dev.role,'DEVELOPER');assert.equal(dev.attendance,null);
-assert.equal(call({action:'people',token:dev.token}).ok,false);assert.equal(call({action:'saveUser',token:admin.token,mode:'create',userId:'DEVELOPER',name:'Bad',role:'ADMIN',password:'testPassword'}).ok,false);
+const dev=call({action:'login',userId:'DEVELOPER',password:'FixtureDeveloperSecret2026',sessionOnly:true}).data;assert.equal(dev.accountRole,'DEVELOPER');assert.equal(dev.role,'ADMIN');assert.equal(dev.attendance,null);
+assert.equal(call({action:'people',token:dev.token}).ok,true);assert.equal(call({action:'saveUser',token:admin.token,mode:'create',userId:'DEVELOPER',name:'Bad',role:'ADMIN',password:'testPassword'}).ok,false);
 no(admin,'releaseSave',{module:'analytics',enabled:true,confirm:true});assert(ok(dev,'releaseList').length>=18);
-console.log('PASS Developer is owner-provisioned separate identity; admin cannot create it or change releases; no private records exposed');
+console.log('PASS Developer is owner-provisioned separate identity; admin cannot create it or change releases; Developer has full audited administration');
 for(const mod of ['analytics','payroll','salary','tasks','resignation','performance'])ok(dev,'releaseSave',{module:mod,enabled:true,confirm:true});
 assert.equal(ok(admin,'access').modules.analytics,true);no(t1,'attendanceAnalytics');no(t2,'attendanceAnalytics');
 const grant=(user,module,actions=['view'],scope='own',enabled=true)=>ok(admin,'grantSave',{userId:user,module,actions,scope,enabled,selected:[]});

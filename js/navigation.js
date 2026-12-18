@@ -1,15 +1,14 @@
 import {canRollCall} from './attendance-access.js?v=3.10';
 const TABS=['home','mine','class','reports','office','exam','analytics','tv','employee','permissions','developer'];
-export const TAB_LABELS={home:'Home',mine:'My attendance',class:'Student attendance',reports:'Reports',office:'Administration',exam:'Exam Management',analytics:'Analytical Dashboard',tv:'TV Analytical Dashboard',employee:'Employee & Payroll Management',permissions:'Module & Permission Management',developer:'Developer Control'};
+export const TAB_LABELS={home:'Home',mine:'My attendance',class:'Student attendance',reports:'Reports',office:'Administration',exam:'Exam Management',analytics:'Analytical Dashboard',tv:'TV Analytical Dashboard',employee:'Employee services',permissions:'Module & Permission Management',developer:'Developer Control'};
 // Shared tab access model; role/permissions remain enforced by Apps Script.
 export function allowedTabs(role,p={}){
- const admin=role==='ADMIN',allow=k=>admin||p['deny_'+k]!==true;
+ const admin=role==='ADMIN'||role==='DEVELOPER'&&p.institution?.developer===true,allow=k=>admin||p['deny_'+k]!==true;
  const mine=!['','ADMIN','DEVELOPER','STUDENT','PARENT'].includes(role);
- const base={home:true,mine,class:canRollCall(role,p),reports:!!role&&role!=='STUDENT'&&allow('report')&&(role!=='PARENT'||p.can_print_all_reports===true),office:admin,exam:admin||(['TEACHER','EMPLOYEE'].includes(role)&&p.deny_exam!==true&&p.examGrant?.enabled===true&&Array.isArray(p.examGrant.actions)&&p.examGrant.actions.length>0&&(!p.examGrant.from||Date.now()>=Date.parse(p.examGrant.from))&&(!p.examGrant.until||Date.now()<=Date.parse(p.examGrant.until)))};
+ const base={home:true,mine,class:canRollCall(admin?'ADMIN':role,p),reports:!!role&&role!=='STUDENT'&&allow('report')&&(role!=='PARENT'||p.can_print_all_reports===true),office:admin,exam:admin||(['TEACHER','EMPLOYEE'].includes(role)&&p.deny_exam!==true&&p.examGrant?.enabled===true&&Array.isArray(p.examGrant.actions)&&p.examGrant.actions.length>0&&(!p.examGrant.from||Date.now()>=Date.parse(p.examGrant.from))&&(!p.examGrant.until||Date.now()<=Date.parse(p.examGrant.until)))};
  const a=p.institution;if(!a)return base;const m=a.modules||{};
  if(a.displayOnly===true)return {home:false,mine:false,class:false,reports:false,office:false,exam:false,analytics:false,tv:true,employee:false,permissions:false,developer:false};
- if(role==='DEVELOPER')return {home:true,mine:false,class:false,reports:false,office:false,exam:false,analytics:false,employee:false,permissions:false,developer:true};
- return {...base,mine:base.mine&&!!m.attendance,class:base.class&&!!m.attendance,reports:base.reports&&!!m.reports,exam:base.exam&&!!m.exam,office:base.office&&['users','settings','classes','attendance','admission','students'].some(k=>m[k]),analytics:!!m.analytics,tv:!!m.tv_display,employee:!!(m.payroll||m.salary||m.resignation||m.performance||m.tasks),permissions:admin&&!!m.permissions,developer:false};
+ return {...base,mine:base.mine&&!!m.attendance,class:base.class&&!!m.attendance,reports:base.reports&&!!m.reports,exam:base.exam&&!!m.exam&&Object.keys(m).some(k=>k.startsWith('exam_')&&m[k]),office:base.office&&['users','settings','classes','attendance','admission','students'].some(k=>m[k]),analytics:!!m.analytics,tv:!!m.tv_display,employee:!!(m.payroll||m.salary||(!admin&&m.resignation)||m.performance||m.tasks),permissions:admin&&!!m.permissions,developer:a.developer===true};
 
 }
 export function createNavigation(){

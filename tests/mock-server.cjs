@@ -15,8 +15,8 @@ const context=vm.createContext({console,SpreadsheetApp:{flush(){}}, fixture:{sto
 vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Institutional.gs'),'utf8')+`
 const db=fixture.store;
 function table(n){if(!db.has(n))db.set(n,[]);return db.get(n);}
-rows=(name,head)=>fixture.clone(table(name));
-save=(name,head,obj)=>{let list=table(name);let idx=obj._row?list.findIndex(x=>x._row===obj._row):-1;let row={...obj,_row:idx>=0?list[idx]._row:list.length+2};if(idx>=0)list[idx]=fixture.clone(row);else list.push(fixture.clone(row));obj._row=row._row;};
+rows=(name,head)=>{const data=fixture.clone(table(name));if(requestRows)requestRows.set(name,data);return data;};
+save=(name,head,obj)=>{let list=table(name);let idx=obj._row?list.findIndex(x=>x._row===obj._row):-1;let row={...obj,_row:idx>=0?list[idx]._row:list.length+2};if(idx>=0)list[idx]=fixture.clone(row);else list.push(fixture.clone(row));obj._row=row._row;if(requestRows)requestRows.delete(name);};
 users=()=>rows(USERS);
 promotionMoveBatch=(students,target)=>{for(const student of students){const updated={...student,Class_Or_Dept:target};save(USERS,HEAD[USERS],updated);student.Class_Or_Dept=target;}};
 promotionCompleteBatch=records=>{for(const r of records)save(PROMOTION_TAB,PROMOTION_HEAD,r);};
@@ -35,7 +35,7 @@ fmt=(p,d)=>{const date=d||new Date('2026-12-16T10:30:00Z');const m=date.getUTCMo
  'H':'11','m':'20','hh:mm a':'11:20 AM','yyyy-MM-dd HH:mm:ss':fixture.now+' 11:20:00'})[p]||fixture.now;};
 const testProperties=new Map([['TOKEN_SECRET','local_test_secret']]);
 props=()=>({getProperty:k=>testProperties.get(k)||null,setProperty:(k,v)=>testProperties.set(k,v),deleteProperty:k=>testProperties.delete(k)});
-audit=(u,act,detail)=>fixture.audits.push({actor:u.UserID,action:act,detail});
+audit=(u,act,detail)=>fixture.audits.push({actor:u.UserID,role:insActualRole_(u),action:act,detail});
 logError=()=>{};logLogin=()=>{};savePhoto=()=>fixture.photo;privateStudentPhoto=()=> 'TEST_PRIVATE_PHOTO';centralStudentPhoto=(u,p)=>p.PrivatePhotoID?fixture.photo:u.PhotoUrl||'';
 const C={ORG_TITLE:'Gurukul School Devtola',BRANCH_NAME:'MAIN CAMPUS',TARGET_LAT:'21.82',TARGET_LNG:'80.2',RADIUS_METERS:'100',SHIFT_START:'10:00',SHIFT_END:'18:30',GRACE_MINS:'15',ACADEMIC_SESSION:'2026-27'};
 for(const [Key,Value] of Object.entries(C))save('Config',HEAD.Config,{Key,Value});
@@ -51,7 +51,11 @@ fixtureUser('S002','Test Student Two','STUDENT','Class 5');
 fixtureUser('S003','Test Student Three','STUDENT','Class 6');
 for(const id of ['S001','S002','S003'])save('Directory|Student_Admission',ADMISSION_FIELDS,{ID:id,Father:'Test Father',Mother:'Test Mother',DOB:'2018-01-01',BloodGroup:'O+',Address:'Test address',PrivatePhotoID:'TEST_PRIVATE_PHOTO'});
 save('Students@2026|December',STUDENT,{Date:fixture.now,StudentID:'S001',Class:'Class 5',Status:'Absent',Remarks:'Prior record'});
-function runRoute(q){try{return {ok:true,data:route(q)}}catch(e){return {ok:false,error:e.message};}}
+// Regression fixtures represent an existing institution whose developer explicitly
+// published the original modules and whose admin allocated them to fixture staff.
+for(const id of Object.keys(INS_MODULES).filter(k=>!INS_NEW.includes(k)))insWrite_('Module_Registry',{id,enabled:true,actor:'DEVELOPER'});
+for(const p of users().filter(insStaff_))insWrite_('User_Module_Permissions',{id:p.UserID,modules:Object.fromEntries(Object.keys(INS_MODULES).filter(k=>!INS_NEW.includes(k)).map(k=>[k,{enabled:true,actions:INS_ACTIONS,scope:'assigned',selected:[]}]))});
+function runRoute(q){requestRows=new Map();try{return {ok:true,data:route(q)}}catch(e){return {ok:false,error:e.message};}finally{requestRows=null;}}
 `,context);
 function call(q){context.request=q;return JSON.parse(JSON.stringify(vm.runInContext('runRoute(request)',context)));}
 function login(id){return call({action:'login',userId:id,password:'TestPass123',deviceId:'DEVICE-'+id});}

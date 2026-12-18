@@ -1,7 +1,7 @@
 // Local verification; never connects to the live school database.
 'use strict';
 const {spawnSync}=require('node:child_process');
-const jobs=['verify','workflow','integration','security','navigation','boot','session-start','automation','static','web-frontend','exam-v3','exam-print','geofence-promotion','attendance-access','exam-selectors','exam-selectors-backend','exam-choice-dom','sync-backend','smart-workflows','institutional','rankings','developer-provision','tv-dashboard','tv-choice-dom','scroll-report','glass','navigation-gesture','liquid-ui','liquid-dom','language-motion','transport'];
+const jobs=['verify','workflow','integration','security','navigation','boot','session-start','automation','static','web-frontend','exam-v3','exam-print','geofence-promotion','attendance-access','exam-selectors','exam-selectors-backend','exam-choice-dom','sync-backend','smart-workflows','institutional','rankings','developer-provision','developer-hierarchy','tv-dashboard','tv-choice-dom','scroll-report','glass','navigation-gesture','liquid-ui','liquid-dom','language-motion','transport'];
 let failed=0;for(const job of jobs){
  const args=['--experimental-vm-modules','tests/'+job+'.cjs',...(job==='transport'?['--forge']:[])];
  console.log('\n> node '+args.join(' '));const r=spawnSync(process.execPath,args,{cwd:__dirname,stdio:'inherit'});if(r.error||r.status!==0){failed++;console.error('FAILED',job,r.error?.message||r.status);}

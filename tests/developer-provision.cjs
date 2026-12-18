@@ -31,7 +31,7 @@ const password='Synthetic-only-f3b7d6429a57c1e4-credential',rotated='Synthetic-o
  assert.equal(run("testProperties.has('GURUKUL_DEVELOPER_SETUP_SECRET')"),false);
  assert.throws(()=>run('insApplyDeveloperHash_(digest,false)'),/already provisioned/);
  const dev=call({action:'login',userId:'DEVELOPER',password,sessionOnly:true});
- assert.equal(dev.ok,true,dev.error);assert.equal(dev.data.role,'DEVELOPER');
+ assert.equal(dev.ok,true,dev.error);assert.equal(dev.data.accountRole,'DEVELOPER');assert.equal(dev.data.role,'ADMIN');
  const admin=login('ADMIN').data;assert.equal(call({action:'insApplyDeveloperHash_',token:admin.token,digest,rotate:true}).ok,false);
  assert.throws(()=>run('insApplyDeveloperHash_(digest,true)'),/new developer credential/);
  offline.p=rotated;context.nextDigest=await vm.runInContext("setupDigest(p,'fedcba10')",offline);
