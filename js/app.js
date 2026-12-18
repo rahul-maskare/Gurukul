@@ -1,12 +1,13 @@
+import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
 import {createReportView,reportPhoto} from './report-view.js?v=3.10';
 import {recordChoices,matchesText} from './organization.js?v=3.10';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.10';
+import './student-id-print.js?v=3.13.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
 import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.12.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.12.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId } from './web.js?v=3.10';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.13.0';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand } from './web.js?v=3.13.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
 import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.12.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
@@ -35,6 +36,7 @@ const gps = () => platformCall('location',[],120000);
 function showLogin(){
  $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
  $('login').elements.userId.value=rememberedId();
+ publicBrand().then(b=>{if(!signedInUser)applyBrand(b);}).catch(()=>{});
 }
 $('passwordToggle').onclick=()=>{
  const input=$('login').elements.password,show=input.type==='password';input.type=show?'text':'password';
@@ -69,9 +71,9 @@ async function enter(u) {
   signedInUser = u;
   if(u.snapshot)seedSnapshot(u.snapshot);
   const session=u.academicSession||'';const y=new Date().getFullYear();const sessions=[...new Set([session,...Array.from({length:5},(_,i)=>{const a=y-2+i;return a+'-'+String(a+1).slice(-2);})])].filter(Boolean);$('sessionChoice').replaceChildren(...sessions.map(v=>new Option(v,v)));$('sessionChoice').value=session;
-  $('schoolDise').textContent=u.config?.DISE_CODE||'23450120615';
+  applyBrand(u.config?.BRAND_PROFILE||{...getBrand(),name:u.org||getBrand().name,dise:u.config?.DISE_CODE||getBrand().dise});
   for (const [k, v] of Object.entries(u.config||{})) if ($('config').elements[k]) $('config').elements[k].value = v;
-  $('org').textContent = 'Gurukul School Devtola';
+  applyBrand(getBrand());
   const displayName=String(u.name||u.userId||'').trim();
   const initials=displayName.split(/\s+/).filter(Boolean).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase()||'G';
   $('who').textContent=displayName;
@@ -235,7 +237,7 @@ async function renderReport(request,{official=false}={}) {
   $('sheet').innerHTML = [...groups].map(([key,days]) => {
     const title = key ? new Date(key+'-01T12:00:00').toLocaleString('en-GB',{month:'long',year:'numeric'}).toUpperCase() : 'ATTENDANCE';
     const counts = labels.map(k => [k,days.filter(d=>status(d).toLowerCase()===k.toLowerCase()).length]);
-    return `<section class="attendance-page"><header><img src="assets/logo.webp" alt="School logo"><h1>${esc(r.org)}</h1><div>${esc(r.branch)} / ${r.student?'STUDENT':'STAFF'} RECORDS</div></header>
+    return `<section class="attendance-page"><header>${logoFor(r.branding||getBrand())?`<img src="${esc(logoFor(r.branding||getBrand()))}" alt="School logo">`:''}<h1>${esc(r.org)}</h1><div>${esc(r.branch)} / ${r.student?'STUDENT':'STAFF'} RECORDS</div></header>
     <div class="report-line"><h2>Monthly attendance statement</h2><b>${esc(title)}</b></div>
     <div class="report-profile" style="height:auto;min-height:18mm;gap:3mm"><div style="min-width:0;overflow-wrap:anywhere"><strong>${esc(r.name)}</strong><div style="font-size:12px;line-height:1.3"><div>Email: ${esc(email)}</div><div>Mobile: ${esc(phone)}</div><div>Post: ${esc(post)}</div></div></div><div class="report-avatar" style="flex-shrink:0">${esc(initials)}</div></div>
     <div class="attendance-metrics">${[['Total days',days.length],...counts].map(([k,v])=>`<div><small>${esc(k)}</small><b>${v}</b></div>`).join('')}</div>
@@ -534,7 +536,7 @@ function editStudentGroup(task){$('studentAdminForm').hidden=true;studentTask=ta
 $('studentPatchForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const data=await withPhoto(f);const result=await api('studentPatch',{...data,userId:$('studentManageSelect').value,task:studentTask});f.reset();$('studentPatchFields').replaceChildren();f.hidden=true;await selectStudent();receipt(f,String(result||'Student information updated successfully'));}catch(err){$('studentManageMessage').textContent=err.message;}finally{b.disabled=false;}};
 async function printStudentCard(){if(!canPrintCards()||!studentRecord)return;const id=$('studentManageSelect').value;try{
  const message=await withBusy(async()=>{const record=await api('studentCard',{userId:id},{fresh:true});const t=record.data,c=signedInUser.config||{};
- const data={school:{name:'Gurukul School Devtola',motto:c.ID_CARD_MOTTO||'A home of quality & morality',logoUrl:new URL('../assets/logo.webp',import.meta.url).href,principalSignatureUrl:c.ID_CARD_SIGNATURE_URL||''},student:{studentId:id,fullName:t.name,fatherName:t.father,dateOfBirth:t.dob,bloodGroup:t.bloodGroup,phone:t.phone,address:t.address,photoUrl:record.photo}};
+ const data={school:{name:c.ID_CARD_NAME||getBrand().cardName,motto:c.ID_CARD_MOTTO??getBrand().motto,logoUrl:logoFor(),principalSignatureUrl:c.ID_CARD_SIGNATURE_URL||''},student:{studentId:id,fullName:t.name,fatherName:t.father,dateOfBirth:t.dob,bloodGroup:t.bloodGroup,phone:t.phone,address:t.address,photoUrl:record.photo}};
  return window.printStudentIDCard(data);});say(message);
  }catch(e){say(e.message);}
 }
@@ -567,7 +569,7 @@ addEventListener('snapshotrefresh',e=>{
  const v=e.detail;
  const firstDirectory=!signedInUser.snapshot?.directory;
  if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
- signedInUser.config=v.config;signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
+ signedInUser.config=v.config;applyBrand(v.config?.BRAND_PROFILE);signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
  if(v.permissions?.institution?.displayOnly===true)return;
  const safeToApply=()=>!reportView.busy()&&!printingReport&&!document.querySelector('dialog[open]')&&!document.activeElement?.closest('form')&&$('roll').hidden;

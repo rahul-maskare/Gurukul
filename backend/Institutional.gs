@@ -273,7 +273,7 @@ function insTvSummary_(u){
  let awards=[];if(whole&&insAvailable_(u,'performance'))try{awards=insRows_('Employee_Awards').filter(a=>a.category==='Best Employee of the Month'&&a.cohort==='common-staff-v1'&&a.status==='FINALIZED'&&a.month===insPrevMonth_(fmt('yyyy-MM'))&&Number.isFinite(a.score)&&a.score>=0&&a.score<=100);}catch(_){}
 
  const recognition=awards.length?{month:awards[0].month,score:Math.max(...awards.map(a=>a.score)),winnerCount:awards.length}:null;
- return {date:d.date,time:d.time,school:SCHOOL_NAME,scope:whole?'institution':'restricted',recognition,
+ return {date:d.date,time:d.time,school:config().ORG_TITLE,branding:publicBrand_(),scope:whole?'institution':'restricted',recognition,
   counts:{students:d.counts.students,teachers:d.counts.teachers,employees:d.counts.employees,...project(d.counts)},
   breakdown:Object.fromEntries(Object.entries(d.breakdown).map(([k,v])=>[k,project(v)])),
   staffFlow:d.tvFlow,groups:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))};
@@ -344,7 +344,7 @@ function insSalary_(u,q,module='salary',action='view'){
  if(!final&&!insAvailable_(u,'attendance'))throw Error('Attendance module is not released; provisional calculation unavailable');
  const calc=final?null:insPayCalc_(target,month,q.asOf);
  const history=insRows_('Payroll_Records').filter(x=>x.userId===target.UserID).sort((a,b)=>b.month.localeCompare(a.month)||b.version-a.version).slice(0,36).map(x=>({month:x.month,net:x.net,paid:x.paid,version:x.version,status:'FINALIZED',paymentDate:x.paymentDate||''}));
- return {person:final?.person||insPerson_(target),school:final?.school||{name:SCHOOL_NAME,branch:config().BRANCH_NAME||''},month,calculation:calc,final:insPublic_(final),previous:insPublic_(insPayrollCurrent_(target,insPrevMonth_(month))),history};
+ return {person:final?.person||insPerson_(target),school:final?.school||schoolInfo_(),month,calculation:calc,final:insPublic_(final),previous:insPublic_(insPayrollCurrent_(target,insPrevMonth_(month))),history};
 }
 function insPayrollOverview_(u,q){
  insNeedAdmin_(u);insRequire_(u,'payroll');if(!insAvailable_(u,'attendance'))throw Error('Attendance module is not released');const month=q.month||fmt('yyyy-MM'),ctx=insPayrollContext_(month),finals=insRows_('Payroll_Records').filter(r=>r.month===month),active=users().filter(x=>insStaff_(x)&&x.Active==='TRUE'),offset=Math.max(0,Math.floor(Number(q.offset)||0));
@@ -363,7 +363,7 @@ function insFinalize_(u,q){
  const bonus=insNum_(q.bonus??0,'bonus'),arrears=insNum_(q.arrears??0,'arrears'),advance=insNum_(q.advance??0,'advance adjustment'),extraDeduction=insNum_(q.extraDeduction??0,'authorized deduction');
  const net=insRound_(c.earned+bonus+arrears-advance-extraDeduction),paid=previous?.paid||0;if(net<0||net<paid)throw Error('Net salary cannot be negative or below recorded payments');
  const {dayDetails,...summary}=c,version=(previous?.version||0)+1,id=JSON.stringify([person.UserID,month,version]);
- const r={id,userId:person.UserID,month,version,status:'FINALIZED',net,paid,bonus,arrears,advance,extraDeduction,summary,person:insPerson_(person),school:{name:SCHOOL_NAME,branch:config().BRANCH_NAME||''},finalizedBy:u.UserID,finalizedAt:insNow_(),reason,paymentDate:previous?.paymentDate||'',payments:previous?.payments||[]};
+ const r={id,userId:person.UserID,month,version,status:'FINALIZED',net,paid,bonus,arrears,advance,extraDeduction,summary,person:insPerson_(person),school:schoolInfo_(),finalizedBy:u.UserID,finalizedAt:insNow_(),reason,paymentDate:previous?.paymentDate||'',payments:previous?.payments||[]};
  insWrite_('Payroll_Records',r);audit(u,previous?'PAYROLL_REVISION':'PAYROLL_FINALIZE',person.UserID+' '+month+' version '+version);return r;
 }
 function insPayment_(u,q){
@@ -595,6 +595,7 @@ function institutionalDailyJob(){
 function installInstitutionalAutomation(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='institutionalDailyJob'))ScriptApp.newTrigger('institutionalDailyJob').timeBased().everyDays(1).atHour(4).create();return 'Institutional daily reconciliation installed';}
 function insRoute_(u,q){
  const op=q.op;
+ if(op==='brandingGet'||op==='brandingSave'){if(!insIsDeveloper_(u))throw Error('Developer only');return op==='brandingGet'?publicBrand_():saveBrand_(u,q);}
  if(op==='access')return insAccess_(u);
  if(op==='tvSummary')return insTvSummary_(u);
  if(insDisplayOnly_(u))throw Error('Display-only account: operation not permitted');
@@ -630,7 +631,7 @@ function insRoute_(u,q){
   case 'payrollOverview':return insPayrollOverview_(u,q);
   case 'payrollFinalize':return insFinalize_(u,q);
   case 'payment':return insPayment_(u,q);
-  case 'resignation':case 'resignationPrint':insRequire_(u,'resignation',op==='resignationPrint'?'print':'view');if(!insStaff_(u))throw Error('Staff only');return {person:insPerson_(u),school:{name:SCHOOL_NAME,branch:config().BRANCH_NAME||''},today:fmt('yyyy-MM-dd')};
+  case 'resignation':case 'resignationPrint':insRequire_(u,'resignation',op==='resignationPrint'?'print':'view');if(!insStaff_(u))throw Error('Staff only');return {person:insPerson_(u),school:schoolInfo_(),today:fmt('yyyy-MM-dd')};
   case 'attendanceAnalytics':return insAttendance_(u,q);
   case 'analyticsOptions':return insAnalyticsOptions_(u);
   case 'academicAnalytics':return insAcademic_(u,q);
@@ -644,7 +645,7 @@ function insRoute_(u,q){
   case 'performance':return insPerformance_(u,q);
   case 'studentRanks':return insStudentRanks_(u,q);
   case 'performancePolicy':return insRuleSave_(u,q);
-  case 'awardPrint':insRequire_(u,'performance','print');{const award=insGet_('Employee_Awards',q.id);if(!award||award.status!=='FINALIZED')throw Error('Finalized award not found');const p=insTarget_(u,'performance',award.userId,true,'print');return {award:insPublic_(award),person:insPerson_(p),school:{name:SCHOOL_NAME,branch:config().BRANCH_NAME||''}};}
+  case 'awardPrint':insRequire_(u,'performance','print');{const award=insGet_('Employee_Awards',q.id);if(!award||award.status!=='FINALIZED')throw Error('Finalized award not found');const p=insTarget_(u,'performance',award.userId,true,'print');return {award:insPublic_(award),person:insPerson_(p),school:schoolInfo_()};}
   default:throw Error('Unknown institutional operation');
  }
 }

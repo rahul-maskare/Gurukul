@@ -1,5 +1,5 @@
-import {api} from './api.js?v=3.12.0';
-import {logout} from './web.js?v=3.10';
+import {api} from './api.js?v=3.13.0';
+import {logout} from './web.js?v=3.13.0';
 const $=id=>document.getElementById(id),tr=globalThis.GurukulI18n;
 const text=(el,v)=>tr?tr.text(el,v):(el.textContent=v,el);
 function n(tag,value,cls=''){const e=document.createElement(tag);if(value!==undefined)text(e,String(value));if(cls)e.className=cls;return e;}
@@ -72,6 +72,7 @@ function renderClasses(){
  fitClasses();
 }
 function render(){
+ if(data.branding)dispatchEvent(new CustomEvent('schoolbranding',{detail:data.branding}));
  const c=data.counts,b=data.breakdown,total=c.students+c.teachers+c.employees,f=data.staffFlow;
  content.hidden=false;panel.dataset.tvWaiting="false";$('tvOverview').replaceChildren(card(data.scope==='institution'?'Whole-school total':'Authorized total',total,c,f?{open:f.teachers.open+f.employees.open,closed:f.teachers.closed+f.employees.closed,missing:f.teachers.missing+f.employees.missing}:null),card('Students',c.students,b.students),card('Teachers',c.teachers,b.teachers,f?.teachers),card('Employees',c.employees,b.employees,f?.employees));
  $('tvRecognition').textContent=data.recognition?'Staff best · '+data.recognition.month+' · '+data.recognition.score+'/100 · '+data.recognition.winnerCount+' recipient(s)':'';

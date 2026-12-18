@@ -1,4 +1,4 @@
-import {api} from './api.js?v=3.12.0';
+import {api} from './api.js?v=3.13.0';
 import {nextClass,visiblePromotion} from './organization.js?v=3.10';
 const $=id=>document.getElementById(id),dialog=$('m-promote'),preview=$('promotionPreview'),commit=$('promotionCommit'),list=$('promotionRoster');
 let meta=null,plan=null,receipt=null,loading=false,seq=0;

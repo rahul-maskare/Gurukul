@@ -129,7 +129,7 @@ function ex3Meta_(u){
   permissionActions:u.Role==='ADMIN'?{TEACHER:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&insExamAllowed_(u,a)),EMPLOYEE:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&!EX3_TEACHER_ONLY.includes(a)&&insExamAllowed_(u,a))}:undefined,
   rooms:(g.actions.some(a=>a.startsWith('timetable.')||a.startsWith('seating.'))?ex3Read_('Rooms').map(ex3Public_):[]),
   staff:(u.Role==='ADMIN'||g.actions.includes('timetable.manage')||g.actions.includes('seating.manage'))?users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE'&&inScope({department:x.Class_Or_Dept||''})).map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept})):[],
-  school:{name:SCHOOL_NAME,branch:configData.BRANCH_NAME||'',dise:configData.DISE_CODE||''},currentSession:currentSession()};
+  school:schoolInfo_(configData),currentSession:currentSession()};
 }
 function ex3Reason_(q){if(q.confirm!==true)ex3Fail_('Confirmation required');return ex3Text_(q.reason,'reason',500);}
 function ex3SessionSave_(u,q){
@@ -486,7 +486,7 @@ function ex3StudentPrint_(u,q,kind){
  const stu=ex3St_(en.studentId),a=studentAdmission(stu.UserID,e.sessionId),session=ex3Get_('Sessions',e.sessionId),subjects=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
  const profile={id:stu.UserID,name:stu.FullName,roll:en.roll,admissionNo:a.Enrollment||stu.UserID,mother:a.Mother||'',father:a.Father||'',dob:a.DOB||'',className:en.classLabel||ex3Class_(en.classId).Name,section,session:session.name};
  if(kind==='marksheet.print')try{profile.photo=centralStudentPhoto(stu,a)||'';}catch(_){profile.photo='';}
- const out={student:profile,school:{name:SCHOOL_NAME,dise:config().DISE_CODE||'',branch:config().BRANCH_NAME||''},exam:{id:e.id,name:e.name,type:e.type,start:e.start,end:e.end,instructions:e.instructions}};
+ const out={student:profile,school:schoolInfo_(),exam:{id:e.id,name:e.name,type:e.type,start:e.start,end:e.end,instructions:e.instructions}};
  if(kind==='admit.print'){out.schedule=ex3Read_('Schedules').filter(x=>x.examId===e.id&&x.classId===en.classId&&(x.section===''||x.section===section)&&x.status==='PUBLISHED'&&x.timetableType==='EXAM').map(x=>({date:x.date,start:x.start,end:x.end,subject:subjects.get(x.subjectId)||'Subject'}));return out;}
  const all=ex3Read_('Publications').filter(p=>p.examId===e.id&&p.studentId===en.studentId&&p.classId===en.classId&&p.section===section),p=q.publicationId?all.find(x=>x.id===q.publicationId&&(u.Role==='ADMIN'||x.status==='PUBLISHED')):all.find(x=>x.status==='PUBLISHED');
  if(!p)ex3Fail_('Published result required');out.publication={id:p.id,version:p.version,status:p.status,at:p.publishedAt};out.result=JSON.parse(JSON.stringify(p.snapshot));out.result.subjects.forEach(x=>x.name=subjects.get(x.subjectId)||'Subject');
@@ -618,6 +618,7 @@ function ex3TemplatePrint_(u,q){
  const requiredLegend=[[0,'E'],[33,'D'],[45,'C'],[60,'B'],[75,'A']];
  const compatible=id=>JSON.stringify(ex3Get_('Grades',id).bands.map(b=>[b.min,b.grade.toUpperCase()]))===JSON.stringify(requiredLegend);
  if(!compatible(rule.gradeId)||exams.some(e=>!compatible(e.gradeId)))ex3Fail_('The original artwork requires the printed A–E grade boundaries; use the dynamic marksheet');
+ if(config().BRAND_PROFILE.custom)ex3Fail_('Original artwork is reserved for the original Gurukul branding; use the dynamic marksheet');
  if(config().DISE_CODE&&String(config().DISE_CODE)!=='23450120615')ex3Fail_('DISE differs from original artwork; use the dynamic marksheet');
 
  if(!['quarterly','halfYearly','annual'].every(t=>termMap.has(t)))ex3Fail_('Map the three examinations to quarterly, half-yearly and annual template slots');

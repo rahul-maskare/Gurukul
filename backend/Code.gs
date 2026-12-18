@@ -25,7 +25,7 @@ const DBS = {
 };
 const BOOKS = {};
 function folder(name) {
-  const rootId = props().getProperty('FOLDER_ROOT'), root = rootId ? DriveApp.getFolderById(rootId) : DriveApp.createFolder(ROOT_FOLDER);
+  const rootId = props().getProperty('FOLDER_ROOT'), root = rootId ? DriveApp.getFolderById(rootId) : DriveApp.createFolder(typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?INSTALLATION_DEFAULT_BRAND.name+' Attendance System':ROOT_FOLDER);
   if (!rootId) props().setProperty('FOLDER_ROOT', root.getId());
   const id = props().getProperty('FOLDER_' + name);
   if (id) return DriveApp.getFolderById(id);
@@ -109,7 +109,64 @@ function save(name, head, obj) {
   obj._row = row;
 }
 const SCHOOL_NAME = 'Gurukul School Devtola';
-const config = () => ({...Object.fromEntries(rows('Config').map(r => [r.Key, r.Value])), ORG_TITLE:SCHOOL_NAME, ID_CARD_NAME:SCHOOL_NAME, DISE_CODE:'23450120615'});
+// Branding is installation-local, stored in the existing Config sheet. Old
+// installations retain their original school appearance until explicitly changed.
+function brandingFromConfig_(c){
+ const base={custom:false,name:SCHOOL_NAME,shortName:'Gurukul',cardName:SCHOOL_NAME,branch:c.BRANCH_NAME||'MAIN CAMPUS',dise:'23450120615',motto:c.ID_CARD_MOTTO||'A home of quality & morality',address:'',phone:'',email:'',website:'',loginSubtitle:'गुरुकुल प्राथमिक शाला देवटोला (बालाघाट) • अभ्यास ही गुरु है',logoUrl:''};
+ const fallback=typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?validateBrand_(INSTALLATION_DEFAULT_BRAND):base;
+ if(!c.BRAND_PROFILE_JSON)return fallback;
+ let b;try{b=JSON.parse(c.BRAND_PROFILE_JSON);}catch(_){throw Error('School branding configuration is invalid');}
+ if(b.custom!==true)return fallback;
+ return validateBrand_(b);
+}
+function validateBrand_(b){
+ if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Invalid school profile');
+ function field(key,max,required=false){
+  if(b[key]!=null&&typeof b[key]!=='string')throw Error('Check '+key);
+  const v=String(b[key]??'').trim();
+  if(v.length>max||(required&&!v)||/[\u0000-\u001f\u007f]/.test(v))throw Error('Check '+key);
+  return v;
+ }
+ const name=field('name',100,true),shortName=field('shortName',40,true),cardName=field('cardName',80,true),
+ branch=field('branch',80,true),dise=field('dise',20),motto=field('motto',100),address=field('address',200),
+ phone=field('phone',40),email=field('email',120),website=field('website',200),loginSubtitle=field('loginSubtitle',150);
+ if(dise&&!/^[0-9]{11}$/.test(dise))throw Error('Enter an 11-digit UDISE code or leave it blank');
+ if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a valid public school email');
+ if(website&&!/^https:\/\/[^\s<>]+$/i.test(website))throw Error('Use an HTTPS school website');
+ // Only small raster PNG images produced by the upload control; no SVG/HTML,
+ // tracking URLs or arbitrary embedded content. JSON fits in one Sheets cell.
+ const logoUrl=field('logoUrl',30000);
+ if(logoUrl){
+  if(!/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(logoUrl))throw Error('Upload a supported PNG school logo');
+  const encoded=logoUrl.split(',')[1],alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',bytes=[];
+  if(encoded.length<44||encoded.length%4!==0)throw Error('Invalid logo encoding');
+  for(let i=0;i<32;i+=4){const x=alphabet.indexOf(encoded[i])*262144+alphabet.indexOf(encoded[i+1])*4096+alphabet.indexOf(encoded[i+2])*64+alphabet.indexOf(encoded[i+3]);bytes.push((x>>>16)&255,(x>>>8)&255,x&255);}
+  const dim=i=>bytes[i]*16777216+bytes[i+1]*65536+bytes[i+2]*256+bytes[i+3];
+  if(bytes.slice(12,16).join(',')!=='73,72,68,82'||dim(16)<1||dim(16)>192||dim(20)<1||dim(20)>192)throw Error('Choose a school logo using the image upload control');
+ }
+ return {custom:true,name,shortName,cardName,branch,dise,motto,address,phone,email,website,loginSubtitle,logoUrl};
+}
+function config(){
+ const c=Object.fromEntries(rows('Config').map(r=>[r.Key,r.Value])),b=brandingFromConfig_(c);
+ delete c.BRAND_PROFILE_JSON;
+ return {...c,BRAND_PROFILE:b,ORG_TITLE:b.name,ID_CARD_NAME:b.cardName,DISE_CODE:b.dise,BRANCH_NAME:b.branch,ID_CARD_MOTTO:b.motto};
+}
+function publicBrand_(){return config().BRAND_PROFILE;}
+function schoolInfo_(c=config()){const b=c.BRAND_PROFILE;return {name:b.name,branch:b.branch,dise:b.dise,address:b.address,phone:b.phone,email:b.email,website:b.website,custom:b.custom,logoUrl:b.logoUrl};}
+function saveBrand_(u,q){
+ if(!insIsDeveloper_(u))throw Error('Developer only');
+ if(q.confirm!==true)throw Error('Confirm school branding change');
+ const b=q.useDefault===true?{custom:false}:validateBrand_(q.brand);
+ const encoded=JSON.stringify(b),all=rows('Config'),existing=all.find(r=>r.Key==='BRAND_PROFILE_JSON'),s=sheet('Config',HEAD.Config),row=existing?existing._row:s.getLastRow()+1;
+ if(encoded.length>44000)throw Error('School logo is too large');
+ if(row>s.getMaxRows())s.insertRowsAfter(s.getMaxRows(),100);
+ // Unlike ordinary short-text configuration cells, this one is bounded JSON.
+ // A leading JSON object brace cannot be interpreted as a spreadsheet formula.
+ s.getRange(row,1,1,2).setNumberFormat('@').setValues([['BRAND_PROFILE_JSON',encoded]]);
+ if(requestRows)requestRows.delete('Config');
+ audit(u,'SCHOOL_BRANDING',b.custom?'Updated school identity: '+b.name:'Restored installation default identity');
+ return publicBrand_();
+}
 const users = () => rows('Users_&_Roles');
 const audit = (u, action, d) => sheet('Audit_Log', HEAD.Audit_Log).appendRow([new Date(), u.UserID, insActualRole_(u), action, safe(d)]);
 
@@ -128,7 +185,7 @@ function initialSetup() {
   if (!props().getProperty('TOKEN_SECRET')) props().setProperty('TOKEN_SECRET', Utilities.getUuid() + Utilities.getUuid());
   if (!rows('Config').length) Object.entries({
     ORG_TITLE: SCHOOL_NAME, BRANCH_NAME: 'MAIN CAMPUS',
-    TARGET_LAT: '21.8260367', TARGET_LNG: '80.2019227', RADIUS_METERS: '10',
+    TARGET_LAT: typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?'':'21.8260367', TARGET_LNG: typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?'':'80.2019227', RADIUS_METERS: '10',
     SHIFT_START: '10:00', SHIFT_END: '18:30', GRACE_MINS: '15'
   }).forEach(([Key, Value]) => save('Config', HEAD.Config, { Key, Value }));
   if (!users().length) {
@@ -195,6 +252,7 @@ function doPost(e) {
 const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 
 function route(q) {
+  if (q.action === 'branding') return publicBrand_(); // Public school identity only; no directory or settings.
   if (q.action === 'login') return login(q);
   const [exp, id, sig, version, extra] = String(q.token || '').split('.');
   let u = id==='DEVELOPER'?insDeveloper_():users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
@@ -262,7 +320,7 @@ function login(q) {
   return q.sessionOnly===true?session(u,q):{...session(u,q), snapshot:bootstrap(u)};
 }
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
-function clientConfig(u){const c=config(),keys=['ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(insDisplayOnly_(u))return Object.fromEntries(['ORG_TITLE','BRANCH_NAME'].filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));if(u.Role==='ADMIN'&&insAllowed_(u,'settings'))keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(insAllowed_(u,'cards')&&(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard)))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
+function clientConfig(u){const c=config(),keys=['BRAND_PROFILE','ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(insDisplayOnly_(u))return Object.fromEntries(['ORG_TITLE','BRANCH_NAME','BRAND_PROFILE'].filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));if(u.Role==='ADMIN'&&insAllowed_(u,'settings'))keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(insAllowed_(u,'cards')&&(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard)))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
 function session(u,q={}) {
   const body = (Date.now() + (insIsDeveloper_(u)?2*3600000:30*86400000)) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
   const c = clientConfig(u), bound=q.deviceBound===true&&['TEACHER','EMPLOYEE'].includes(u.Role);
@@ -392,7 +450,7 @@ function report(u, q) {
   }
   sum.total=days.length;
   const marked = sum.Present + sum.Absent + sum.Leave;
-  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:q.skipPhoto?'':student?centralStudentPhoto(who,studentAdmission(who.UserID,currentSession())):staffPhotoValue(who),role:who.Role}, days, sum };
+  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, branding: c.BRAND_PROFILE, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:q.skipPhoto?'':student?centralStudentPhoto(who,studentAdmission(who.UserID,currentSession())):staffPhotoValue(who),role:who.Role}, days, sum };
 }
 function requireAdmission(u) {
   if (u.Role !== 'ADMIN' && (perms(u).can_admit_students !== true || perms(u).deny_admitStudent === true)) throw Error('Admission permission required');
@@ -477,7 +535,8 @@ function setConfig(a, q) {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/, within = (v, lo, hi) => v.trim() !== '' && Number(v) >= lo && Number(v) <= hi;
   const rules = { ID_CARD_NAME:v=>v.trim()&&v.length<=80, ID_CARD_MOTTO:v=>v.length<=100, ID_CARD_LOGO_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ID_CARD_SIGNATURE_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ORG_TITLE: v => v.trim(), BRANCH_NAME: v => v.trim(), TARGET_LAT: v => within(v, -90, 90), TARGET_LNG: v => within(v, -180, 180),
     RADIUS_METERS: v => within(v, 1, 100000), SHIFT_START: v => time.test(v), SHIFT_END: v => time.test(v), GRACE_MINS: v => within(v, 0, 600), LEAVE_CALENDAR_ID: v => v.length < 200, ACADEMIC_SESSION: v => /^\d{4}-\d{2}$/.test(v) };
-  const keys = Object.keys(rules).filter(k => q[k] !== undefined && !['ORG_TITLE','ID_CARD_NAME'].includes(k));
+  const customBrand=config().BRAND_PROFILE.custom;
+  const keys = Object.keys(rules).filter(k => q[k] !== undefined && !['ORG_TITLE','ID_CARD_NAME','ID_CARD_LOGO_URL'].includes(k) && !(customBrand&&['BRANCH_NAME','ID_CARD_MOTTO'].includes(k)));
   keys.forEach(k => { if (!rules[k](String(q[k]))) throw Error('Check the value of ' + k); });
   const all = rows('Config');
   keys.forEach(Key => save('Config', HEAD.Config, { _row: (all.find(r => r.Key === Key) || {})._row, Key, Value: q[Key] }));

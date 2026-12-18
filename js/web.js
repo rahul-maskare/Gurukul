@@ -1,10 +1,22 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
-import {API_URL} from './config.js?v=2.4';
+import {API_URL,INSTALLATION_BRAND} from './config.js?v=3.13.0';
+import {applyBrand,getBrand} from './branding.js?v=3.13.0';
 import {secureRequest} from './secure-transport.js?v=3.10';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
 const writeTab=(k,v)=>{try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k);}catch{}};
+// A new endpoint must never receive a saved session from a different installation.
+const previousEndpoint=read('gurukul.endpoint');
+if((previousEndpoint&&previousEndpoint!==API_URL)||(!previousEndpoint&&INSTALLATION_BRAND?.custom)){
+ for(const key of ['token','deviceId','gurukulUserId'])write(key,'');writeTab('gurukulTabToken','');
+}
+write('gurukul.endpoint',API_URL);
+if(INSTALLATION_BRAND)applyBrand(INSTALLATION_BRAND);
+export async function publicBrand(){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+ try{const out=await secureRequest(API_URL,{action:'branding'},c.signal);if(!out?.ok)throw Error('School identity unavailable');return out.data;}finally{clearTimeout(t);}
+}
 let token=readTab('gurukulTabToken')||read('token'),device=read('deviceId'),epoch=0,closed=false,validated=false,remember=!readTab('gurukulTabToken');
 const active=new Set();
 export function hasSession(){return !!token&&!closed;}
@@ -77,7 +89,7 @@ async function printDocument(html,kind){
   else e.src=url.href;
  }
  const policy=doc.createElement('meta');policy.httpEquiv='Content-Security-Policy';policy.content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:";doc.head.prepend(policy);
- doc.title=kind==='card'?'Gurukul Student ID Card':kind.startsWith('marksheet')?'Gurukul Marksheet':kind==='exam-report'?'Gurukul Examination Report':'Gurukul Attendance Report';
+ doc.title=getBrand().shortName+' '+(kind==='card'?'Student ID Card':kind.startsWith('marksheet')?'Marksheet':kind==='exam-report'?'Examination Report':'Attendance Report');
  const frame=document.createElement('iframe');frame.title=doc.title;frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.style.cssText='position:fixed;left:-10000px;top:0;width:900px;height:1100px;border:0;';
  try{
   await new Promise((resolve,reject)=>{
