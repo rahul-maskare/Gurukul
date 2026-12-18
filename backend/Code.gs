@@ -184,7 +184,7 @@ function initialSetup() {
   setupFolders();
   if (!props().getProperty('TOKEN_SECRET')) props().setProperty('TOKEN_SECRET', Utilities.getUuid() + Utilities.getUuid());
   if (!rows('Config').length) Object.entries({
-    ORG_TITLE: SCHOOL_NAME, BRANCH_NAME: 'MAIN CAMPUS',
+    ORG_TITLE: typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?INSTALLATION_DEFAULT_BRAND.name:SCHOOL_NAME, BRANCH_NAME: typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?INSTALLATION_DEFAULT_BRAND.branch:'MAIN CAMPUS',
     TARGET_LAT: typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?'':'21.8260367', TARGET_LNG: typeof INSTALLATION_DEFAULT_BRAND!=='undefined'?'':'80.2019227', RADIUS_METERS: '10',
     SHIFT_START: '10:00', SHIFT_END: '18:30', GRACE_MINS: '15'
   }).forEach(([Key, Value]) => save('Config', HEAD.Config, { Key, Value }));
@@ -427,18 +427,19 @@ function report(u, q) {
   if (!who) throw Error('User not found');
   if (['ADMIN','PARENT'].includes(who.Role)) throw Error('Attendance is disabled for this role');
   const student = who.Role === 'STUDENT';
-  if (id !== u.UserID && u.Role !== 'ADMIN' && perms(u).can_print_all_reports!==true && !(student && who.Active==='TRUE' && u.Role === 'TEACHER' && classes(u).includes(who.Class_Or_Dept))) throw Error('Not allowed');
+  const scope=insReportScope_(u);if(!scope.target(who))throw Error('Report outside authorized scope');
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(q.month||'')))throw Error('Choose a valid month');
   const [y, m] = q.month.split('-').map(Number), c = config(), hol = rows('Holidays');
   if (y < 2020 || y > Number(fmt('yyyy')) + 1) throw Error('Choose a valid year');
   const first = new Date(y, m - 1, 1, 12);
-  const recs = student ? rows(monthTab('Students', first), STUDENT).filter(r => r.StudentID === id) : rows(monthTab('Staff', first), STAFF).filter(r => r.UserID === id);
+  const recs = student ? rows(monthTab('Students', first), STUDENT).filter(r => r.StudentID === id && scope.record(r)) : rows(monthTab('Staff', first), STAFF).filter(r => r.UserID === id);
   const sum = { total: new Date(y, m, 0).getDate(), Present: 0, Absent: 0, Holiday: 0, 'Week Off': 0, 'Comp-off': 0, Leave: 0, 'Half-Day':0 };
+  const recByDate=new Map(),holidayByDate=new Map(hol.map(h=>[h.Date,h]));for(const r of recs)if(!recByDate.has(r.Date))recByDate.set(r.Date,r);
   const days = [];
   for (let n = 1; n <= sum.total; n++) {
     const d = new Date(y, m - 1, n, 12), iso = fmt('yyyy-MM-dd', d);
     if (iso > fmt('yyyy-MM-dd')) break;
-    const r = recs.find(x => x.Date === iso) || {}, h = hol.filter(x => x.Date === iso).pop();
+    const r = recByDate.get(iso) || {}, h = holidayByDate.get(iso);
     const off = h ? h.Type : d.getDay() === 0 ? 'Week Off' : '';
     let status = '';
     if (r.Status) status = r.Status;
@@ -595,8 +596,8 @@ function manageClass(u,q){const list=classRecords(),name=String(q.name||'').trim
 
 const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : String(v).trim();
 function people(u) {
-  const admin = u.Role === 'ADMIN', own = classes(u), everyone = admin || perms(u).can_print_all_reports===true;
-  const list = users().filter(x => admin || (x.Active === 'TRUE' && (everyone || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
+  const admin = u.Role === 'ADMIN', own = classes(u), report=insReportScope_(u);
+  const list = users().filter(x => admin || (x.Active === 'TRUE' && (report.target(x) || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
   return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:legacyPhoto(x.PhotoUrl),hasPhoto:!!x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : activeClasses().filter(c=>own.includes(c)) };
 }
 function importUsers(a, q) {

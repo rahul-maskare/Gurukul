@@ -177,7 +177,7 @@ export async function api(action,body={},options={}){
   const result=await promise;
   if(result?.snapshot&&version===generation)seedSnapshot(result.snapshot);
   return key?structuredClone(result):result;
- }catch(e){return expire(e);}
+ }catch(e){if(action==='institution'&&/Unknown (institutional|workflow|email) operation|Unsupported institutional operation/i.test(message(e)))throw Error('Apps Script version mismatch. Update Institutional.gs, Code.gs and Email.gs together, then deploy a new version of the same web app.');return expire(e);}
  finally{
    if(key)inFlight.delete(key);
    if(mutation){writeDepth--;refreshAfterWrite();}

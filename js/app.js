@@ -1,12 +1,12 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
 import {createReportView,reportPhoto} from './report-view.js?v=3.10';
-import {recordChoices,matchesText} from './organization.js?v=3.14.0';
+import {recordChoices,matchesText} from './organization.js?v=3.14.1';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
 import './student-id-print.js?v=3.13.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.14.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.14.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.14.1';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.14.1';
 import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand } from './web.js?v=3.13.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
 import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.12.0';
@@ -52,16 +52,16 @@ let recommendation=null;
 let reportUsers = [], reportClasses = [];
 function renderReportUsers(){
  const category=$('reportCategory'), cls=$('reportClass'), user=$('reportUser'), keep=user.value, previous=category.value, oldClass=cls.value;
- const allowed=role==='ADMIN'||signedInUser?.perms?.can_print_all_reports===true||role==='TEACHER';
+ const allowed=reportUsers.length>0;
  const roles=[...new Set(reportUsers.map(u=>String(u.role||'').toUpperCase()).filter(Boolean))];
- category.replaceChildren(new Option('All users',''),...roles.map(r=>new Option(r.replaceAll('_',' '),r)),new Option('Other staff','OTHER_STAFF'));
+ category.replaceChildren(new Option('All authorized users',''),...roles.map(r=>new Option(r.replaceAll('_',' '),r)),new Option('Other staff','OTHER_STAFF'));
  category.value=[...category.options].some(o=>o.value===previous)?previous:'';
  cls.replaceChildren(new Option('All classes',''),...reportClasses.map(c=>new Option(c,c))); cls.value=reportClasses.includes(oldClass)?oldClass:'';
  category.hidden=$('reportSearch').hidden=!allowed; cls.hidden=!allowed||category.value!=='STUDENT';
  const q=$('reportSearch').value.trim().toLowerCase();
  const list=allowed?reportUsers.filter(u=>{const r=String(u.role||'').toUpperCase(); const classes=String(u.classes||u.cls||u.classOrDept||u.Class_Or_Dept||'').split(',').map(x=>x.trim()); return (!category.value||(category.value==='OTHER_STAFF'?!['TEACHER','EMPLOYEE','STUDENT','ADMIN','PARENT'].includes(r):r===category.value))&&(cls.hidden||!cls.value||classes.includes(cls.value))&&[u.name,u.id].join(' ').toLowerCase().includes(q); }):[];
- const filtered=role==='ADMIN'||(allowed&&!!(category.value||q));
- user.replaceChildren(new Option(filtered?'Select a user':'My own sheet',''),...list.map(u=>new Option(`${u.name} (${u.id}, ${u.role})`,u.id))); user.value=list.some(u=>String(u.id)===keep)?keep:''; user.required=filtered; $('reportCount').textContent=allowed?`${list.length} users`:'';
+ const filtered=true;
+ user.replaceChildren(new Option(filtered?'Select a user':'My own sheet',''),...list.map(u=>new Option(`${u.name} (${u.id}, ${u.role})`,u.id))); user.value=list.some(u=>String(u.id)===keep)?keep:(list.length===1?list[0].id:''); user.required=filtered; $('reportCount').textContent=allowed?`${list.length} users`:'';
 }
 $('reportCategory').onchange=()=>{$('reportClass').value='';renderReportUsers();}; $('reportClass').onchange=renderReportUsers; $('reportSearch').oninput=debounce(renderReportUsers);
 
@@ -280,11 +280,11 @@ $('print').onclick=run(()=>withBusy(async()=>{
 
 let directoryUsers = [], directoryClasses = [], previousDirectoryKey='',pendingDirectory=null;
 async function pickers({snapshot,ifChanged=false,fresh=false}={}) {
-  const { users, classes } = snapshot?.directory||await api('people',{}, {fresh});
+  const { users, classes, reportUserIds } = snapshot?.directory||await api('people',{}, {fresh});
   const admission=snapshot?.admissionClasses||currentSnapshot()?.admissionClasses;
-  const key=JSON.stringify([users,classes,admission]);
+  const key=JSON.stringify([users,classes,admission,reportUserIds]);
   if(ifChanged&&key===previousDirectoryKey){if(role==='ADMIN')directoryReady=true;return;}
-  reportUsers=(users||[]).filter(u=>!['ADMIN','PARENT'].includes(u.role)); reportClasses=classes||[]; renderReportUsers();
+  const reportIds=new Set(Array.isArray(reportUserIds)?reportUserIds:[]); reportUsers=(users||[]).filter(u=>reportIds.has(u.id)&&!['ADMIN','PARENT'].includes(u.role)); reportClasses=[...new Set(reportUsers.filter(u=>u.role==='STUDENT').map(u=>u.classes).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})); renderReportUsers(); if(!Array.isArray(reportUserIds)&&!$('report').hidden)uiText($('reportMessage'),'Report access requires the matching Apps Script update. Contact the Developer.');
   if(!$('pupil').hidden&&role!=='ADMIN')await loadAdmissionClasses(admission);
   if(role === 'ADMIN'){ if(!$('pupil').hidden){const sel=$('admissionClass'),keep=sel.value;sel.replaceChildren(uiOption('Choose class',''),...classes.map(c=>new Option(c,c)));sel.value=classes.includes(keep)?keep:'';} directoryUsers=users; directoryClasses=classes; directoryReady=true; if($('m-directory').open)renderDirectory(); refreshClassManager(); if($('m-manage-users').open)renderManagedUsers(); }
   const opt = (value, text) => value===''?uiOption(text,value):new Option(text,value);
@@ -342,7 +342,6 @@ function updatePermUI(){
  const notes=[];
  if(p.can_admit_students&&(!p.allow_admitStudent||!p.allow_admissionClasses))notes.push('Student registration is granted but blocked by a restriction.');
  if(p.can_mark_student_attendance&&(!p.allow_roster||!p.allow_mark))notes.push('Class roll call is granted but blocked by a restriction.');
- if(p.can_print_all_reports&&!p.allow_report)notes.push('Report access is granted but reports are blocked.');
  if(p.MANUAL_REMOTE&&!p.allow_checkin&&!p.allow_checkout&&(!p.can_mark_student_attendance||!p.allow_mark))notes.push('Remote attendance is granted but all attendance writes are restricted.');
  if(p.can_edit_student_profiles&&u.role!=='TEACHER')notes.push('Profile editing requires teacher role and assigned classes.');
  if(p.can_mark_student_attendance&&!['TEACHER','EMPLOYEE'].includes(u.role))notes.push('Roll call requires a teacher/employee and an assigned class.');
@@ -416,7 +415,7 @@ let directoryPage=0,directoryReady=false;const pageSize=50;
 function renderDirectory(){
  if(role!=='ADMIN')return;
  const select=$('directoryRole'), previous=select.value,scope=$('directoryClass'),priorScope=scope.value;
- select.replaceChildren(new Option('All users',''),...[...new Set([...directoryRoles,...directoryUsers.map(u=>String(u.role).toUpperCase())])].map(r=>new Option(r.replaceAll('_',' '),r)));select.value=previous;
+ select.replaceChildren(new Option('All authorized users',''),...[...new Set([...directoryRoles,...directoryUsers.map(u=>String(u.role).toUpperCase())])].map(r=>new Option(r.replaceAll('_',' '),r)));select.value=previous;
  const scopes=[...new Set(directoryUsers.filter(u=>!select.value||u.role===select.value).flatMap(u=>String(u.classes||u.cls||u.classOrDept||'').split(',').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b,'en-IN',{numeric:true}));
  scope.replaceChildren(new Option('All classes / departments',''),...scopes.map(v=>new Option(v,v)));scope.value=scopes.includes(priorScope)?priorScope:'';
  const list=recordChoices(directoryUsers,{role:select.value,scope:scope.value,status:$('directoryStatus').value,sort:$('directorySort').value,query:$('directorySearch').value});
