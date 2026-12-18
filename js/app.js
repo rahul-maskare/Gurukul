@@ -1,13 +1,13 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
 import {createReportView,reportPhoto} from './report-view.js?v=3.10';
-import {recordChoices,matchesText} from './organization.js?v=3.14.1';
+import {recordChoices,matchesText} from './organization.js?v=3.15.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
 import './student-id-print.js?v=3.13.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.14.1';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.14.1';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand } from './web.js?v=3.13.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.15.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.15.0';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.15.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
 import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.12.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
@@ -33,19 +33,21 @@ const run = fn => async e => {
 const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k in o ? o[k] + ',' + v : v; return o; };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => platformCall('location',[],120000);
+let loginInFlight=false,brandTimer;
 function showLogin(){
  $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
  $('login').elements.userId.value=rememberedId();
- publicBrand().then(b=>{if(!signedInUser)applyBrand(b);}).catch(()=>{});
+ warmLogin().catch(()=>{});
+ clearTimeout(brandTimer);brandTimer=setTimeout(()=>{if(!loginInFlight&&!signedInUser&&!$('login').elements.password.value&&!$('login').elements.userId.matches(':focus'))publicBrand().then(b=>{if(!signedInUser&&!loginInFlight)applyBrand(b);}).catch(()=>{});},2500);
 }
 $('passwordToggle').onclick=()=>{
  const input=$('login').elements.password,show=input.type==='password';input.type=show?'text':'password';
  $('passwordToggle').textContent=show?'Hide':'Show';$('passwordToggle').setAttribute('aria-pressed',String(show));$('passwordToggle').setAttribute('aria-label',show?'Hide password':'Show password');
 };
 $('login').onsubmit=async e=>{
- e.preventDefault();$('loginError').hidden=true;
+ e.preventDefault();if(loginInFlight)return;loginInFlight=true;clearTimeout(brandTimer);$('loginError').hidden=true;
  try{const u=await api('login',{...form($('login')),sessionOnly:true,rememberDevice:$('rememberDevice').checked});$('login').elements.password.value='';await enter(u);}
- catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}
+ catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}finally{loginInFlight=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
 let recommendation=null;

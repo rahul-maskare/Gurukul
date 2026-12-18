@@ -1,7 +1,7 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL,INSTALLATION_BRAND} from './config.js?v=3.13.0';
 import {applyBrand,getBrand} from './branding.js?v=3.13.0';
-import {secureRequest} from './secure-transport.js?v=3.10';
+import {secureRequest,warmSecureTransport} from './secure-transport.js?v=3.15.0';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
@@ -13,6 +13,7 @@ if((previousEndpoint&&previousEndpoint!==API_URL)||(!previousEndpoint&&INSTALLAT
 }
 write('gurukul.endpoint',API_URL);
 if(INSTALLATION_BRAND)applyBrand(INSTALLATION_BRAND);
+export const warmLogin=()=>warmSecureTransport(API_URL);
 export async function publicBrand(){
  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
  try{const out=await secureRequest(API_URL,{action:'branding'},c.signal);if(!out?.ok)throw Error('School identity unavailable');return out.data;}finally{clearTimeout(t);}

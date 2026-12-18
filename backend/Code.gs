@@ -6,7 +6,15 @@ const HEAD = {
   Intelligence_Alerts: ['Timestamp','UserID','AlertType','Severity','Description','Resolved']
 };
 const STAFF = ['Date','Day','UserID','Name','Role','In Time','Out Time','Total Hours','Mode','Remarks','Verified Distance (m)'];
-const ss = () => SpreadsheetApp.getActiveSpreadsheet();
+// A web-app execution may not have an active spreadsheet, even for a bound script.
+let systemBook_;
+const ss = () => {
+  if(systemBook_)return systemBook_;
+  const id=props().getProperty('SYSTEM_SPREADSHEET_ID');
+  const book=id?SpreadsheetApp.openById(id):SpreadsheetApp.getActiveSpreadsheet();
+  if(!book)throw Error('System spreadsheet is not configured. Run setupNewOrganization in the script editor.');
+  return systemBook_=book;
+};
 const props = () => PropertiesService.getScriptProperties();
 const fmt = (p, d) => Utilities.formatDate(d || new Date(), Session.getScriptTimeZone(), p);
 const safe = v => String(v == null ? '' : v).slice(0, 300).replace(/^([=+\-@])/, "'$1");
@@ -63,6 +71,7 @@ function sheet(name, head) {
   let s = book.getSheetByName(tab);
   if (!s) {
     s = book.insertSheet(tab);
+    if(head.length>s.getMaxColumns())s.insertColumnsAfter(s.getMaxColumns(),head.length-s.getMaxColumns());
     s.getRange(1, 1, s.getMaxRows(), head.length).setNumberFormat('@');
     s.appendRow(head);
     s.getRange(1, 1, 1, head.length).setFontWeight('bold');
@@ -89,7 +98,7 @@ function rows(name, head) {
   }
   const v = sheet(name, head || HEAD[name]).getDataRange().getDisplayValues();
   const h = v.shift();
-  const result=v.map((r, i) => Object.assign({ _row: i + 2 }, ...h.map((k, j) => ({ [k]: r[j] }))));
+  const result=v.map((r,i)=>{const item={_row:i+2};for(let j=0;j<h.length;j++)item[h[j]]=r[j];return item;});
   if(requestRows) requestRows.set(name,result); return result.map(r=>({...r}));
 }
 function save(name, head, obj) {
@@ -255,6 +264,7 @@ function route(q) {
   if (q.action === 'branding') return publicBrand_(); // Public school identity only; no directory or settings.
   if (q.action === 'login') return login(q);
   const [exp, id, sig, version, extra] = String(q.token || '').split('.');
+  if(!id||!sig||!Number.isFinite(Number(exp))||Number(exp)<Date.now()||extra!==undefined||(version!==undefined&&version!=='v2'))throw Error('Session expired. Log in again.');
   let u = id==='DEVELOPER'?insDeveloper_():users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
   if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || extra!==undefined || (version!==undefined&&version!=='v2') || sig !== sign(exp + '.' + id+(version==='v2'?'.v2':''), u)) throw Error('Session expired. Log in again.');
   if((version==='v2'||q.deviceBound===true)&&['TEACHER','EMPLOYEE'].includes(u.Role)&&(!u.DeviceID||String(q.deviceId||'')!==String(u.DeviceID)))throw Error('Session expired. Registered device does not match.');
@@ -597,8 +607,8 @@ function manageClass(u,q){const list=classRecords(),name=String(q.name||'').trim
 const cls = v => /^\d$/.test(String(v).trim()) ? 'Class ' + String(v).trim() : String(v).trim();
 function people(u) {
   const admin = u.Role === 'ADMIN', own = classes(u), report=insReportScope_(u);
-  const list = users().filter(x => admin || (x.Active === 'TRUE' && (report.target(x) || x.UserID===u.UserID || (x.Role === 'STUDENT' && own.includes(x.Class_Or_Dept)))));
-  return { users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:legacyPhoto(x.PhotoUrl),hasPhoto:!!x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : activeClasses().filter(c=>own.includes(c)) };
+  const list=[],reportUserIds=[];for(const x of users()){const authorized=report.target(x);if(authorized)reportUserIds.push(x.UserID);if(admin||(x.Active==='TRUE'&&(authorized||x.UserID===u.UserID||(x.Role==='STUDENT'&&own.includes(x.Class_Or_Dept)))))list.push(x);}
+  return { reportUserIds, users: list.map(x => ({ id: x.UserID, name: x.FullName, role: x.Role, classes: x.Class_Or_Dept, ...(admin ? {email:x.Email,phone:x.Phone,photo:legacyPhoto(x.PhotoUrl),hasPhoto:!!x.PhotoUrl}:{}), on: x.Active === 'TRUE' })), classes: admin ? activeClasses() : activeClasses().filter(c=>own.includes(c)) };
 }
 function importUsers(a, q) {
   const all = users(), skipped = [], created = [];

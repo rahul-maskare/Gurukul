@@ -17,11 +17,11 @@ forge.cipher.createCipher=(_,k)=>cipher(false,k);forge.cipher.createDecipher=(_,
 let writes=0,calls=0,locked=false,busyLock=false,flushFails=false,wire=[],responseTransform=x=>x,requestTransform=x=>x;
 const ctx=vm.createContext({console:{log(){},warn(){}},Utilities:U,SpreadsheetApp:{flush(){assert(locked);if(flushFails)throw Error("flush failed");}},PropertiesService:{getScriptProperties:()=>props},LockService:{getScriptLock:()=>({waitLock(){if(busyLock)throw Error("Lock timeout");assert(!locked);locked=true;},releaseLock(){assert(locked);locked=false;}})},ContentService:{MimeType:{JSON:'JSON'},createTextOutput:s=>({setMimeType:()=>s})},gurukulForge_:()=>forge,route:q=>{assert(locked);calls++;if(q.action==='login'){if(q.password!=='SecretPass!')throw Error('Wrong password');return {token:'private-session-token',name:'विद्यार्थी Test'};}if(q.token!=='private-session-token')throw Error('Session expired. Log in again.');if(q.action==='mark'){writes++;return {saved:true};}if(q.action==='denied')throw Error('Permission denied');return {student:'Confidential विद्यार्थी',records:q.records||[]};}});
 vm.runInContext(fs.readFileSync(path.join(root,'backend/SecureTransport.gs'),'utf8'),ctx);
-if(real)vm.runInContext(fs.readFileSync(path.join(root,'backend/CryptoLibrary.gs'),'utf8'),ctx);
+if(real){vm.runInContext(fs.readFileSync(path.join(root,'backend/CryptoLibrary.gs'),'utf8'),ctx);vm.runInContext('const props=()=>PropertiesService.getScriptProperties();'+fs.readFileSync(path.join(root,'backend/OrganizationSetup.gs'),'utf8'),ctx);vm.runInContext('setupTransportCheck_()',ctx);console.log('PASS actual bundled RSA pair and transport configuration preflight');}
 const code=fs.readFileSync(path.join(root,'backend/Code.gs'),'utf8');
 vm.runInContext('let requestRows=null;'+code.slice(code.indexOf('function doPost(e)'),code.indexOf('function route(q)')),ctx);
 function server(q){ctx.packet=JSON.stringify(q);return JSON.parse(vm.runInContext('doPost({postData:{contents:packet}})',ctx));}
-const client=fs.readFileSync(path.join(root,'js/secure-transport.js'),'utf8').replace('export async function secureRequest','async function secureRequest');
+const client=fs.readFileSync(path.join(root,'js/secure-transport.js'),'utf8').replace('export async function secureRequest','async function secureRequest').replace('export const warmSecureTransport','const warmSecureTransport');
 const wc=crypto.webcrypto;
 const browser=vm.createContext({crypto:wc,TextEncoder,TextDecoder,btoa,atob,AbortController,setTimeout,clearTimeout,fetch:async(url,opts)=>{const q=JSON.parse(opts.body);wire.push(q);const output=responseTransform(server(requestTransform(q)));wire.push(output);return {ok:true,json:async()=>output};}});
 vm.runInContext(client,browser);

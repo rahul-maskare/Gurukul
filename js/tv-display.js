@@ -1,5 +1,5 @@
-import {api} from './api.js?v=3.14.1';
-import {logout} from './web.js?v=3.13.0';
+import {api} from './api.js?v=3.15.0';
+import {logout} from './web.js?v=3.15.0';
 const $=id=>document.getElementById(id),tr=globalThis.GurukulI18n;
 const text=(el,v)=>tr?tr.text(el,v):(el.textContent=v,el);
 function n(tag,value,cls=''){const e=document.createElement(tag);if(value!==undefined)text(e,String(value));if(cls)e.className=cls;return e;}

@@ -23,6 +23,7 @@ async function publicKey(url){
  })().finally(()=>{keyPromise=null;clearTimeout(timer);});
  return keyPromise;
 }
+export const warmSecureTransport=url=>publicKey(url).then(()=>undefined);
 export async function secureRequest(url,body,signal){
  const k=await publicKey(url);
  if(signal?.aborted){const e=Error("Request timed out");e.name="AbortError";throw e;}

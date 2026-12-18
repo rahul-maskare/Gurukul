@@ -19,3 +19,10 @@
  .mail-list{max-height:310px;overflow:auto;overscroll-behavior:contain}.mail-progress{width:100%;height:16px}.mail-banner{font-weight:650}
  @media(min-width:900px){.workflow-groups{display:block;columns:2;column-gap:12px}.workflow-groups>.workflow-group{display:inline-block;width:100%;margin-bottom:10px}}
 }
+
+/* Conditional permission steps use the existing card/field materials. */
+@media screen {
+ .permission-stage:not([hidden]){margin-top:16px;display:grid;gap:12px;}
+ .permission-stage>.ins-fields{margin:0;}
+ .permission-stage>.ins-note:empty{display:none;}
+}
