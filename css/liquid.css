@@ -61,13 +61,24 @@
   width:min(calc(100% - 24px),520px);display:flex;gap:var(--nav-gap);padding:var(--nav-pad);
   border-radius:999px;min-height:66px;box-shadow:var(--ui-glass-shadow);
   background:var(--ui-surface);border:1px solid var(--glass-edge);isolation:isolate;
+  touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
  }
  #bottomNav[hidden]{display:none!important}
  #bottomNav .liquid-nav-indicator{position:absolute;pointer-events:none;z-index:0;inset:var(--nav-pad) auto var(--nav-pad) var(--nav-pad);
   width:calc((100% - 2 * var(--nav-pad) - 4 * var(--nav-gap))/5);
-  transform:translateX(calc(var(--liquid-index) * (100% + var(--nav-gap))));
+  transform:translateX(calc(var(--liquid-preview-index,var(--liquid-index)) * (100% + var(--nav-gap))));
   border-radius:999px;background:var(--accent-soft);box-shadow:inset 0 1px 0 var(--glass-edge);
-  transition:transform 260ms var(--ui-spring)}
+  transition:transform 260ms var(--ui-spring),background-color 160ms ease,box-shadow 160ms ease}
+ #bottomNav[data-liquid-dragging=true] .liquid-nav-indicator{
+  transition:none;
+  background:var(--accent-soft);
+  background:color-mix(in srgb,var(--accent-soft) 87%,var(--ui-accent) 13%);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 2px 7px color-mix(in srgb,var(--ui-accent) 15%,transparent);
+ }
+ #bottomNav[data-liquid-dragging=true] button:is([data-active=true],[aria-current=page]){color:var(--ui-muted)}
+ #bottomNav[data-liquid-dragging=true] button[data-liquid-preview=true]{color:var(--accent-text)}
+ #bottomNav[data-liquid-dragging=true] button svg{stroke-width:1.9}
+ #bottomNav[data-liquid-dragging=true] button[data-liquid-preview=true] svg{stroke-width:2.5}
  #bottomNav button{flex:1 1 0;min-width:0;width:auto;max-width:none;z-index:1;min-height:54px;gap:4px;padding:6px 2px;line-height:1.1;position:relative;color:var(--ui-muted);background:transparent!important}
  #bottomNav button[data-active=true],#bottomNav button[aria-current=page]{color:var(--accent-text);background:transparent!important}
  #bottomNav button[data-active=true] svg{stroke-width:2.5}
@@ -156,8 +167,8 @@
  @media(min-width:1024px){
   html:not(.tv-mode) body.portal-ready{padding-left:218px;padding-right:24px;padding-bottom:28px}
   html:not(.tv-mode) body.portal-ready #appHeader{margin-left:0;margin-right:0}
-  html:not(.tv-mode) #bottomNav{inset:max(20px,env(safe-area-inset-top)) auto auto 18px;transform:none;width:180px;min-height:0;padding:8px;display:grid;grid-template-columns:1fr;gap:4px;border-radius:25px;--nav-pad:8px;--nav-gap:4px}
-  html:not(.tv-mode) #bottomNav .liquid-nav-indicator{inset:8px 8px auto 8px;width:auto;height:54px;transform:translateY(calc(var(--liquid-index)*58px));border-radius:17px}
+  html:not(.tv-mode) #bottomNav{inset:max(20px,env(safe-area-inset-top)) auto auto 18px;transform:none;width:180px;min-height:0;padding:8px;display:grid;grid-template-columns:1fr;gap:4px;border-radius:25px;--nav-pad:8px;--nav-gap:4px;touch-action:pan-x pinch-zoom}
+  html:not(.tv-mode) #bottomNav .liquid-nav-indicator{inset:8px 8px auto 8px;width:auto;height:54px;transform:translateY(calc(var(--liquid-preview-index,var(--liquid-index))*58px));border-radius:17px}
   html:not(.tv-mode) #bottomNav button{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;padding:12px;min-height:54px;height:54px;border-radius:17px;text-align:left}
   html:not(.tv-mode) #bottomNav button small{font-size:14px}
   #uxFab{bottom:24px}

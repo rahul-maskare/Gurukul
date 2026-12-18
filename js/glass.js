@@ -1,12 +1,15 @@
-import {requestHealth} from './api.js?v=3.10';
+import {requestHealth,isBusy} from './api.js?v=3.10';
+import {installNavigationGesture} from './navigation-gesture.js?v=3.11.3';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
 const nav=$('bottomNav');
 const destinations=[nav.querySelector('[data-tab=home]'),$('glassModulesOpen'),$('uxSearchOpen'),$('uxActivityOpen'),$('glassProfileOpen')];
 const dialogDestinations=[['drawer',1],['m-ux-search',2],['m-ux-activity',3],['m-glass-profile',4]];
+const gesture=installNavigationGesture(nav,destinations,{canStart:()=>access.home===true&&!isBusy(),select:button=>button.click()});
 function navState(){
  const index=dialogDestinations.reduce((v,[id,i])=>$(id).open?i:v,section==='home'?0:1);
  const allowed=access.home===true;
+ if(!allowed)gesture.cancel();
  for(const [i,b] of destinations.entries()){
   b.hidden=!allowed;
   b.dataset.active=String(i===index&&allowed);

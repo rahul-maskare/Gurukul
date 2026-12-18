@@ -14,8 +14,8 @@ for(const dir of [root,native]){
  function element(id){if(!nodes.has(id))nodes.set(id,{dataset:{},attrs:{},textContent:'',hidden:false,style:{setProperty(k,v){this[k]=v;}},addEventListener(k,f){this[k+'Event']=f;},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},showModal(){this.open=true;observers.forEach(o=>{if(o.node===this)o.fn();});},close(){this.open=false;this.closeEvent?.();observers.forEach(o=>{if(o.node===this)o.fn();});},click(){this.clicked=true;}});return nodes.get(id);}
  const home=element('home'),nav=element('bottomNav');nav.querySelector=()=>home;
  const ids=['home','glassModulesOpen','uxSearchOpen','uxActivityOpen','glassProfileOpen'];
- const mock={document:{getElementById:element},addEventListener:(k,f)=>listeners[k]=f,requestHealth:()=>[],MutationObserver:class{constructor(fn){this.fn=fn;observers.push(this);}observe(node){this.node=node;}}};
- vm.runInNewContext(fs.readFileSync(path.join(dir,'js/glass.js'),'utf8').replace(/^import[^\n]+\n/,''),mock);
+ const mock={document:{getElementById:element},addEventListener:(k,f)=>listeners[k]=f,requestHealth:()=>[],isBusy:()=>false,installNavigationGesture:()=>({cancel(){}}),MutationObserver:class{constructor(fn){this.fn=fn;observers.push(this);}observe(node){this.node=node;}}};
+ vm.runInNewContext(fs.readFileSync(path.join(dir,'js/glass.js'),'utf8').replace(/^import[^\n]+\n/gm,''),mock);
  listeners.navigationaccess({detail:{home:true,mine:true,class:true,reports:true}});assert.equal(ids.filter(id=>!element(id).hidden).length,5);assert.equal(nav.style['--liquid-index'],'0');assert.equal(home.attrs['aria-current'],'page');
  listeners.sectionchange({detail:'class'});assert.equal(nav.style['--liquid-index'],'1');assert.equal(element('glassModulesOpen').dataset.active,'true');
  element('m-ux-search').showModal();assert.equal(nav.style['--liquid-index'],'2');element('m-ux-search').close();assert.equal(nav.style['--liquid-index'],'1');

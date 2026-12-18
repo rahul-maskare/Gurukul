@@ -20,12 +20,13 @@
   justify-content:center;
   gap:var(--nav-gap);
   border-radius:999px;
+  touch-action:pan-y pinch-zoom;
  }
  html:not(.tv-mode) #bottomNav .liquid-nav-indicator{
   inset:var(--nav-pad) auto var(--nav-pad) var(--nav-pad);
   width:calc((100% - 2 * var(--nav-pad) - 4 * var(--nav-gap))/5);
   height:auto;
-  transform:translateX(calc(var(--liquid-index) * (100% + var(--nav-gap))));
+  transform:translateX(calc(var(--liquid-preview-index,var(--liquid-index)) * (100% + var(--nav-gap))));
   border-radius:999px;
  }
  html:not(.tv-mode) #bottomNav button{
