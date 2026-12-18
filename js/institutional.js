@@ -11,7 +11,7 @@ const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
 function field(name,type='text',value='',options=[]){
  const l=N('label',name),e=N(type==='select'?'select':type==='textarea'?'textarea':'input');
- if(type==='select')e.replaceChildren(...options.map(o=>Array.isArray(o)?new Option(o[1],o[0]):uiOption(o,o)));
+ if(type==='select'){e.replaceChildren(...options.map(o=>Array.isArray(o)?new Option(o[1],o[0]):uiOption(o,o)));if(['Ranking basis','Compare by','Status','Role'].includes(name)&&options.length>=2&&options.length<=6)e.dataset.liquidSegment='';}
  else if(type!=='textarea')e.type=type;
  if(type==='checkbox')e.checked=!!value;else e.value=value;if(type==='number'){e.min='0';e.step='0.01';}
  l.append(e);return {l,e,v:()=>type==='checkbox'?e.checked:type==='number'?Number(e.value):e.value};

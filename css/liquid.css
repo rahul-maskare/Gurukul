@@ -1,0 +1,185 @@
+/* Gurukul 3.11 — original, adaptive institutional UI.
+   Solid content, a single translucent control layer. No print rules. */
+@media screen {
+ :root{
+  --ui-surface:var(--card);--ui-canvas:var(--bg);--ui-text:var(--ink);
+  --ui-muted:var(--muted);--ui-divider:var(--line);--ui-accent:var(--accent);
+  --ui-gap:16px;--ui-radius:20px;--ui-control:15px;--ui-spring:cubic-bezier(.2,.8,.2,1);
+  --ui-glass:var(--glass);--ui-glass-shadow:var(--glass-sheen),0 8px 26px #00000016;
+ }
+ html{scroll-padding-top:90px;scroll-padding-bottom:100px}
+ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-size:16px;line-height:1.45;background:var(--ui-canvas)}
+ :where(h1,h2,h3,h4){letter-spacing:-.025em;line-height:1.22}
+ :where(button,input,select,textarea){font:inherit}
+ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+ :where(button,input,select,textarea,summary){scroll-margin:18px}
+ :where(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){font-size:16px}
+ :where(button[disabled],input[disabled],select[disabled]){opacity:.58}
+ :where(button:active:not(:disabled)){transition-duration:100ms}
+ .home-welcome{padding:18px 0 8px}
+ .home-welcome h1{font-size:clamp(29px,5vw,38px);letter-spacing:-.04em}
+ .home-welcome p,.app-heading span{color:var(--ui-muted)}
+ #portal{width:100%;max-width:1180px;min-width:0;margin-inline:auto}
+ #portal>[data-panel]:not([data-panel=tv]){min-width:0}
+ #portal>[data-panel]:not([data-panel=tv]) :is(.ins-card,.ins-kpi,.ins-recognition,.exam-card,.smart-card,#load,#report,#admin .tile,#staff .tile){border-radius:var(--ui-radius);background:var(--ui-surface);box-shadow:none;border:1px solid var(--ui-divider);min-width:0}
+ #portal>[data-panel]:not([data-panel=tv]) .smart-card{background:var(--accent-soft)}
+ #portal>[data-panel]:not([data-panel=tv]) :is(.ins-kpi strong,.ins-live-clock,.exam-kpi,.att-kpi,#attendanceState){font-variant-numeric:tabular-nums}
+ #appHeader{border-radius:0 0 18px 18px;min-height:64px;border:0;border-bottom:1px solid var(--ui-divider);padding-inline:clamp(12px,2vw,22px)}
+ #appHeader .nav-icon{border-radius:50%;border-color:var(--ui-divider)}
+ #syncStrip{font-size:12px;line-height:1.4;padding:5px 10px;background:var(--ui-canvas);border:0}
+ #syncStrip[data-state=stale]{background:var(--alert-bg);color:var(--alert)}
+ /* Login, attendance, admin, academic, staff and settings share content spacing. */
+ #landing.web-login{border-radius:26px;box-shadow:none;background:var(--ui-surface);border:1px solid var(--ui-divider)}
+ #landing :is(h1,h2){font-size:clamp(26px,5vw,34px);line-height:1.12}
+ #portal>[data-panel]:not([data-panel=tv]) :is(.ins-card,.exam-box,.perm-profile,.perm-group,.exam-filters){background:var(--ui-surface);border:1px solid var(--ui-divider);border-radius:var(--ui-radius);box-shadow:none}
+ #portal :is(.ins-card h3,.exam-box h3){font-size:20px;line-height:1.25;color:var(--ui-text)}
+ #portal :is(.ins-content,#examContent){gap:16px}
+ #portal :is(.ins-title,.exam-toolbar){align-items:flex-start;margin-block:8px 18px}
+ #portal :is(.ins-title h2,.exam-toolbar h2,#teacher h2){font-size:clamp(25px,4vw,34px);line-height:1.13}
+ #portal :is(.ins-kpi,.exam-metric){padding:16px}
+ #portal :is(.ins-kpi strong,.exam-metric strong){font-size:clamp(23px,3vw,30px);line-height:1.2;color:var(--ui-text)}
+ #portal .ins-bar{height:11px;border-radius:999px;background:var(--soft)}
+ #portal .ins-bar>div{background:var(--ui-accent);border-radius:999px}
+ #portal :is(.ins-status,.exam-dialog-message):empty{display:none}
+ #portal :is(.exam-picker summary,.ins-choice-dropdown summary){min-height:44px}
+ #portal :is(.exam-picker,.ins-choice-dropdown){border-radius:15px;background:var(--ui-surface)}
+ #portal :is(.exam-check-row,.ins-choice-row){min-height:44px}
+ #portal :is(.exam-table-scroll,.ins-table-wrap){overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
+ #portal :is(.exam-form,.ins-fields) label{font-size:14px}
+ #portal :is(.ins-card,.exam-box,.ins-recognition) button:not(.ghost):not(.secondary):not(.liquid-segment-option):not(.danger):not(.close){min-height:44px}
+ #portal :is(.ins-card,.exam-box) button.secondary{background:var(--soft);color:var(--ui-text);border:1px solid var(--ui-divider)}
+ #portal :is(.exam-table-scroll,.ins-table-wrap) :is(th,td){font-variant-numeric:tabular-nums}
+ #portal :is(.exam-table-scroll,.ins-table-wrap) th{background:var(--soft);color:var(--ui-text)}
+ #portal :is(.exam-table-scroll,.ins-table-wrap) td{border-color:var(--ui-divider)}
+ #portal :is(.exam-metrics,.ins-kpi-grid){gap:12px}
+ #portal #admin{gap:12px}
+ #portal #admin button.tile,#portal #staff button.tile{min-height:82px;text-align:left;padding:16px}
+ #portal #staff button:is(#in,#out){background:var(--accent-soft);color:var(--accent-text);border-color:var(--ui-divider)}
+ #portal :is(#load,#report) button[type=submit],#portal #load>button,#portal #roll>button:last-child,dialog form>button[type=submit]:not(.ghost):not(.secondary):not(.danger),#landing form>button[type=submit]{background:var(--ui-accent);color:var(--accent-ink);border-color:transparent}
+ /* Navigation capsule: indicator moves independently of labels. */
+ #bottomNav{--liquid-index:0;--nav-pad:6px;--nav-gap:3px;--nav-count:5;
+  width:min(calc(100% - 24px),520px);display:flex;gap:var(--nav-gap);padding:var(--nav-pad);
+  border-radius:999px;min-height:66px;box-shadow:var(--ui-glass-shadow);
+  background:var(--ui-surface);border:1px solid var(--glass-edge);isolation:isolate;
+ }
+ #bottomNav[hidden]{display:none!important}
+ #bottomNav .liquid-nav-indicator{position:absolute;pointer-events:none;z-index:0;inset:var(--nav-pad) auto var(--nav-pad) var(--nav-pad);
+  width:calc((100% - 2 * var(--nav-pad) - 4 * var(--nav-gap))/5);
+  transform:translateX(calc(var(--liquid-index) * (100% + var(--nav-gap))));
+  border-radius:999px;background:var(--accent-soft);box-shadow:inset 0 1px 0 var(--glass-edge);
+  transition:transform 260ms var(--ui-spring)}
+ #bottomNav button{flex:1 1 0;min-width:0;width:auto;max-width:none;z-index:1;min-height:54px;gap:4px;padding:6px 2px;line-height:1.1;position:relative;color:var(--ui-muted);background:transparent!important}
+ #bottomNav button[data-active=true],#bottomNav button[aria-current=page]{color:var(--accent-text);background:transparent!important}
+ #bottomNav button[data-active=true] svg{stroke-width:2.5}
+ #bottomNav button small{font-size:clamp(9px,2.7vw,11px);font-weight:650;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+ #bottomNav button svg{width:23px;height:23px}
+ body.portal-ready{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+ /* The drawer is an authorized, searchable module catalog. Avoid duplicate routes. */
+ #drawer[data-liquid-ready=true] .drawer-main button:not([data-tab=home]){display:none}
+ #drawer[open]{border-radius:0 28px 28px 0;width:min(380px,91vw);max-width:91vw;padding:18px 14px max(18px,env(safe-area-inset-bottom));gap:12px}
+ #drawer #drawerClose{width:44px;min-height:44px;height:44px}
+ #drawer .drawer-top{gap:10px}
+ #drawerExtra{border-top:0;padding-top:4px}
+ #drawer .drawer-account{border-top:1px solid var(--ui-divider);padding:16px 2px 4px}
+ #drawer #logout,#glassProfileLogout{color:var(--danger)}
+ .liquid-groups,#drawerTools{display:grid;gap:16px}
+ #uxHomeGroups{grid-template-columns:minmax(0,1fr);margin-block:18px 24px}
+ .liquid-group{min-width:0;display:flex;flex-direction:column;gap:6px}
+ .liquid-group h3.tool-category-title{font-size:14px;font-weight:700;opacity:1;color:var(--ui-muted);margin:0 2px 3px;padding:0}
+ .liquid-group .tool-category-list{display:grid;gap:0;border:1px solid var(--ui-divider);background:var(--ui-surface);border-radius:18px;overflow:hidden}
+ .liquid-row,#drawerTools .liquid-row{display:flex;align-items:center;gap:12px;background:transparent;color:var(--ui-text);border:0;border-radius:0;width:100%;min-height:64px;text-align:start;margin:0;padding:12px 14px;box-shadow:none;white-space:normal;font-weight:500}
+ .liquid-row+.liquid-row,#drawerTools .liquid-row+.liquid-row{border-top:1px solid var(--ui-divider)}
+ .liquid-row>span:not(.liquid-row-arrow){min-width:0;display:grid;gap:3px;flex:1}
+ .liquid-row b{font-size:15px;line-height:1.28;font-weight:650}
+ .liquid-row small{font-size:12px;color:var(--ui-muted);line-height:1.35}
+ .liquid-row-arrow{color:var(--ui-muted);font-size:23px;font-weight:400;margin-inline-start:auto;flex:none}
+ .liquid-row-icon{width:38px;height:38px;flex:0 0 38px;padding:8px;border-radius:12px;background:var(--accent-soft);color:var(--accent-text);stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ #drawerTools .liquid-row-icon{width:34px;height:34px;flex-basis:34px;padding:7px}
+ #drawerTools .liquid-row b{font-size:14px}
+ #homeMatches{display:grid;grid-template-columns:minmax(0,1fr);border:0;background:transparent;gap:14px;box-shadow:none}
+ #homeFinder{background:var(--ui-surface);border:1px solid var(--ui-divider);border-radius:var(--ui-radius);padding:14px;margin-top:14px}
+ #homeFinder label{font-size:13px;color:var(--ui-muted)}
+ #homeFinder input,#homeFinder select{margin-top:4px}
+ /* Real, bounded search across authorized tools and records. */
+ #m-ux-search,#m-ux-activity{width:min(640px,94vw);max-height:min(86dvh,800px)}
+ .liquid-search{display:grid;gap:6px;color:var(--ui-muted)}
+ #uxQuery{width:100%;border-radius:999px;padding:12px 16px;min-height:48px;background:var(--soft)}
+ .ux-search-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+ #uxSearchCount{font-size:12px;color:var(--ui-muted);font-variant-numeric:tabular-nums}
+ #uxSearchEmpty{padding:18px 0;color:var(--ui-muted)}
+ .liquid-activity{background:var(--soft);border-radius:18px;border:1px solid var(--ui-divider);padding:16px;margin:12px 0}
+ .liquid-activity h4{margin:0;font-size:17px}
+ .liquid-activity p{color:var(--ui-muted);margin:8px 0 12px}
+ #m-glass-profile .glass-profile{background:var(--soft);border-radius:20px;padding:16px;margin-bottom:18px}
+ #m-glass-profile label.glass-appearance{background:var(--ui-surface);border:1px solid var(--ui-divider);border-radius:16px;padding:12px;gap:8px;color:var(--ui-text)}
+ /* Segmented selection is bound to the existing filter select. */
+ .liquid-native-select{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;margin:-1px!important;padding:0!important;clip-path:inset(50%);overflow:hidden!important;white-space:nowrap!important;pointer-events:none!important}
+ .liquid-segment{min-width:0;width:100%;overflow-x:auto;padding:2px 0 4px;scrollbar-width:thin;overscroll-behavior-inline:contain}
+ .liquid-segment-track{--segment-count:2;--segment-index:0;--segment-padding:4px;position:relative;display:grid;grid-template-columns:repeat(var(--segment-count),minmax(70px,1fr));min-width:max-content;width:100%;gap:0;background:var(--soft);border:1px solid var(--ui-divider);border-radius:16px;padding:var(--segment-padding);isolation:isolate;touch-action:pan-y}
+ .liquid-segment-indicator{position:absolute;top:4px;bottom:4px;left:4px;pointer-events:none;width:calc((100% - 8px)/var(--segment-count));transform:translateX(calc(var(--segment-index)*100%));border-radius:12px;background:var(--ui-surface);box-shadow:0 1px 5px #00000014;transition:transform 240ms var(--ui-spring);z-index:0}
+ .liquid-segment-option{min-height:44px;min-width:0;padding:8px 9px;border:0;border-radius:12px;background:transparent!important;color:var(--ui-muted);font-size:13px;font-weight:650;line-height:1.2;z-index:1;position:relative;white-space:nowrap;box-shadow:none}
+ .liquid-segment-option[aria-checked=true]{color:var(--accent-text)}
+ /* Contextual quick actions are a single floating control; never add business buttons. */
+ #uxFab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(92px + env(safe-area-inset-bottom));z-index:44;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+ #uxFabToggle{width:56px;height:56px;min-height:56px;padding:15px;border-radius:50%;background:var(--ui-surface);border:1px solid var(--glass-edge);color:var(--accent-text);box-shadow:var(--ui-glass-shadow);display:grid;place-items:center}
+ #uxFabToggle svg{width:25px;height:25px;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;fill:none;transition:transform 180ms var(--ui-spring)}
+ #uxFabToggle[aria-expanded=true] svg{transform:rotate(45deg)}
+ #uxFabActions{background:var(--ui-surface);border:1px solid var(--ui-divider);border-radius:21px;width:min(320px,calc(100vw - 32px));max-height:45dvh;overflow:auto;overscroll-behavior:contain;box-shadow:var(--ui-glass-shadow)}
+ #uxFab[hidden],#uxFabActions[hidden],.liquid-segment[hidden],#uxHomeGroups[hidden],#homeMatches[hidden],body.editing-field #uxFab,html.tv-mode #uxFab{display:none!important}
+ body:has(dialog[open]) #uxFab{visibility:hidden}
+ body.editing-field #bottomNav{display:none!important}
+ .liquid-row[aria-current=page]{background:var(--accent-soft);color:var(--accent-text)}
+ /* Dialogs retain existing form names, controls, validation and close handlers. */
+ dialog:not(#drawer){border-radius:26px;background:var(--ui-surface);border:1px solid var(--ui-divider);padding:24px;scrollbar-width:thin;overscroll-behavior:contain;max-height:calc(100dvh - 28px)}
+ dialog:not(#drawer)>h3{font-size:clamp(22px,3vw,28px);font-weight:700;margin-bottom:18px}
+ dialog:not(#drawer) .close{flex:none;width:44px;height:44px;min-height:44px;border:1px solid var(--ui-divider);background:var(--soft)}
+ .liquid-sheet-handle{display:none}
+ dialog fieldset,.ins-fields,.exam-fields{min-width:0}
+ dialog :is(fieldset,.perm-group){border:1px solid var(--ui-divider);border-radius:18px;padding:14px;background:var(--ui-surface)}
+ dialog label{font-size:14px;font-weight:600;color:var(--ui-text)}
+ dialog :is(input,select,textarea):not([type=radio]):not([type=checkbox]):not([type=hidden]){font-size:16px;max-width:100%;border-radius:var(--ui-control);padding:11px 13px}
+ :where(#portal,dialog) :is(input[type=checkbox],input[type=radio]){accent-color:var(--ui-accent)}
+ :where(#portal,dialog) :is(.exam-filters,.ins-fields,.admission-grid,.perm-grid,.promotion-filter){min-width:0;gap:12px}
+ :where(#portal,dialog) :is(.exam-filters,.ins-fields,.admission-grid,.perm-grid,.promotion-filter)>*{min-width:0}
+ #portal :is(.exam-table-wrap,.ins-table-wrap){overflow:auto;max-width:100%;border-radius:12px;scrollbar-width:thin}
+ #portal :is(.exam-table-wrap,.ins-table-wrap) table{font-variant-numeric:tabular-nums}
+ #portal :is(.exam-table-wrap,.ins-table-wrap) :is(th,td){padding:10px 12px}
+ #portal :is(.exam-table-wrap,.ins-table-wrap) th{background:var(--soft);color:var(--ui-text)}
+ #requestLoading .loading-panel{background:var(--ui-surface);color:var(--ui-text);border:1px solid var(--ui-divider);border-radius:24px}
+ #requestLoading .loading-panel::before{border-color:var(--ui-divider);border-top-color:var(--ui-accent)}
+ #msg{background:var(--ui-surface);color:var(--ui-text);border:1px solid var(--ui-divider);box-shadow:var(--ui-glass-shadow)}
+ @supports (backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px)){
+  #bottomNav,#uxFabToggle{background:var(--ui-glass);backdrop-filter:blur(12px) saturate(1.08);-webkit-backdrop-filter:blur(12px) saturate(1.08)}
+ }
+ @media(hover:hover){.liquid-row:hover,#drawerTools .liquid-row:hover{background:var(--soft)}#bottomNav button:hover{color:var(--accent-text)}}
+ @media(min-width:700px){#uxHomeGroups{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px 18px}}
+ @media(min-width:1024px){
+  html:not(.tv-mode) body.portal-ready{padding-left:218px;padding-right:24px;padding-bottom:28px}
+  html:not(.tv-mode) body.portal-ready #appHeader{margin-left:0;margin-right:0}
+  html:not(.tv-mode) #bottomNav{inset:max(20px,env(safe-area-inset-top)) auto auto 18px;transform:none;width:180px;min-height:0;padding:8px;display:grid;grid-template-columns:1fr;gap:4px;border-radius:25px;--nav-pad:8px;--nav-gap:4px}
+  html:not(.tv-mode) #bottomNav .liquid-nav-indicator{inset:8px 8px auto 8px;width:auto;height:54px;transform:translateY(calc(var(--liquid-index)*58px));border-radius:17px}
+  html:not(.tv-mode) #bottomNav button{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;padding:12px;min-height:54px;height:54px;border-radius:17px;text-align:left}
+  html:not(.tv-mode) #bottomNav button small{font-size:14px}
+  #uxFab{bottom:24px}
+ }
+ @media(max-width:600px){
+  #appHeader{border-radius:0 0 15px 15px}
+  #homeFinder{padding:12px;grid-template-columns:minmax(0,1fr)}
+  .liquid-group .tool-category-list{border-radius:17px}
+  .liquid-row{min-height:62px;padding:10px 12px}
+  dialog:not(#drawer):not(#ask)[open]{max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));padding:14px 16px max(20px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0}
+  .liquid-sheet-handle{display:grid;place-items:center;width:80px;height:24px;margin:-4px auto 5px;touch-action:pan-y}.liquid-sheet-handle::before{content:"";width:42px;height:5px;background:var(--ui-divider);border-radius:99px}
+  #m-ux-search[open]{min-height:min(55dvh,400px)}
+  #uxFabToggle{width:52px;height:52px;min-height:52px}
+  .liquid-segment-option{font-size:12px}
+ }
+ @media(max-width:360px){
+  #bottomNav{width:calc(100% - 12px);--nav-gap:1px;--nav-pad:4px}
+  #bottomNav button{min-height:52px}#bottomNav button svg{width:21px;height:21px}
+ }
+ :root[data-effects=reduced] :is(#bottomNav,#uxFabToggle,.liquid-segment-track),
+ :root[data-runtime=android]:not([data-effects=full]) :is(#bottomNav,#uxFabToggle){background:var(--ui-surface);backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+ :root[data-effects=reduced] :is(.liquid-nav-indicator,.liquid-segment-indicator,#uxFabToggle svg){transition:none!important}
+ @media(prefers-reduced-transparency:reduce){#bottomNav,#uxFabToggle,#appHeader{background:var(--ui-surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
+ @media(prefers-reduced-motion:reduce){.liquid-nav-indicator,.liquid-segment-indicator,#uxFabToggle svg{transition:none!important}}
+}

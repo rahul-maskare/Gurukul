@@ -1,6 +1,7 @@
+import {scopedSearchRecords} from './liquid-ui.js?v=3.11';
 import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.10';
 import { logout } from './web.js?v=3.10';
-import { isBusy, refreshSnapshot, syncState } from './api.js?v=3.10';
+import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=3.10';
 import { createNavigation,TAB_LABELS } from './navigation.js?v=3.10';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
@@ -53,20 +54,30 @@ function go(name){
 all('[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 addEventListener('portalnavigate',e=>go(e.detail));
 
-let catalog=[];
-function available(tile){return !tile.hidden&&(!tile.closest('#admin')||!$('admin').hidden);}
+let catalog=[], currentAccess={}, currentSection="home";
+function available(tile){return currentAccess.home===true&&!!tile&&!tile.hidden&&(!tile.dataset.tab||currentAccess[tile.dataset.tab]===true)&&(!tile.closest('#admin')||currentAccess.office===true&&!$('admin').hidden);}
 function groupOptions(select){const keep=select.value;const groups=TOOL_GROUPS.filter(g=>catalog.some(x=>x.group===g));select.replaceChildren(uiOption('All categories',''),...groups.map(g=>uiOption(g,g)));select.value=groups.includes(keep)?keep:'';}
 function matches(c,query,category){return (!category||c.group===category)&&matchesText(query,c.title,c.detail,c.group,tr?.t(c.title),tr?.t(c.detail),tr?.t(c.group));}
+// All new shortcuts forward to existing actions, after checking live visibility.
+const iconPaths={Attendance:'M5 5h14v15H5zM8 3v4m8-4v4M5 10h14m-11 5 2 2 5-5','Student records':'M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h5',Academics:'M2 9l10-5 10 5-10 5zM6 12v5c4 3 8 3 12 0v-5','Staff & access':'M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-6 9v-2a6 6 0 0 1 12 0v2m3-15a3 3 0 0 1 0 6m0 3a5 5 0 0 1 5 5','School settings':'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',Analytics:'M4 20V4m0 16h16M8 16v-4m4 4V8m4 8V5'};
+function groupIcon(group){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.classList.add('liquid-row-icon');
+ const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',iconPaths[group]||iconPaths['School settings']);svg.append(p);return svg;
+}
 function finderButton(c){
- const button=Object.assign(document.createElement('button'),{type:'button',textContent:c.title,className:'ghost'});
- uiText(button,c.title);button.onclick=()=>{closeDrawer();if(available(c.tile))c.tile.click();};return button;
+ const button=Object.assign(document.createElement('button'),{type:'button',className:'liquid-row'});if(c.tile.id)button.dataset.liquidId=c.tile.id;if(c.tile.dataset.tab)button.dataset.liquidTab=c.tile.dataset.tab;
+ const copy=document.createElement('span'),title=document.createElement('b'),detail=document.createElement('small'),arrow=document.createElement('span');
+ uiText(title,c.title);copy.append(title);if(c.detail){uiText(detail,c.detail);copy.append(detail);}
+ arrow.textContent='›';arrow.className='liquid-row-arrow';arrow.setAttribute('aria-hidden','true');
+ button.append(groupIcon(c.group),copy,arrow);if(c.tile.dataset.tab===currentSection)button.setAttribute('aria-current','page');
+ button.onclick=()=>{if(isBusy()||!available(c.tile))return;closeDrawer();if($('m-ux-search').open)$('m-ux-search').close();collapseFab();c.tile.click();};return button;
 }
 function showGroups(host,results){
  host.replaceChildren();
  for(const group of TOOL_GROUPS){
   const tools=results.filter(x=>x.group===group);if(!tools.length)continue;
   const section=document.createElement('section'),title=document.createElement('h3'),items=document.createElement('div');
-  title.className='tool-category-title';uiText(title,group);items.className='tool-category-list';items.append(...tools.map(finderButton));section.append(title,items);host.append(section);
+  section.className='liquid-group';title.className='tool-category-title';uiText(title,group);items.className='tool-category-list';items.append(...tools.map(finderButton));section.append(title,items);host.append(section);
  }
 }
 function filterTools(){
@@ -83,17 +94,76 @@ function filterHome(){
 let toolTimer,homeTimer;$('drawerSearch').oninput=()=>{clearTimeout(toolTimer);toolTimer=setTimeout(filterTools,120);};$('drawerCategory').onchange=filterTools;
 $('homeSearch').oninput=()=>{clearTimeout(homeTimer);homeTimer=setTimeout(filterHome,120);};$('homeCategory').onchange=filterHome;
 function updateHomeGroups(filtered=false){
+ const host=$('uxHomeGroups');host.hidden=filtered||!catalog.length;
  for(const id of ['homeAttendance','homeStudents']){
-  const group=$(id);group.hidden=filtered||[...group.querySelectorAll('button.tile')].every(b=>b.hidden);
+  const group=$(id);group.hidden=filtered||catalog.length>0||[...group.querySelectorAll('button.tile')].every(b=>b.hidden);
  }
 }
 function rebuildTools(){
- const tiles=[...all('[data-panel="home"] .tile').filter(available),...(!$('admin').hidden?all('#admin .tile:not([hidden]):not([data-open="m-promote"])'):[])];
+ const tiles=[...all('[data-panel="home"] .tile').filter(available),...all('#admin .tile:not([data-open="m-promote"])').filter(available)];
  catalog=tiles.map(tile=>({tile,title:tr?.source(tile.querySelector('b'))||tile.querySelector('b')?.textContent||tile.textContent,detail:tr?.source(tile.querySelector('small')||tile.querySelector('span'))||tile.querySelector('small')?.textContent||tile.querySelector('span')?.textContent||'',group:toolGroup(tile.id,tile.dataset.tab,tile.dataset.open)}));
- groupOptions($('homeCategory'));groupOptions($('drawerCategory'));$('drawerExtra').hidden=!catalog.length;filterTools();filterHome();
+ // Remove duplicate routes from the category collection, not the original DOM.
+ catalog=catalog.filter((c,i,a)=>!c.tile.dataset.tab||a.findIndex(v=>v.tile.dataset.tab===c.tile.dataset.tab)===i);
+ groupOptions($('homeCategory'));groupOptions($('drawerCategory'));$('drawerExtra').hidden=!catalog.length;
+ drawer.dataset.liquidReady=String(catalog.length>0);showGroups($('uxHomeGroups'),catalog);filterTools();filterHome();renderFab();if($('m-ux-search').open)renderSearch();
 }
+// Search existing authorized, already-loaded records; never request an unscoped directory.
+function searchRecords(q){
+ return scopedSearchRecords(currentSnapshot(),q,{students:available($('studentManageTile')),staff:available(document.querySelector('#admin [data-open="m-manage-users"]')),classes:currentAccess.home===true&&currentAccess.class===true},matchesText);
+}
+function renderSearch(){
+ const host=$('uxSearchResults'),q=$('uxQuery').value,tools=catalog.filter(x=>available(x.tile)&&matches(x,q,'')),records=searchRecords(q);
+ showGroups(host,tools);
+ for(const kind of ['student','staff','class']){
+  const matches=records.filter(r=>r.kind===kind);if(!matches.length)continue;
+  const section=document.createElement('section'),h=document.createElement('h3'),list=document.createElement('div');section.className='liquid-group';h.className='tool-category-title';uiText(h,kind==='student'?'Students':kind==='class'?'Classes':'Staff');list.className='tool-category-list';
+  for(const r of matches.slice(0,30)){
+   const b=document.createElement('button'),copy=document.createElement('span'),name=document.createElement('b'),detail=document.createElement('small');
+   b.type='button';b.className='liquid-row';name.textContent=r.title||r.id;detail.textContent=r.detail;copy.append(name,detail);b.append(groupIcon(kind==='student'?'Student records':kind==='class'?'Attendance':'Staff & access'),copy);
+   b.onclick=()=>{if(isBusy()||!searchRecords($('uxQuery').value).some(x=>x.kind===r.kind&&x.id===r.id))return;$('m-ux-search').close();dispatchEvent(new CustomEvent('liquidrecordopen',{detail:{kind:r.kind,id:r.id}}));};list.append(b);
+  }
+  section.append(h,list);host.append(section);
+ }
+ const shown=tools.length+Math.min(30,records.filter(r=>r.kind==='student').length)+Math.min(30,records.filter(r=>r.kind==='staff').length)+Math.min(30,records.filter(r=>r.kind==='class').length);
+ $('uxSearchCount').textContent=q.trim()?shown+' / '+(tools.length+records.length):'';
+ $('uxSearchEmpty').hidden=shown!==0;
+}
+let searchTimer;
+$('uxQuery').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(renderSearch,100);});
+$('uxClear').onclick=()=>{$('uxQuery').value='';renderSearch();$('uxQuery').focus();};
+$('uxSearchOpen').onclick=()=>{if(isBusy()||currentAccess.home!==true)return;$('uxQuery').value='';renderSearch();$('m-ux-search').showModal();$('uxQuery').focus();};
+$('m-ux-search').addEventListener('close',()=>{clearTimeout(searchTimer);$('uxQuery').value='';$('uxSearchResults').replaceChildren();});
+$('m-ux-search').addEventListener('keydown',e=>{
+ if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+ const buttons=[...$('uxSearchResults').querySelectorAll('button')],idx=buttons.indexOf(document.activeElement);if(!buttons.length)return;
+ e.preventDefault();buttons[idx<0?0:Math.max(0,Math.min(buttons.length-1,idx+(e.key==='ArrowDown'?1:-1)))].focus();
+});
+function activity(){
+ $('uxActivitySync').textContent=$('syncLabel').textContent;
+ $('uxActivityRefresh').disabled=$('syncButton').disabled;
+ const next=$('smartCard'),action=$('smartAction');$('uxActivityNext').hidden=next.hidden||action.hidden;
+ $('uxActivityNextTitle').textContent=$('smartTitle').textContent;$('uxActivityDetail').textContent=$('smartDetail').textContent;$('uxActivityAction').textContent=action.textContent;
+}
+$('uxActivityOpen').onclick=()=>{if(isBusy()||currentAccess.home!==true)return;activity();$('m-ux-activity').showModal();};
+$('uxActivityRefresh').onclick=()=>{if(!$('syncButton').disabled)$('syncButton').click();};
+$('uxActivityAction').onclick=()=>{if(isBusy()||$('smartCard').hidden||$('smartAction').hidden)return;$('m-ux-activity').close();if(currentSection!=='home')$('bottomNav').querySelector('[data-tab=home]').click();if(currentSection==='home')$('smartAction').click();};
+function collapseFab(){$('uxFabActions').hidden=true;$('uxFabToggle').setAttribute('aria-expanded','false');}
+function renderFab(){
+ const host=$('uxFabActions');collapseFab();host.replaceChildren();
+ const ids=['admissionTile','studentManageTile','promotionTile','studentBulkTile'];
+ const tools=currentSection==='home'?catalog.filter(c=>ids.includes(c.tile.id)&&available(c.tile)):currentSection==='office'?catalog.filter(c=>c.tile.closest('#admin')&&available(c.tile)):[];
+ $('uxFab').hidden=tools.length<2||currentAccess.home!==true;
+ if(!$('uxFab').hidden)host.append(...tools.map(finderButton));
+}
+$('uxFabToggle').onclick=()=>{if(isBusy())return;const open=$('uxFabActions').hidden;$('uxFabActions').hidden=!open;$('uxFabToggle').setAttribute('aria-expanded',String(open));};
+document.addEventListener('click',e=>{if(!$('uxFab').contains(e.target))collapseFab();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('uxFabActions').hidden){collapseFab();$('uxFabToggle').focus();}});
+addEventListener('sectionchange',e=>{currentSection=e.detail;renderFab();});
+addEventListener('syncstate',()=>{if($('m-ux-activity').open)queueMicrotask(activity);});
+addEventListener('snapshotrefresh',()=>{if($('m-ux-search').open)renderSearch();if($('m-ux-activity').open)queueMicrotask(activity);});
 addEventListener('navigationaccess',e=>{
- navigation.setAccess(e.detail);
+ currentAccess=e.detail;navigation.setAccess(e.detail);
+ if(e.detail.home!==true){for(const id of ['m-ux-search','m-ux-activity','m-glass-profile','drawer'])if($(id).open)$(id).close();}
  for(const b of all('[data-tab]'))b.hidden=e.detail[b.dataset.tab]!==true;
  renderTab();rebuildTools();
 });

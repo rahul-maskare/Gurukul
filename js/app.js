@@ -36,7 +36,6 @@ function showLogin(){
  $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
  $('login').elements.userId.value=rememberedId();
 }
-$('developerSignIn').onclick=()=>{$('login').elements.userId.value='DEVELOPER';$('rememberDevice').checked=false;$('login').elements.password.value='';$('login').elements.password.focus();};
 $('passwordToggle').onclick=()=>{
  const input=$('login').elements.password,show=input.type==='password';input.type=show?'text':'password';
  $('passwordToggle').textContent=show?'Hide':'Show';$('passwordToggle').setAttribute('aria-pressed',String(show));$('passwordToggle').setAttribute('aria-label',show?'Hide password':'Show password');
@@ -493,6 +492,23 @@ async function loadStudentChoices(id=studentPreferred){
  }catch(e){$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading students';$('studentManageRetry').hidden=false;}
 }
 async function openStudentManager(id){$('m-student-manage').showModal();if(id)$('studentManageClass').value='';clearStudentSelection();$('studentManageSelect').value='';$('studentManageSearch').value='';$('studentManageMessage').textContent='';studentPreferred=id||'';await loadStudentChoices();}
+// UI search only opens records already supplied in the current authorized snapshot.
+addEventListener('liquidrecordopen',async e=>{
+ const v=e.detail||{},data=currentSnapshot();
+ if(!signedInUser||!data||!v.id)return;
+ if(v.kind==='student'&&!$('studentManageTile').hidden&&(canEditProfiles()||canPrintCards())&&data.studentList?.some(x=>x.id===v.id)){openStudentManager(v.id).catch(err=>say(err.message));return;}
+ const manage=document.querySelector('#admin [data-open="m-manage-users"]');
+ if(v.kind==='staff'&&role==='ADMIN'&&allowedTabs(role,signedInUser.perms||{}).office&&manage&&!manage.hidden&&data.directory?.users?.some(x=>x.id===v.id&&x.role!=='STUDENT')){
+  if(hasUnsavedRoll()){say('Finish or submit the current roll call before switching classes.');return;}
+  try{await pickers({snapshot:data,ifChanged:true});if(currentSnapshot()===data&&!manage.hidden)openManagedUser(v.id);}catch(err){say(err.message);}return;
+ }
+ if(v.kind==='class'&&allowedTabs(role,signedInUser.perms||{}).class&&Object.hasOwn(data.rosters||{},v.id)){
+  if(hasUnsavedRoll()){say('Finish or submit the current roll call before switching classes.');return;}
+  const btn=document.querySelector('[data-panel="home"] [data-tab="class"]'),sel=$('load').elements.cls;
+  if(btn&&!btn.hidden&&[...sel.options].some(o=>o.value===v.id)){btn.click();if(!$('teacher').closest('[data-panel]').hidden){sel.value=v.id;$('load').requestSubmit();}}
+ }
+
+});
 $('studentManageTile').onclick=()=>openStudentManager();$('studentManageClass').onchange=studentFilter;$('studentManageSearch').oninput=debounce(studentFilter);
 $('studentManageRetry').onclick=()=>studentRetryMode==='detail'?selectStudent():loadStudentChoices();
 async function selectStudent(){studentRetryMode='detail';$('studentManageRetry').hidden=true;$('studentManageMessage').textContent='';clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;const seq=studentDetailSeq;try{const data=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};if(seq!==studentDetailSeq||$('studentManageSelect').value!==id||!$('m-student-manage').open)return;studentRecord=data;const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'&&signedInUser?.perms?.institution?.modules?.students!==false){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);}a.hidden=false;}catch(e){if(seq!==studentDetailSeq||$('studentManageSelect').value!==id)return;$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading selected student';$('studentManageRetry').hidden=false;}}

@@ -10,15 +10,20 @@ for(const dir of [root,native]){
  pickers[1].value='system';pickers[1].change();assert.equal(doc.documentElement.dataset.appearance,undefined);assert.equal(pickers[0].value,'system');
  const html=fs.readFileSync(path.join(dir,'index.html'),'utf8'),css=fs.readFileSync(path.join(dir,'css/glass.css'),'utf8');
  assert.ok(html.includes('id="glassModulesOpen"')&&html.includes('id="glassProfileOpen"'));assert.match(css,/@media screen\s*\{/);assert.ok(!css.includes('@media print'));assert.match(css,/prefers-reduced-motion/);assert.match(css,/prefers-reduced-transparency/);assert.match(css,/safe-area-inset-bottom/);assert.match(css,/@supports/);
- const listeners={},nodes=new Map();function element(id){if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',hidden:false,showModal(){this.open=true;},close(){this.open=false;},click(){this.clicked=true;}});return nodes.get(id);}
- const mine=element('mine'),cls=element('class'),home=element('home'),reports=element('reports');for(const n of [mine,cls,home,reports])n.dataset.tab=[...nodes].find(x=>x[1]===n)[0];
- const mock={document:{getElementById:element,querySelector:q=>q.includes('=mine')?mine:cls,querySelectorAll:()=>[home,mine,cls,reports].filter(x=>!x.hidden)},addEventListener:(k,f)=>listeners[k]=f,requestHealth:()=>[]};
+ const listeners={},nodes=new Map(),observers=[];
+ function element(id){if(!nodes.has(id))nodes.set(id,{dataset:{},attrs:{},textContent:'',hidden:false,style:{setProperty(k,v){this[k]=v;}},addEventListener(k,f){this[k+'Event']=f;},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},showModal(){this.open=true;observers.forEach(o=>{if(o.node===this)o.fn();});},close(){this.open=false;this.closeEvent?.();observers.forEach(o=>{if(o.node===this)o.fn();});},click(){this.clicked=true;}});return nodes.get(id);}
+ const home=element('home'),nav=element('bottomNav');nav.querySelector=()=>home;
+ const ids=['home','glassModulesOpen','uxSearchOpen','uxActivityOpen','glassProfileOpen'];
+ const mock={document:{getElementById:element},addEventListener:(k,f)=>listeners[k]=f,requestHealth:()=>[],MutationObserver:class{constructor(fn){this.fn=fn;observers.push(this);}observe(node){this.node=node;}}};
  vm.runInNewContext(fs.readFileSync(path.join(dir,'js/glass.js'),'utf8').replace(/^import[^\n]+\n/,''),mock);
- listeners.navigationaccess({detail:{home:true,mine:true,class:true,reports:true}});assert.equal(mine.hidden,false);assert.equal(cls.hidden,true);
- listeners.sectionchange({detail:'class'});assert.equal(mine.hidden,true);assert.equal(cls.hidden,false);
- listeners.navigationaccess({detail:{home:true,mine:false,class:false,reports:false}});assert.equal(mine.hidden,true);assert.equal(cls.hidden,true);
+ listeners.navigationaccess({detail:{home:true,mine:true,class:true,reports:true}});assert.equal(ids.filter(id=>!element(id).hidden).length,5);assert.equal(nav.style['--liquid-index'],'0');assert.equal(home.attrs['aria-current'],'page');
+ listeners.sectionchange({detail:'class'});assert.equal(nav.style['--liquid-index'],'1');assert.equal(element('glassModulesOpen').dataset.active,'true');
+ element('m-ux-search').showModal();assert.equal(nav.style['--liquid-index'],'2');element('m-ux-search').close();assert.equal(nav.style['--liquid-index'],'1');
+ element('m-ux-activity').showModal();assert.equal(nav.style['--liquid-index'],'3');element('m-ux-activity').close();
+ listeners.navigationaccess({detail:{home:false,tv:true}});assert.ok(ids.every(id=>element(id).hidden));
+ listeners.navigationaccess({detail:{home:true,mine:false,class:false,reports:false}});assert.ok(ids.every(id=>!element(id).hidden));
  listeners.institutionaccess({detail:{role:'TEACHER',permissions:{modules:{settings:true}}}});assert.equal(element('glassHealth').hidden,true);
  listeners.institutionaccess({detail:{role:'ADMIN',permissions:{modules:{settings:true}}}});assert.equal(element('glassHealth').hidden,false);
  element('glassProfileOpen').onclick();assert.ok(element('m-glass-profile').open);element('glassProfileLogout').onclick();assert.ok(element('logout').clicked);
 }
-console.log('PASS Web and Android appearance persistence, system reset, role-aware capsule, profile actions, admin-only local diagnostics, screen-only fallbacks (synthetic DOM)');
+console.log('PASS Web and Android appearance persistence, system reset, five-destination capsule, display-only restriction, profile actions, admin-only local diagnostics, screen-only fallbacks (synthetic DOM)');

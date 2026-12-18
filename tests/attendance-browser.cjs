@@ -14,9 +14,9 @@ const server=http.createServer((request,res)=>{let rel=new URL(request.url,'http
 try{
  const url='http://127.0.0.1:'+server.address().port;
  const setup=async(id,width)=>{const p=await browser.newPage({viewport:{width,height:850},geolocation:{latitude:21.82,longitude:80.2,accuracy:5},permissions:['geolocation']});p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());await p.addInitScript(device=>localStorage.setItem('deviceId','DEVICE-'+device),id);await p.route('https://script.google.com/**',async route=>{try{const out=envelope(route.request().postDataJSON());await route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(out)});}catch(e){console.error('Intercept failure',e);await route.abort();}});await p.goto(url);await p.locator('#login').waitFor({state:'visible'});await p.locator('#login [name=userId]').fill(id);await p.locator('#login [name=password]').fill('TestPass123');await p.locator('#login button[type=submit]').click();await p.locator('#landing').waitFor({state:'hidden'});return p;};
- const tab=async(name)=>page.locator('[data-tab='+name+']:visible').first().click();
+ const tab=async(name)=>{if(name==='home'){await page.locator('#bottomNav [data-tab=home]').click();return;}await page.locator('#glassModulesOpen').click();await page.locator('#drawerTools [data-liquid-tab='+name+']').click();};
  const loadRoll=async()=>{await tab('class');await page.locator('#load [name=cls]').selectOption('Class 5');await page.locator('#load button').click();await page.locator('#roll').waitFor({state:'visible'});};
- page=await setup('T1',390);await page.locator('#promotionTile').waitFor({state:'visible'});await loadRoll();
+ page=await setup('T1',390);await page.locator('#uxHomeGroups [data-liquid-id=promotionTile]').waitFor({state:'visible'});await loadRoll();
  assert.equal(await page.locator('#rollRemoteOption:visible').count(),0);
  await page.locator('#all').click();await page.context().setGeolocation({latitude:50,longitude:80,accuracy:5});
  await page.locator('#roll button[type=submit], #roll > button:last-child').last().click();
@@ -25,11 +25,11 @@ try{
  await page.context().setGeolocation({latitude:21.82,longitude:80.2,accuracy:5});
  await page.locator('#roll > button:last-child').click();await page.getByText('1 students saved (Geofence)',{exact:false}).waitFor();
  console.log('PASS Chromium mobile GPS-only student attendance rejects outside and accepts inside');
- await tab('home');await page.locator('#promotionTile').click();await page.locator('#promotionTo').selectOption(cls('Class 6'));await page.locator('#promotionPreview button').click();
+ await tab('home');await page.locator('#uxHomeGroups [data-liquid-id=promotionTile]').click();await page.locator('#promotionTo').selectOption(cls('Class 6'));await page.locator('#promotionPreview button').click();
  await page.locator('#promotionRoster input').first().waitFor();await page.locator('#promotionRoster input').first().check();await page.locator('#promotionReasonChoice').selectOption('Annual class promotion');
  assert.equal(await page.locator('#promotionSave').isDisabled(),true);await page.locator('#promotionOccupied').check();await page.locator('#promotionSave').click();await page.getByText('1 student(s) promoted.',{exact:false}).waitFor();assert.equal(store.get('Users_&_Roles').find(x=>x.UserID==='S001').Class_Or_Dept,'Class 6');console.log('PASS Chromium delegated promotion preview, occupied-class confirmation, successful write');
- await page.close();page=await setup('E1',390);assert.equal(await page.locator('#promotionTile:visible').count(),0);
- await loadRoll();await page.locator('#rollRemote').check();await page.locator('#promotionTile:visible').count();await page.locator('#list select').first().selectOption('Absent');await page.context().setGeolocation({latitude:50,longitude:80,accuracy:5});
+ await page.close();page=await setup('E1',390);assert.equal(await page.locator('[data-liquid-id=promotionTile]:visible').count(),0);
+ await loadRoll();await page.locator('#rollRemote').check();await page.locator('[data-liquid-id=promotionTile]:visible').count();await page.locator('#list select').first().selectOption('Absent');await page.context().setGeolocation({latitude:50,longitude:80,accuracy:5});
  await page.locator('#roll > button:last-child').click();await page.getByText('1 students saved (Remote)',{exact:false}).waitFor();
  console.log('PASS Chromium employee remote grant works; ungranted promotion hidden');
  await tab('mine');await page.locator('#staffRemote').check();await page.locator('#in').click();await page.locator('#out').waitFor({state:'visible'});await page.locator('#staffRemote').check();await page.locator('#out').click();await page.getByText('Attendance completed',{exact:false}).waitFor();console.log('PASS Chromium employee remote personal check-in and checkout');

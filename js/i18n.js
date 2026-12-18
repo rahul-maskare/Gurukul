@@ -2,6 +2,14 @@
    original print documents and dynamic unknown messages are never changed. */
 (()=>{
  const dictionary=new Map(`
+Activity|गतिविधि
+Search workspace|कार्यस्थल में खोजें
+Search features, names or IDs|सुविधा, नाम या आईडी खोजें
+Clear search|खोज साफ़ करें
+No matching accessible records or features.|कोई उपलब्ध रिकॉर्ड या सुविधा नहीं मिली।
+Quick actions|त्वरित कार्रवाइयाँ
+Staff|कर्मचारी
+
 Open navigation menu|नेविगेशन मेनू खोलें
 Close navigation menu|नेविगेशन बंद करें
 Previous screen|पिछली स्क्रीन
@@ -20,7 +28,6 @@ Show|दिखाएँ
 Hide|छिपाएँ
 Remember login on this device|इस डिवाइस पर लॉगिन याद रखें
 Sign in|लॉगिन करें
-Developer login|डेवलपर लॉगिन
 Appearance|दिखावट
 System default|सिस्टम के अनुसार
 Light|हल्का
@@ -32,7 +39,7 @@ Smooth scrolling|सहज स्क्रॉलिंग
 Automatic|स्वचालित
 Reduced effects|कम दृश्य प्रभाव
 Full glass|पूर्ण ग्लास प्रभाव
-For authorized school staff and the software developer.|केवल अधिकृत विद्यालय कर्मचारी और सॉफ़्टवेयर डेवलपर के लिए।
+For authorized account holders.|केवल अधिकृत खाताधारकों के लिए।
 App sections|ऐप के अनुभाग
 Home|मुख्य पृष्ठ
 My attendance|मेरी उपस्थिति

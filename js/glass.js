@@ -1,18 +1,29 @@
 import {requestHealth} from './api.js?v=3.10';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
+const nav=$('bottomNav');
+const destinations=[nav.querySelector('[data-tab=home]'),$('glassModulesOpen'),$('uxSearchOpen'),$('uxActivityOpen'),$('glassProfileOpen')];
+const dialogDestinations=[['drawer',1],['m-ux-search',2],['m-ux-activity',3],['m-glass-profile',4]];
 function navState(){
- const mine=document.querySelector('#bottomNav [data-tab=mine]'),cls=document.querySelector('#bottomNav [data-tab=class]');
- // Both remain reachable in the authorized module drawer. The capsule has at most five controls.
- cls.hidden=!access.class||!!access.mine&&section!=='class';
- mine.hidden=!access.mine||!!access.class&&section==='class';
- const visible=[...document.querySelectorAll('#bottomNav [data-tab]:not([hidden])')].some(b=>b.dataset.tab===section);
- $('glassModulesOpen').dataset.active=String(!visible);
+ const index=dialogDestinations.reduce((v,[id,i])=>$(id).open?i:v,section==='home'?0:1);
+ const allowed=access.home===true;
+ for(const [i,b] of destinations.entries()){
+  b.hidden=!allowed;
+  b.dataset.active=String(i===index&&allowed);
+  if(i===index&&allowed)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ }
+ nav.style.setProperty('--liquid-index',String(index));
 }
 addEventListener('navigationaccess',e=>{access=e.detail;navState();});
 addEventListener('sectionchange',e=>{section=e.detail;navState();});
-$('glassModulesOpen').onclick=()=>$('menu').click();
+for(const [id] of dialogDestinations){
+ const modal=$(id);
+ modal.addEventListener('close',navState);
+ new MutationObserver(navState).observe(modal,{attributes:true,attributeFilter:['open']});
+}
+$('glassModulesOpen').onclick=()=>{if(access.home===true)$('menu').click();};
 $('glassProfileOpen').onclick=()=>{
+ if(access.home!==true)return;
  $('glassProfileName').textContent=$('drawerName').textContent;
  const tr=globalThis.GurukulI18n;const source=tr?.source($('drawerRole'))||$('drawerRole').textContent;if(tr)tr.text($('glassProfileRole'),source);else $('glassProfileRole').textContent=source;
  $('glassProfileInitial').textContent=$('drawerInitial').textContent;
