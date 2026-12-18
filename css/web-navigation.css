@@ -1,0 +1,50 @@
+/* Website-only: keep the same mobile navigation capsule on wide displays.
+   Loaded after liquid.css so the Android/shared layout is not changed. */
+@media screen and (min-width:1024px) {
+ html:not(.tv-mode) body.portal-ready{
+  padding-inline:24px;
+  padding-bottom:calc(100px + env(safe-area-inset-bottom));
+ }
+ html:not(.tv-mode) body.portal-ready.editing-field{padding-bottom:20px}
+ html:not(.tv-mode) #bottomNav{
+  --nav-pad:6px;
+  --nav-gap:3px;
+  position:fixed;
+  inset:auto auto max(12px,env(safe-area-inset-bottom)) 50%;
+  transform:translateX(-50%);
+  width:min(calc(100% - 24px),520px);
+  min-height:66px;
+  padding:var(--nav-pad);
+  display:flex;
+  align-items:stretch;
+  justify-content:center;
+  gap:var(--nav-gap);
+  border-radius:999px;
+ }
+ html:not(.tv-mode) #bottomNav .liquid-nav-indicator{
+  inset:var(--nav-pad) auto var(--nav-pad) var(--nav-pad);
+  width:calc((100% - 2 * var(--nav-pad) - 4 * var(--nav-gap))/5);
+  height:auto;
+  transform:translateX(calc(var(--liquid-index) * (100% + var(--nav-gap))));
+  border-radius:999px;
+ }
+ html:not(.tv-mode) #bottomNav button{
+  flex:1 1 0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  padding:6px 2px;
+  min-height:54px;
+  height:auto;
+  border-radius:28px;
+  text-align:center;
+ }
+ html:not(.tv-mode) #bottomNav button small{font-size:11px}
+ html:not(.tv-mode) #uxFab{bottom:calc(92px + env(safe-area-inset-bottom))}
+}
+/* Respect dedicated displays, permission-driven hiding, and keyboard editing. */
+@media screen {
+ #bottomNav[hidden],html.tv-mode #bottomNav,body.editing-field #bottomNav{display:none!important}
+}
