@@ -1,8 +1,8 @@
-import {scopedSearchRecords} from './liquid-ui.js?v=3.11';
-import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.10';
+import {scopedSearchRecords} from './liquid-ui.js?v=3.14.0';
+import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.14.0';
 import { logout } from './web.js?v=3.13.0';
-import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=3.13.0';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.12.0';
+import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=3.14.0';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=3.14.0';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -59,7 +59,7 @@ function available(tile){return currentAccess.home===true&&!!tile&&!tile.hidden&
 function groupOptions(select){const keep=select.value;const groups=TOOL_GROUPS.filter(g=>catalog.some(x=>x.group===g));select.replaceChildren(uiOption('All categories',''),...groups.map(g=>uiOption(g,g)));select.value=groups.includes(keep)?keep:'';}
 function matches(c,query,category){return (!category||c.group===category)&&matchesText(query,c.title,c.detail,c.group,tr?.t(c.title),tr?.t(c.detail),tr?.t(c.group));}
 // All new shortcuts forward to existing actions, after checking live visibility.
-const iconPaths={Attendance:'M5 5h14v15H5zM8 3v4m8-4v4M5 10h14m-11 5 2 2 5-5','Student records':'M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h5',Academics:'M2 9l10-5 10 5-10 5zM6 12v5c4 3 8 3 12 0v-5','Staff & access':'M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-6 9v-2a6 6 0 0 1 12 0v2m3-15a3 3 0 0 1 0 6m0 3a5 5 0 0 1 5 5','School settings':'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',Analytics:'M4 20V4m0 16h16M8 16v-4m4 4V8m4 8V5'};
+const iconPaths={Communication:'M3 5h18v14H3zM3 6l9 7 9-7',Attendance:'M5 5h14v15H5zM8 3v4m8-4v4M5 10h14m-11 5 2 2 5-5','Student records':'M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h5',Academics:'M2 9l10-5 10 5-10 5zM6 12v5c4 3 8 3 12 0v-5','Staff & access':'M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-6 9v-2a6 6 0 0 1 12 0v2m3-15a3 3 0 0 1 0 6m0 3a5 5 0 0 1 5 5','School settings':'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',Analytics:'M4 20V4m0 16h16M8 16v-4m4 4V8m4 8V5'};
 function groupIcon(group){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.classList.add('liquid-row-icon');
  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',iconPaths[group]||iconPaths['School settings']);svg.append(p);return svg;

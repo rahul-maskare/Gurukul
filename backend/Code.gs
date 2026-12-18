@@ -268,7 +268,7 @@ function route(q) {
     case 'exam': return ex3Route_(u,q);
     case 'import': admin(); return importUsers(u, q);
     case 'people': return insDirectory_(u,people(u));
-    case 'bootstrap': return bootstrap(u,q);
+    case 'bootstrap': insObserveActivity_(u);return bootstrap(u,q);
     case 'classManage': admin(); return manageClass(u,q);
     case 'override': admin(); return override(u, q);
     case 'attendanceGet': admin(); return attendanceGet(u,q);
@@ -322,6 +322,7 @@ function login(q) {
 const sign = (body, u) => hmac([body, u.PasswordHash, u.DeviceID].join('|'));
 function clientConfig(u){const c=config(),keys=['BRAND_PROFILE','ORG_TITLE','ID_CARD_NAME','BRANCH_NAME','DISE_CODE','ID_CARD_MOTTO','ACADEMIC_SESSION','SHIFT_START','SHIFT_END','GRACE_MINS'];if(insDisplayOnly_(u))return Object.fromEntries(['ORG_TITLE','BRANCH_NAME','BRAND_PROFILE'].filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));if(u.Role==='ADMIN'&&insAllowed_(u,'settings'))keys.push('TARGET_LAT','TARGET_LNG','RADIUS_METERS');if(insAllowed_(u,'cards')&&(u.Role==='ADMIN'||(canPrintStudent(u)&&!perms(u).deny_studentCard)))keys.push('ID_CARD_SIGNATURE_URL');return Object.fromEntries(keys.filter(k=>Object.prototype.hasOwnProperty.call(c,k)).map(k=>[k,c[k]]));}
 function session(u,q={}) {
+  insObserveActivity_(u);
   const body = (Date.now() + (insIsDeveloper_(u)?2*3600000:30*86400000)) + '.' + encodeURIComponent(u.UserID).replace(/\./g, '%2E');
   const c = clientConfig(u), bound=q.deviceBound===true&&['TEACHER','EMPLOYEE'].includes(u.Role);
   return { token: body + '.' + sign(body+(bound?'.v2':''), u)+(bound?'.v2':''), userId: u.UserID, name: u.FullName, role: u.Role, accountRole:insActualRole_(u), org: c.ORG_TITLE, branch: c.BRANCH_NAME, config: c, perms: insClientPerms_(u), photo: insIsDeveloper_(u)||insDisplayOnly_(u)?'':staffPhotoValue(u), academicSession: currentSession(), attendance: ['ADMIN','DEVELOPER','STUDENT','PARENT'].includes(u.Role)||!insAllowed_(u,'attendance')?null:today(u).row };

@@ -1,12 +1,12 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
 import {createReportView,reportPhoto} from './report-view.js?v=3.10';
-import {recordChoices,matchesText} from './organization.js?v=3.10';
+import {recordChoices,matchesText} from './organization.js?v=3.14.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
 import './student-id-print.js?v=3.13.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.12.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.13.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.14.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.14.0';
 import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand } from './web.js?v=3.13.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
 import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.12.0';

@@ -140,10 +140,10 @@ export async function api(action,body={},options={}){
  if(!online())throw Error('No internet connection. Reconnect and retry.');
  const examRead=action==='exam'&&examReads.has(body.op);
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
- const institutionRead=action==='institution'&&['access','brandingGet','releaseList','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
+ const institutionRead=action==='institution'&&['access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
- const mutation=action==='institution'?['grantSave','releaseSave','releaseBulk','brandingSave'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const mutation=action==='institution'?['grantSave','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;
@@ -171,7 +171,7 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=options.silent===true&&(action==='session'||action==='report'||institutionRead)?work():withBusy(work);
+  const callPromise=options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&body.op==='mailSend')?work():withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;

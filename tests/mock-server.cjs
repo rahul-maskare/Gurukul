@@ -8,11 +8,11 @@ const now='2026-12-16';
 const source=fs.readFileSync(path.join(root,'backend/Code.gs'),'utf8')
  .replace(/const (fmt|props|users|audit|logError|logLogin) =/g,'let $1 =');
 const context=vm.createContext({console,SpreadsheetApp:{flush(){}}, fixture:{store,audits,emails,fails,photo,now,clone},Utilities:{
- getUuid:()=>crypto.randomUUID(),computeHmacSha256Signature:(m,k)=>[...crypto.createHmac('sha256',k).update(m).digest()],
+ getUuid:()=>crypto.randomUUID(),base64Decode:s=>[...Buffer.from(s,'base64')],newBlob:(bytes,mime,name)=>({bytes,mime,name}),computeHmacSha256Signature:(m,k)=>[...crypto.createHmac('sha256',k).update(m).digest()],
  computeDigest:(a,m)=>[...crypto.createHash('sha256').update(m).digest()],DigestAlgorithm:{SHA_256:'SHA'},
  formatDate:(d,t,p)=>String(p)
-},CacheService:{getScriptCache:()=>({get:k=>fails.get(k),put:(k,v)=>fails.set(k,v),remove:k=>fails.delete(k)})},Session:{getScriptTimeZone:()=>'Asia/Kolkata'},MailApp:{sendEmail:(...a)=>emails.push(a)}});
-vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Institutional.gs'),'utf8')+`
+},CacheService:{getScriptCache:()=>({get:k=>fails.get(k),put:(k,v)=>fails.set(k,v),remove:k=>fails.delete(k)})},Session:{getScriptTimeZone:()=>'Asia/Kolkata',getEffectiveUser:()=>({getEmail:()=>'sender@example.invalid'})},MailApp:{getRemainingDailyQuota:()=>100,sendEmail:(...a)=>emails.push(a)}});
+vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Institutional.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Email.gs'),'utf8')+`
 const db=fixture.store;
 function table(n){if(!db.has(n))db.set(n,[]);return db.get(n);}
 rows=(name,head)=>{const data=fixture.clone(table(name));if(requestRows)requestRows.set(name,data);return data;};

@@ -163,7 +163,7 @@
   #bottomNav,#uxFabToggle{background:var(--ui-glass);backdrop-filter:blur(12px) saturate(1.08);-webkit-backdrop-filter:blur(12px) saturate(1.08)}
  }
  @media(hover:hover){.liquid-row:hover,#drawerTools .liquid-row:hover{background:var(--soft)}#bottomNav button:hover{color:var(--accent-text)}}
- @media(min-width:700px){#uxHomeGroups{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px 18px}}
+ @media(min-width:700px){#uxHomeGroups,#homeFinder #homeMatches{display:block;columns:2;column-gap:18px}#uxHomeGroups>.liquid-group,#homeMatches>.liquid-group{display:inline-flex;width:100%;break-inside:avoid;margin:0 0 16px;vertical-align:top}}
  @media(min-width:1024px){
   html:not(.tv-mode) body.portal-ready{padding-left:218px;padding-right:24px;padding-bottom:28px}
   html:not(.tv-mode) body.portal-ready #appHeader{margin-left:0;margin-right:0}

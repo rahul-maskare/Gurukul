@@ -1,5 +1,5 @@
-import {examGroups,matchesText} from './organization.js?v=3.10';
-import {api,withBusy} from './api.js?v=3.13.0';
+import {examGroups,matchesText} from './organization.js?v=3.14.0';
+import {api,withBusy} from './api.js?v=3.14.0';
 import {platformCall} from './web.js?v=3.13.0';
 import {parseDelimited,readWorkbook} from './spreadsheet.js?v=3.10';
 import {options,range,TT_TYPES,EXAM_TYPES,COMPONENT_NAMES,ASSESSMENT_NAMES,GRADE_NAMES,REMARKS,REASONS,ACTION_GROUPS,ACTION_LABELS,allowedActions,scopedSections,markOptions,validateAnnual,validateBands,createMetaLoader} from './academic-controls.js?v=3.10';
@@ -137,6 +137,12 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-tab="exa
 addEventListener('portalnavigate',e=>{if(e.detail==='exam')queueMicrotask(open);});
 addEventListener('navigationaccess',e=>{if(!e.detail.exam){metaLoader.invalidate();meta=null;root.replaceChildren();menu.replaceChildren();dirty=false;}else if(!meta&&!$('examPanel').hidden)open();});
 let previousGrant=null;addEventListener('snapshotrefresh',e=>{if(e.detail.role==='ADMIN')return;const grant=e.detail.permissions?.examGrant,signature=JSON.stringify(grant||null);if(!grant?.enabled){metaLoader.invalidate();meta=null;root.replaceChildren();menu.replaceChildren();dirty=false;}else if(previousGrant!==null&&previousGrant!==signature){metaLoader.invalidate();meta=null;root.replaceChildren();menu.replaceChildren();dirty=false;say('Examination permissions changed. Reload the authorized workspace.');if(!$('examPanel').hidden)open();}previousGrant=signature;});
+let examAccessSignature=null;
+addEventListener('institutionaccess',e=>{
+ const p=e.detail.permissions,signature=JSON.stringify([e.detail.userId,Object.entries(p?.modules||{}).filter(([k])=>['exam','marks','timetable','permissions','reports'].includes(k)||k.startsWith('exam_')),Object.entries(p?.capabilities||{}).filter(([k])=>['exam','marks','timetable','permissions','reports'].includes(k)||k.startsWith('exam_'))]);
+ const changed=examAccessSignature!==null&&examAccessSignature!==signature;examAccessSignature=signature;
+ if(changed){metaLoader.invalidate();meta=null;loadSeq++;root.replaceChildren();menu.replaceChildren();dirty=false;if(!$('examPanel').hidden){if(loading)loading.finally(()=>{if(!$('examPanel').hidden&&!meta)open(true);});else open(true);}}
+});
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 function sessionFields(old={}){const y=new Date().getFullYear(),suggest=range(y-2,y+5).map(v=>v+'-'+String(Number(v)+1).slice(-2));return [choose('name','Academic session',[...suggest,...known('sessions','name')],old.name||(!known('sessions','name').includes(meta.currentSession)?meta.currentSession:'')||suggest.find(v=>Number(v.slice(0,4))>=y&&!known('sessions','name').includes(v))||suggest[2]),f('start','Start date','date',old.start||''),f('end','End date','date',old.end||''),sel('status','Status',['ACTIVE','CLOSED','ARCHIVED'].map(x=>({value:x,label:x})),old.status||'ACTIVE'),reason('Reason for changing existing session',false)];}
 const SUBJECT_PRESETS=[['HI','Hindi','हिन्दी'],['EN','English','अंग्रेजी'],['SA','Sanskrit','संस्कृत'],['MA','Mathematics','गणित'],['SC','Science','विज्ञान'],['SS','Social Science','सामाजिक विज्ञान'],['CO','Computer','कम्प्यूटर'],['RE','Supplementary Reading','सहायक वाचन']];
@@ -360,9 +366,29 @@ function permissionEditor(box,staff){
   });
  }
 }
+function examWorkflow(box){
+ // Derived from already-authorized metadata. Never creates a session, enrollment,
+ // grade policy or exam automatically; an authorized user confirms each change.
+ const available=k=>meta.tabs.includes(k),session=meta.sessions.find(x=>x.id===selected.sessionId),exam=meta.exams.find(x=>x.id===selected.examId);
+ const hints=[];
+ function step(tab,missing,text){if(available(tab)&&missing)hints.push({tab,text});}
+ step('sessions',!meta.sessions.some(x=>x.status==='ACTIVE'),'Create an active academic session');
+ if(session){
+  step('subjects',!meta.subjects.some(x=>x.active),'Configure active subjects');
+  if(meta.subjects.some(x=>x.active)){
+   step('classes',selected.classId?!meta.classSubjects.some(x=>x.sessionId===session.id&&x.classId===selected.classId&&x.active):!meta.classSubjects.some(x=>x.sessionId===session.id&&x.active),'Configure class-wise subjects and enrollment');
+  }
+  step('grading',!meta.grades.some(x=>x.sessionId===session.id),'Configure grading rules for this session');
+  step('exams',!meta.exams.some(x=>x.sessionId===session.id&&x.status==='ACTIVE'),'Create an examination');
+  if(exam&&selected.classId)step('exams',!meta.components.some(x=>x.examId===exam.id&&x.classId===selected.classId),'Set maximum marks and assessment components for the selected class');
+ }
+ const next=hints.find(x=>x.tab!==active);
+ if(next){const row=h('div','',{class:'exam-workflow-hint'});row.append(h('strong','Suggested next step'),h('p',next.text),button('Open '+LABEL[next.tab],()=>selectTab(next.tab),true));box.append(row);}
+}
 async function renderTab(){
  const seq=++loadSeq;root.replaceChildren();if(!meta||!meta.tabs.includes(active))return;
  const box=group(LABEL[active]);
+ if(['dashboard','intelligence'].includes(active)||!selected.sessionId||!selected.examId||active==='marks'&&!meta.components.some(x=>x.examId===selected.examId&&x.classId===selected.classId))examWorkflow(box);
  const needsSession=!['sessions','subjects','permissions','history'].includes(active);if(needsSession&&!selected.sessionId){p(box,'Select an academic session to continue.');return;}const examRequired=['marks','results','merit','supplementary','reports','syllabus','attendance','seating','marksheet','admit'].includes(active);if(examRequired&&(!selected.examId||!selected.classId)){p(box,'Select the examination and class above to continue.');return;}if(examRequired&&scopedSections(meta,selected.sessionId,selected.classId).length>1&&!selected.section&&!scopedSections(meta,selected.sessionId,selected.classId).includes('')){p(box,'Select the applicable section to continue.');return;}if(active==='classes'&&!selected.classId){p(box,'Select class to configure subjects and enrollments.');return;}
  function still(){return seq===loadSeq&&box.isConnected;}
  switch(active){

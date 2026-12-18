@@ -625,6 +625,73 @@ Update the selected student’s current class/status? Previous attendance will b
 Successfully updated|सफलतापूर्वक अपडेट हुआ
 Successfully saved|सफलतापूर्वक सहेजा गया
 Student registered successfully|विद्यार्थी का पंजीकरण सफल हुआ
+Communication|संचार
+Bulk Email Studio|सामूहिक ईमेल केंद्र
+Operations & Setup|संचालन और सेटअप
+Review pending work and data quality|लंबित कार्य और डेटा की गुणवत्ता देखें
+Send personalized school communications|व्यक्तिगत विद्यालय संदेश भेजें
+Developer workspace|डेवलपर कार्यक्षेत्र
+Developer mode|डेवलपर मोड
+Admin mode|प्रशासक मोड
+Teacher mode|शिक्षक मोड
+Employee mode|कर्मचारी मोड
+Open Developer Control|डेवलपर नियंत्रण खोलें
+Review server & recent logins|सर्वर और हालिया लॉगिन देखें
+Preview account|खाता पूर्वावलोकन
+Visible portal destinations|उपलब्ध पोर्टल अनुभाग
+Publish modules together|मॉड्यूल एक साथ प्रकाशित करें
+Find module|मॉड्यूल खोजें
+Publication|प्रकाशन
+Published|प्रकाशित
+Unpublished / waiting|अप्रकाशित / प्रतीक्षारत
+Select shown|दिखाए गए चुनें
+Review publish|प्रकाशन की समीक्षा
+Review unpublish|अप्रकाशन की समीक्षा
+Confirm and publish|पुष्टि करें और प्रकाशित करें
+Confirm and unpublish|पुष्टि करें और अप्रकाशित करें
+Required main modules (included automatically)|आवश्यक मुख्य मॉड्यूल (स्वतः शामिल)
+Dependent modules also disabled|आश्रित मॉड्यूल भी बंद होंगे
+Selected modules|चयनित मॉड्यूल
+Required main modules|आवश्यक मुख्य मॉड्यूल
+Effective changes|प्रभावी परिवर्तन
+Quick multiple-module permissions|एक साथ कई मॉड्यूल की अनुमति
+Review view grants|देखने की अनुमति की समीक्षा
+Review revoke|अनुमति हटाने की समीक्षा
+Confirm permissions|अनुमतियों की पुष्टि
+Action checklist|कार्य सूची
+Email delivery reports|ईमेल वितरण रिपोर्ट
+Delivery history|वितरण इतिहास
+Load recent delivery history|हालिया वितरण इतिहास देखें
+Export recent delivery log|हालिया वितरण लॉग निर्यात करें
+Recipient source|प्राप्तकर्ता स्रोत
+Paste / import file|पेस्ट / फ़ाइल आयात
+School directory|विद्यालय निर्देशिका
+Select registered school contacts|पंजीकृत विद्यालय संपर्क चुनें
+Load school contacts|विद्यालय संपर्क लोड करें
+Select shown contacts|दिखाए गए संपर्क चुनें
+Use selected contacts|चयनित संपर्क उपयोग करें
+Use pasted recipients|पेस्ट किए गए प्राप्तकर्ता उपयोग करें
+Sender display name|प्रेषक का नाम
+Message (plain text)|संदेश (साधारण पाठ)
+Choose starter template|संदेश प्रारूप चुनें
+AI draft language|AI प्रारूप की भाषा
+Use template|प्रारूप उपयोग करें
+Generate optional AI draft|वैकल्पिक AI प्रारूप बनाएँ
+Insert merge field|व्यक्तिगत फ़ील्ड जोड़ें
+Insert in message|संदेश में जोड़ें
+Preview individual recipient|व्यक्तिगत प्राप्तकर्ता का पूर्वावलोकन
+I have authorization to contact these recipients|मुझे इन प्राप्तकर्ताओं से संपर्क करने की अनुमति है
+Review and send campaign|समीक्षा करें और ईमेल भेजें
+Pause after current message|वर्तमान संदेश के बाद रोकें
+Resume unsent messages|शेष संदेश भेजना जारी रखें
+Stop campaign|ईमेल अभियान रोकें
+Export current campaign CSV|वर्तमान अभियान CSV निर्यात करें
+1. Choose recipients|1. प्राप्तकर्ता चुनें
+2. Compose and preview|2. लिखें और पूर्वावलोकन करें
+3. Confirm and send|3. पुष्टि करें और भेजें
+Examination & academics|परीक्षा और शैक्षणिक कार्य
+Staff & payroll|कर्मचारी और वेतन
+Suggested next step|सुझाया गया अगला चरण
 `.trim().split('\n').map(x=>x.split('|')));
  const prefs=globalThis.GurukulPreferences;
  let language=prefs?.get('language')||'en';if(!['en','hi'].includes(language))language='en';

@@ -1,12 +1,13 @@
+import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.14.0';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=3.13.0';
-import {api} from './api.js?v=3.13.0';
+import {api} from './api.js?v=3.14.0';
 import {platformCall} from './web.js?v=3.13.0';
 import {schoolDate} from './intelligence.js?v=3.10';
-import {matchesText} from './organization.js?v=3.10';
+import {matchesText} from './organization.js?v=3.14.0';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
-let access={},role='',uid='',active='home',loaded=new Set(),opening=new Set(),recognitionLoaded=false;
+let access={},role='',uid='',active='home',loaded=new Set(),opening=new Set(),recognitionLoaded=false,accessEpoch=0;
 const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true});
 const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status=(k,t,error=false)=>{const e=panel(k).querySelector('.ins-status');e.textContent=t;e.classList.toggle('error',error);};
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
@@ -143,31 +144,88 @@ async function brandingPanel(){
  const imp=field('Import school branding JSON','textarea');imp.e.rows=3;delivery.append(imp.l,btn('Load profile into branding form',()=>{const raw=JSON.parse(imp.v());const b=raw.brand||raw;if(!b||b.custom!==true)throw Error('Choose a custom school profile');for(const [key,x] of Object.entries(f))x.e.value=String(b[key]||'');setLogo(b.logoUrl);status('developer','Profile loaded for review. Save branding only in the intended institution.');},'ghost'));
  return [card,delivery];
 }
+function workflowPicker(items,{describe=()=>'',onChange=()=>{},filterPublication=false}={}){
+ const wrap=N('div','','workflow-picker'),search=field('Find module','search'),category=field('Category','select','',[['','All categories']]),publication=field('Publication','select','',[['','All statuses'],['published','Published'],['unpublished','Unpublished / waiting']]),groups=N('div','','workflow-groups'),count=N('p','','ins-note'),chosen=new Set(),controls=N('div','','ins-actions');let rows=items,locked=false,timer,rowRefs=new Map();
+ const filtered=()=>rows.filter(r=>(!category.v()||category.v()===(r.category||'Modules'))&&(!filterPublication||!publication.v()||(publication.v()==='published')===!!r.enabled)&&matchesText(search.v(),r.name,r.category,r.id,...(r.parents||[]).map(p=>p.name)));
+ function updateCount(){const parents=new Set(),byId=new Map(rows.map(r=>[r.id,r]));function visit(id){for(const p of byId.get(id)?.parents||[]){if(parents.has(p.id))continue;parents.add(p.id);visit(p.id);}}for(const id of chosen)visit(id);for(const [id,ref] of rowRefs){const required=parents.has(id);ref.label.classList.toggle('workflow-required',required);ref.badge.hidden=!required;}count.textContent=chosen.size+' selected · '+rows.length+' available';onChange([...chosen]);}
+ function render(){const map=new Map();for(const r of filtered()){const k=r.category||'Modules';if(!map.has(k))map.set(k,[]);map.get(k).push(r);}groups.replaceChildren();rowRefs=new Map();
+ for(const [name,list] of map){const d=N('details','','workflow-group');d.open=true;d.append(N('summary',name+' · '+list.length));for(const r of list){const label=N('label','','workflow-choice'),box=N('input');box.type='checkbox';box.checked=chosen.has(r.id);box.disabled=locked;box.onchange=()=>{if(box.checked)chosen.add(r.id);else chosen.delete(r.id);updateCount();};const copy=N('span');copy.append(N('b',r.name));const text=describe(r);if(text)copy.append(N('small',text));if(r.parents?.length){const missing=r.parents.filter(p=>p.enabled===false);copy.append(N('small','Main module'+(r.parents.length>1?'s':'')+': '+r.parents.map(p=>p.name).join(' → '),missing.length?'workflow-parent':''));if(missing.length)copy.append(N('small','Required before publication: '+missing.map(p=>p.name).join(', '),'workflow-parent'));}const badge=N('small','Main module required by selection','workflow-parent');badge.hidden=true;copy.append(badge);rowRefs.set(r.id,{label,badge});label.append(box,copy);d.append(label);}groups.append(d);}
+ if(!map.size)groups.append(N('p','No matching modules.'));updateCount();}
+ function setItems(next){rows=next;const ids=new Set(rows.map(x=>x.id));for(const id of chosen)if(!ids.has(id))chosen.delete(id);const keep=category.v();category.e.replaceChildren(uiOption('All categories',''),...[...new Set(rows.map(r=>r.category||'Modules'))].map(x=>uiOption(x,x)));category.e.value=keep;render();}
+ const all=btn('Select shown',()=>{for(const r of filtered())chosen.add(r.id);render();},'ghost'),clear=btn('Clear selection',()=>{chosen.clear();render();},'ghost');controls.append(all,clear);fields(wrap,filterPublication?[search,category,publication]:[search,category]);wrap.append(count,controls,groups);
+ search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(render,120);};category.e.onchange=publication.e.onchange=render;
+ setItems(items);return {root:wrap,ids:()=>[...chosen],setItems,choose(ids){chosen.clear();const available=new Set(rows.map(r=>r.id));for(const id of ids)if(available.has(id))chosen.add(id);render();},clear(){chosen.clear();render();},lock(v){locked=v;all.disabled=clear.disabled=search.e.disabled=category.e.disabled=publication.e.disabled=v;render();}};
+}
+function planList(title,items,format,highlight=false){const box=N('div','','workflow-review');box.append(N('h4',title));if(!items.length){box.append(N('p','None'));return box;}const list=N('ul');for(const r of items)list.append(N('li',format(r),highlight?'workflow-parent':''));box.append(list);return box;}
+function publicationPanel(list){
+ const card=section('Publish modules together'),note=N('p','','ins-note'),review=N('div'),controls=N('div','','ins-actions'),message=N('p','','ins-status'),preset=field('Selection preset','select','',[['','Choose optional preset'],['core','Essential school operations'],['exam','Complete examination workflow'],['staff','Staff and payroll services'],['analytics','Analytics and recognition'],['all','All available modules']]);let busy=false,reviewVersion=0;
+ let picker,publish,unpublish;picker=workflowPicker(list,{filterPublication:true,describe:r=>r.enabled?'Published':r.stored?'Saved, awaiting required main module':'Unpublished',onChange:()=>{reviewVersion++;review.replaceChildren();syncButtons();}});
+ function syncButtons(){const n=picker?.ids().length||0;for(const b of [publish,unpublish])if(b)b.disabled=busy||!n;}
+ function summary(){note.textContent=list.filter(r=>r.enabled).length+' of '+list.length+' published · Select the modules you want. Required main modules will be included automatically after review.';}
+ async function preview(enabled){const ids=picker.ids();if(!ids.length)return;busy=true;syncButtons();const version=++reviewVersion;review.replaceChildren(N('p','Checking module dependencies…'));try{
+  const plan=await call('releasePlan',{ids,enabled});if(version!==reviewVersion)return;
+  const box=N('div','','workflow-review');box.append(N('h3',enabled?'Review publication':'Review removal'),N('p',enabled?'Administrators will see these modules. Staff still need individual permissions.':'These modules and their affected submodules will become unavailable. Records and user grants remain saved.'));
+  box.append(planList('Selected modules',plan.selected,r=>r.name),planList(enabled?'Required main modules (included automatically)':'Dependent modules also disabled',plan.related,r=>r.name+(enabled&&r.before?' · already published':''),true),planList('Effective changes',plan.changes,r=>r.name+' · '+(r.after?'Published':'Unpublished')));
+  const apply=btn(enabled?'Confirm and publish':'Confirm and unpublish',async()=>{if(busy||version!==reviewVersion)return;busy=true;syncButtons();try{const result=await call('releaseApply',{ids,enabled,revision:plan.revision,confirm:true});list=result.catalog;picker.clear();picker.setItems(list);summary();message.textContent=result.changed+' module states updated.';}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;syncButtons();}},enabled?'':'danger');box.append(apply);review.replaceChildren(box);
+ }finally{busy=false;syncButtons();}}
+ // Initialized before picker callbacks are used by a human.
+ publish=btn('Review publish',()=>preview(true));unpublish=btn('Review unpublish',()=>preview(false),'danger');controls.append(publish,unpublish);preset.e.onchange=()=>{const key=preset.v();if(!key)return;const ids=key==='core'?['attendance','students','admission','classes','cards','users','reports','permissions','settings','operations']:key==='exam'?list.filter(x=>x.id==='exam'||x.id.startsWith('exam_')||['marks','timetable'].includes(x.id)).map(x=>x.id):key==='staff'?['payroll','salary','resignation','performance','tasks']:key==='analytics'?['analytics','tv_display','performance']:list.map(x=>x.id);picker.choose(ids);preset.e.value='';};card.append(note,preset.l,picker.root,controls,review,message);summary();syncButtons();return card;
+}
+function groupedOptions(select,items,empty='Choose module'){
+ // Native option labels remain searchable on desktop, and readable in native mobile pickers.
+ const keep=select.value;select.replaceChildren(uiOption(empty,''),...items.slice().sort((a,b)=>(a.category||'').localeCompare(b.category||'')||a.name.localeCompare(b.name)).map(x=>new Option((x.category?x.category+' · ':'')+x.name+(access.developer&&!x.released?' · Unpublished':''),x.id)));select.value=items.some(x=>x.id===keep)?keep:'';
+}
+function quickPermissionPanel(data,selected,afterSave){
+ const c=section('Quick multiple-module permissions'),review=N('div'),note=N('p','Choose a user above, then select modules. Quick grants add view access only, preserve existing enabled grants and include required exam parents. Configure advanced actions, data scope and TV accounts in the individual editor.','ins-note'),controls=N('div','','ins-actions');let busy=false,loaded='',revision=0,picker;
+ const publish=btn('Review view grants',()=>preview(true)),remove=btn('Review revoke',()=>preview(false),'danger');
+ function state(){publish.disabled=remove.disabled=busy||!loaded||!picker?.ids().length;}
+ picker=workflowPicker([],{onChange:()=>{revision++;review.replaceChildren();state();}});
+ async function preview(enabled){const userId=selected();if(!userId||userId!==loaded||busy)return;const ids=picker.ids();if(!ids.length)return;busy=true;state();const version=++revision;review.replaceChildren(N('p','Checking permissions…'));try{const plan=await call('grantBatchPlan',{userId,ids,enabled});if(version!==revision||selected()!==userId)return;
+ const box=N('div','','workflow-review');box.append(N('h3','Review access · '+plan.target.name),planList('Required main modules',plan.related,r=>r.name,true),planList('Permission changes',plan.changes,r=>r.name+' · '+(r.enabled?r.actions.join(', ')+' · '+r.scope:'Disabled')));
+ if(!enabled)box.append(N('p','Dependent examination features may also become inaccessible.'));
+ box.append(btn('Confirm permissions',async()=>{if(busy||version!==revision||selected()!==userId)return;busy=true;state();try{await call('grantBatchApply',{userId,ids,enabled,revision:plan.revision,confirm:true});picker.clear();await afterSave();}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;state();}}));review.replaceChildren(box);
+ }finally{busy=false;state();}}
+ controls.append(publish,remove);c.append(note,picker.root,controls,review);
+ return {root:c,setUser(id,grants){loaded=id;picker.clear();const account=data.users.find(p=>p.id===id);const items=!id||grants?.tv_display?.displayOnly?[]:data.modules.filter(x=>x.released&&x.id!=='tv_display'&&(!x.adminOnly||account?.role==='ADMIN')).map(x=>({...x}));picker.setItems(items);note.textContent=grants?.tv_display?.displayOnly?'Dedicated TV account. Use the individual TV permission editor.':'Quick grants add view access only, preserve existing enabled grants and include required exam parents. Use the individual editor for further actions and scope.';state();}};
+}
+function developerHome(){
+ const root=$('developerHome');if(!root)return;
+ if(!access.developer){root.hidden=true;root.replaceChildren();return;}root.hidden=false;
+ const view=N('div'),modes=N('div','','workflow-mode'),currentUid=uid;let overview=null,mode='developer',version=0;
+ const alive=()=>access.developer&&uid===currentUid;
+ const buttons={};for(const [key,label] of [['developer','Developer mode'],['admin','Admin mode'],['teacher','Teacher mode'],['employee','Employee mode']]){
+  const b=btn(label,()=>choose(key),'ghost');buttons[key]=b;modes.append(b);
+ }
+ function setMode(key){mode=key;for(const [k,b] of Object.entries(buttons))b.setAttribute('aria-pressed',String(key===k));}
+ function landing(){setMode('developer');view.replaceChildren(N('p','Control publication, branding, administrator access and institution delivery. Preview other accounts without changing your Developer session.'),btn('Open Developer Control',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'developer'}))),btn('Review server & recent logins',()=>loadOverview(true),'ghost'));}
+ async function loadOverview(show=false){if(!alive())return null;if(!overview||show){const d=await api('institution',{op:'developerOverview'},{fresh:true,silent:true});if(!alive())return null;overview=d;}if(show&&mode==='developer'){view.append(stats([['Published modules',overview.published+' / '+overview.total],['Waiting for main modules',overview.blocked],['Recent failed logins',overview.loginFailures],['Recent logged errors',overview.errors]]),N('p','Last backup: '+(overview.lastBackup||'Not recorded')+' · Server response: '+overview.serverTime),N('h4','Recent successful logins (not live sessions)'),table(['User ID','Login time'],overview.recentLogins.map(x=>[x.id,x.time])));}return overview;}
+ async function choose(key){const nonce=++version;setMode(key);if(key==='developer'){landing();return;}view.replaceChildren(N('p','Loading registered accounts…'));try{const d=await loadOverview();if(!d||nonce!==version||!alive())return;const people=d.accounts.filter(p=>key==='admin'?p.role==='ADMIN':key==='teacher'?p.role==='TEACHER':!['ADMIN','TEACHER'].includes(p.role));const pick=chooser('Preview account',people),result=N('div');view.replaceChildren(N('p','Read-only access preview. No account switch, password or private student/salary records are loaded.'),pick.l,result);let request=0;
+  pick.e.onchange=async()=>{const id=pick.v(),r=++request;result.replaceChildren();if(!id)return;result.append(N('p','Checking current permissions…'));try{const p=await api('institution',{op:'developerPreview',userId:id},{fresh:true,silent:true});if(r!==request||nonce!==version||!alive())return;result.replaceChildren(N('h4',p.person.name+' · '+p.person.role),N('p',(p.person.active?'Active account':'Inactive account')+' · '+(p.displayOnly?'Dedicated TV display':'Standard portal')),N('p','Last authenticated session activity: '+(p.recentActivity||'Not observed in the last 10 minutes')+' · Last recorded successful login: '+(p.lastLogin||'Not in recent log')));const tabs=p.person.active?Object.entries(allowedTabs(p.person.role,p.navigationInputs||{})).filter(([,v])=>v).map(([k])=>TAB_LABELS[k]):[];result.append(N('h4','Visible portal destinations'),N('p',tabs.join(' · ')||'No accessible destinations'));const group=new Map();for(const m of p.modules){if(!group.has(m.category))group.set(m.category,[]);group.get(m.category).push(m);}for(const [name,items] of group){result.append(N('h4',name),table(['Module','Permitted actions','Scope'],items.map(m=>[m.name,m.actions.join(', '),m.scope])));}if(!p.modules.length)result.append(N('p','No accessible published modules.'));result.append(btn('Manage permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'));}catch(e){if(r===request)result.replaceChildren(N('p',e.message));}};
+  }catch(e){if(nonce===version)view.replaceChildren(N('p',e.message),btn('Retry',()=>choose(key),'ghost'));}}
+ root.replaceChildren(N('h3','Developer workspace'),modes,view);landing();
+}
+async function operations(){
+ const c=host('operations');c.replaceChildren();const d=await call('operationsOverview');c.append(stats(d.counts.map(x=>[x.label,x.value])),N('p','Today · '+d.today+' · Updated '+d.updatedAt),N('h3','Action checklist'));
+ if(!d.issues.length)c.append(N('p','No checks are available within your published modules.'));
+ const targets={office:'Open administration',class:'Open student attendance',employee:'Open responsibilities'};
+ for(const x of d.issues){const card=section(x.label);card.append(N('strong',x.value),N('p',x.detail));if(x.value>0&&targets[x.key])card.append(btn(targets[x.key],()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:x.key})),'ghost'));c.append(card);}
+ status('operations','Checks calculated from existing records. No records changed.');
+}
+
 async function developer(){
  const root=host('developer');root.replaceChildren(N('p','Developer has full administrative powers. Only published modules are visible to ordinary users; the Developer can configure and preview unpublished modules.'));
  const setup=N('details','','ins-card'),summaryBrand=N('summary','Institution branding & delivery'),identityHost=N('div');setup.append(summaryBrand,identityHost);root.append(setup);
  let identityLoaded=false,identityLoading=false;
  setup.addEventListener('toggle',async()=>{if(!setup.open||identityLoaded||identityLoading)return;identityLoading=true;identityHost.replaceChildren(N('p','Loading institution settings…'));try{identityHost.replaceChildren(...await brandingPanel());identityLoaded=true;}catch(e){identityHost.replaceChildren(N('p',e.message),btn('Retry loading branding',()=>{setup.open=false;setTimeout(()=>{setup.open=true;},0);},'ghost'));}finally{identityLoading=false;}});
  
- const list=await call('releaseList'),card=section('Module publication');
- const summary=N('p',list.filter(r=>r.enabled).length+' of '+list.length+' modules published');
- const controls=N('div','','ins-actions');
- for(const [label,enabled] of [['Publish all modules',true],['Unpublish all modules',false]]){
-  controls.append(btn(label,async()=>{
-   if(!confirm(enabled?'Publish every listed module for administrators? Staff still need individual grants.':'Unpublish every module? Administrators and staff will lose module access, but existing records and grants remain saved.'))return;
-   await call('releaseBulk',{enabled,confirm:true});await developer();
-  },enabled?'':'danger'));
- }
- controls.append(btn('Manage administrator & staff permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'),btn('Manage school administration',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'office'})),'ghost'));
- card.append(summary,controls);
- for(const r of list){const row=N('div','','ins-release-row'),label=N('div');label.append(N('b',r.name),N('small',r.enabled?'Published':r.stored?'Waiting for parent publication':'Unpublished'));const f=field(r.stored?'Published':'Unpublished','checkbox',r.stored);f.e.onchange=async()=>{const next=f.e.checked;if(!confirm((next?'Publish ':'Unpublish ')+r.name+' for the institution?')){f.e.checked=!next;return;}f.e.disabled=true;try{await call('releaseSave',{module:r.id,enabled:next,confirm:true});status('developer','Publication updated; protected requests enforce it immediately');await developer();}catch(e){f.e.checked=!next;status('developer',e.message,true);}finally{f.e.disabled=false;}};row.append(label,f.l);card.append(row);}
- root.append(card);status('developer','Publication registry loaded');
+ const list=await call('releaseList');root.append(publicationPanel(list));
+ const tools=section('Administrative controls');tools.append(btn('Manage administrator & staff permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'),btn('Manage school administration',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'office'})),'ghost'));root.append(tools);status('developer','Publication registry loaded');
 }
 async function permissions(){
  const root=host('permissions');root.replaceChildren();const data=await call('grantUsers'),c=section('Individual User ID permissions');
  const search=field('Find user','search'),roles=field('Role','select','',[['','All roles'],...new Set(data.users.map(p=>p.role))]),accountStatus=field('Status','select','',[['','All statuses'],['active','Active'],['inactive','Inactive']]),person=field('Selected user','select','',[['','Choose registered account']]),target=selectedUserChoices(data.targets),module=field('Module','select','',[['','Choose module'],...data.modules.map(x=>[x.id,x.name+(access.developer&&!x.released?' · Unpublished':'')])]),enabled=field('Enable module','checkbox',false),scope=field('Data scope','select','own',[['own','Own data'],['assigned','Assigned classes / existing scope'],['department','Assigned department'],['selected','Selected users'],['institution','Institution-wide']]),dedicated=field('Display-only account','checkbox',true),advice=N('p','','ins-note');
  fields(c,[search,roles,accountStatus,person,module,enabled,scope,dedicated]);c.append(advice,target.l);const actions=['view','create','update','delete','print','export','finalize','settings'].map(x=>[x,field(x[0].toUpperCase()+x.slice(1),'checkbox',x==='view')]);fields(c,actions.map(x=>x[1]));
- let grants={},loadedUser='',request=0,saving=false;
+ let grants={},loadedUser='',request=0,saving=false,quick=null;
  const ready=()=>!!person.v()&&loadedUser===person.v()&&!!module.v()&&!saving;
  const readOnly=['payroll','salary','resignation','performance','analytics'];
  const targetAdmin=()=>data.users.find(p=>p.id===person.v())?.role==='ADMIN';
@@ -175,9 +233,10 @@ async function permissions(){
    const m=data.modules.find(x=>x.id===module.v()),r=ready(),tv=m?.id==='tv_display';
    module.e.disabled=!person.v()||loadedUser!==person.v()||saving;enabled.e.disabled=!r;scope.e.disabled=!r||targetAdmin()||!m?.isNew;dedicated.l.hidden=!tv||targetAdmin();dedicated.e.disabled=!r||targetAdmin();target.l.hidden=targetAdmin()||scope.v()!=='selected'||!m?.isNew;target.disable(!r);
    for(const [a,f] of actions)f.e.disabled=!r||!m?.actions?.includes(a)||tv&&a!=='view'||!targetAdmin()&&m?.isNew&&readOnly.includes(m.id)&&!['view','print','export'].includes(a);
-   save.disabled=!can('permissions','settings')||!r||!access.developer&&!m?.released&&enabled.v();advice.textContent=tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. New TV grants default to Institution-wide for all classes and attendance totals. Existing restricted scopes are preserved; choose Institution-wide for the full school.':m&&!m.released?'Unpublished. Grants are saved but users cannot use it until publication.':!r?'Choose a registered user and module.':'Checked actions are granted only within the chosen scope.';
+   save.disabled=!can('permissions','settings')||!r||!access.developer&&!m?.released&&enabled.v();advice.textContent=tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. New TV grants default to Institution-wide for all classes and attendance totals. Existing restricted scopes are preserved; choose Institution-wide for the full school.':m&&!m.released?'Unpublished. Grants are saved but users cannot use it until publication.':!r?'Choose a registered user and module.':m?.parents?.length?'Required main modules: '+m.parents.map(p=>p.name).join(', ')+'. Use quick view grants to include them.':'Checked actions are granted only within the chosen scope.';
  }
  function update(){
+   groupedOptions(module.e,data.modules.filter(x=>!x.adminOnly||targetAdmin()));
    const g=grants[module.v()],m=data.modules.find(x=>x.id===module.v()),tv=m?.id==='tv_display';enabled.e.checked=g?g.enabled:!!m&&targetAdmin();scope.e.value=targetAdmin()?'institution':g?.scope||(tv?'institution':m?.isNew?'own':'assigned');dedicated.e.checked=tv&&!targetAdmin()&&(g?.displayOnly??true);target.set(g?.selected||[]);
    for(const [a,f] of actions)f.e.checked=tv?a==='view':g?g.actions.includes(a):!!m&&(targetAdmin()?m.actions?.includes(a):a==='view');
    syncControls();
@@ -188,9 +247,9 @@ async function permissions(){
    if(person.v()!==keep)loadUser();
  }
  async function loadUser(){
-   const id=person.v(),version=++request;grants={};loadedUser='';module.e.value='';update();if(!id)return;
+   const id=person.v(),version=++request;grants={};loadedUser='';module.e.value='';update();quick?.setUser('',{});if(!id)return;
    status('permissions','Loading permissions…');
-   try{const result=await call('grantGet',{userId:id});if(version!==request||person.v()!==id)return;grants=result;loadedUser=id;update();status('permissions','Choose a user and module');}
+   try{const result=await call('grantGet',{userId:id});if(version!==request||person.v()!==id)return;grants=result;loadedUser=id;update();quick?.setUser(id,grants);status('permissions','Choose a user and module');}
    catch(e){if(version===request){loadedUser='';update();status('permissions',e.message,true);}}
  }
  const save=btn('Save individual module permission',async()=>{
@@ -200,11 +259,11 @@ async function permissions(){
    if(tv&&body.displayOnly&&!confirm('Set this account to dedicated display-only access? All other module operations will be blocked.'))return;
    if(tv&&!body.displayOnly&&grants.tv_display?.displayOnly&&!confirm('Remove the dedicated display restriction? The account may regain its existing ordinary permissions.'))return;
    clearTimeout(timer);saving=true;person.e.disabled=roles.e.disabled=accountStatus.e.disabled=search.e.disabled=true;syncControls();
-   try{await call('grantSave',body);grants=await call('grantGet',{userId:body.userId});status('permissions','Permission saved. Backend access applies immediately.');}
+   try{await call('grantSave',body);grants=await call('grantGet',{userId:body.userId});quick?.setUser(body.userId,grants);status('permissions','Permission saved. Backend access applies immediately.');}
    finally{saving=false;person.e.disabled=roles.e.disabled=accountStatus.e.disabled=search.e.disabled=false;update();setTimeout(syncControls,0);}
  });
  let timer;search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(refreshPeople,120);};roles.e.onchange=accountStatus.e.onchange=refreshPeople;person.e.onchange=loadUser;module.e.onchange=update;scope.e.onchange=syncControls;enabled.e.onchange=syncControls;refreshPeople();update();if(can('permissions','settings'))c.append(save);
- const original=section('Existing action permissions');if(can('permissions','settings')&&['attendance','admission','students','cards','reports','classes'].some(allowed))original.append(btn('Configure available action permissions',()=>{$('m-perms').showModal();},'ghost'));if(allowed('exam')&&allowed('exam_permissions'))original.append(btn('Exam permission settings',()=>{dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'}));},'ghost'));root.append(c);if(original.querySelector('button'))root.append(original);status('permissions','Choose a user and module');
+ const original=section('Existing action permissions');if(can('permissions','settings')&&['attendance','admission','students','cards','reports','classes'].some(allowed))original.append(btn('Configure available action permissions',()=>{$('m-perms').showModal();},'ghost'));if(allowed('exam')&&allowed('exam_permissions'))original.append(btn('Exam permission settings',()=>{dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'}));},'ghost'));root.append(c);if(can('permissions','settings')){quick=quickPermissionPanel(data,()=>loadedUser===person.v()?person.v():'',async()=>{const id=person.v();if(id){grants=await call('grantGet',{userId:id});if(person.v()===id){update();quick.setUser(id,grants);status('permissions','Selected permissions updated.');}}});root.append(quick.root);}if(original.querySelector('button'))root.append(original);status('permissions','Choose a user and module');
 }
 function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],['Assigned monthly salary',money(c?.monthlySalary??f?.summary?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Pending attendance / verification',c?.pending??0]];}
 async function salaryView(root,mode,personList=[]){
@@ -250,11 +309,12 @@ async function employee(){
 }
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
-const routes={analytics,developer,permissions,employee};
-async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);status(tab,'Loading…');try{await routes[tab]();loaded.add(tab);}catch(e){status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);}}
+async function mail(){const mod=await import('./email.js?v=3.14.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
+const routes={analytics,developer,permissions,employee,mail,operations};
+async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;status(tab,'Loading…');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
- const old=JSON.stringify(access);access=e.detail.permissions||{};role=e.detail.role;uid=e.detail.userId;if(old!==JSON.stringify(access)){loaded.clear();for(const k of Object.keys(routes))host(k).replaceChildren();recognitionLoaded=false;}
- const report=$('insReportLinks');report.replaceChildren();if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
+ const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};role=e.detail.role;uid=e.detail.userId;if(old!==JSON.stringify(access)||previousUid!==uid){accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;developerHome();queueMicrotask(()=>open(active));}
+ const report=$('insReportLinks');report.replaceChildren();if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));
  if(admin()&&allowed('performance')&&!recognitionLoaded){recognitionLoaded=true;const home=$('insHomeRecognition');home.hidden=false;const loadHome=async()=>{const d=await api('institution',{op:'performance',month:monthNow()},{fresh:true,silent:true});if(!admin()||!allowed('performance'))return;home.replaceChildren(N('h3','Best Employees of the Month'),staffComparison(d,true));home.append(btn('Refresh leaderboard',loadHome,'ghost'));};home.replaceChildren(N('h3','Best Employees of the Month'),N('p','Calculating verified performance…'));setTimeout(()=>loadHome().catch(e=>{home.replaceChildren(N('h3','Best Employees of the Month'),N('p',e.message),btn('Retry leaderboard',loadHome));}),800);}else if(!admin()||!allowed('performance'))$('insHomeRecognition').hidden=true;
 });
