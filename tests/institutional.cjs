@@ -24,7 +24,7 @@ ok(dev,'releaseSave',{module:'marks',enabled:false,confirm:true});assert.equal(c
 assert(!call({action:'exam',op:'meta',token:admin.token}).data.tabs.includes('marks'));
 ok(dev,'releaseSave',{module:'marks',enabled:true,confirm:true});
 console.log('PASS Developer disable overrides even admin, including direct attendance and marks requests; same-session grant revocation');
-grant('E1','salary',['view','print'],'own');grant('E1','resignation',['view','print'],'own');grant('E1','tasks',['view','update'],'own');
+grant('E1','salary',['view','print'],'own');ok(dev,'releaseSave',{module:'payslip',enabled:true,confirm:true});grant('E1','payslip',['view','print']);grant('E1','resignation',['view','print'],'own');grant('E1','tasks',['view','update'],'own');
 const p=ok(admin,'policySave',{name:'Working days',method:'working',effective:'2026-11-01',halfFraction:0.5,leavePaid:true,compPaid:true,offPaid:true,lateDeduction:0,overtimeRate:100,requiredHours:8});
 ok(admin,'structureSave',{userId:'E1',policyId:p.id,effective:'2026-11-01',basic:26000,allowance:0,fixedDeduction:0});
 no(e1,'salary',{userId:'T1',month:'2026-12'});no(e1,'structureSave',{userId:'E1'});no(e1,'payrollFinalize',{userId:'E1'});
@@ -67,3 +67,32 @@ run('institutionalDailyJob()');const awards=ok(admin,'performance',{month:'2026-
 run('institutionalDailyJob()');assert.equal(ok(admin,'performance',{month:'2026-11'}).awards.length,beforeAwards);
 console.log('PASS Prior-month automatic award reconciliation, role cohort ties, persisted finalized awards and idempotent rerun');
 console.log('11 institutional integration groups passed (actual route, synthetic data).');
+
+no(admin,'protectionSave',{screen:false,inspect:false,privacy:true,confirm:true});
+no(dev,'protectionSave',{screen:'false',inspect:false,privacy:true,confirm:true});
+ok(dev,'protectionSave',{screen:false,inspect:false,privacy:true,confirm:true});
+assert.equal(ok(t1,'access').security.screen,false);
+no(admin,'liveOpen');no(t1,'liveOpen');
+ok(dev,'releaseSave',{module:'live',enabled:true,confirm:true});
+assert.equal(ok(admin,'liveOpen').url,'https://rahul-maskare.github.io/live/#admin');
+no(t1,'liveOpen');grant('T1','live');assert.equal(ok(t1,'liveOpen').url,'https://rahul-maskare.github.io/live/#admin');no(t2,'liveOpen');
+ok(dev,'releaseSave',{module:'live',enabled:false,confirm:true});no(admin,'liveOpen');no(t1,'liveOpen');
+console.log('PASS Developer protections, Live stream release, individual grants and immediate revocation');
+
+const dp=ok(admin,'policySave',{name:'Per day',method:'daily',effective:'2026-11-01',halfFraction:0.5,leavePaid:false,compPaid:false,offPaid:false,lateDeduction:0,overtimeRate:0,requiredHours:8});
+ok(admin,'structureSave',{userId:'T2',policyId:dp.id,effective:'2026-11-01',basic:100,allowance:0,fixedDeduction:0});
+for (const [i,Mode] of ['Geofence','Absent','Half-Day','Leave','Geofence'].entries()){
+ context.r={Date:days[i],UserID:'T2',Role:'TEACHER',Mode,Remarks:Mode==='Geofence'?'Present':'Recorded',...(i===0?{'In Time':'10:00 AM','Out Time':'06:00 PM','Total Hours':'8'}:{})};
+ run("r._row=rows('Staff@2026|November',STAFF).find(x=>x.UserID===r.UserID&&x.Date===r.Date)._row;save('Staff@2026|November',STAFF,r)");
+}
+grant('T2','salary');
+const daily=ok(t2,'salary',{month:'2026-11',asOf:days[4]}).calculation;
+assert.equal(daily.dailyRate,100);assert.equal(daily.pending,1);assert.equal(daily.earned,150);assert.equal(daily.payableDays,1.5);
+no(t2,'salaryPrint',{month:'2026-11'});no(t2,'salary',{userId:'E1',month:'2026-11'});
+console.log('PASS Daily rate earned from verified attendance, half-day, unpaid leave, incomplete check-out, own salary');
+assert.ok(ok(e1,'mySlips').includes('2026-11'));
+assert.equal(ok(e1,'mySlip',{month:'2026-11',userId:'T1'}).person.id,'E1');
+grant('E1','payslip',['view']);no(e1,'mySlip',{month:'2026-11',print:true});
+ok(dev,'releaseSave',{module:'payslip',enabled:false,confirm:true});
+no(e1,'mySlips');no(e1,'salaryPrint',{month:'2026-11'});no(e1,'mySlip',{month:'2026-11'});
+console.log('PASS Payslip view/print and developer revocation, no other employee access');

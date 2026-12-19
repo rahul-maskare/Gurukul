@@ -13,7 +13,7 @@ function gurukulTransportConfig_(){
 }
 function gurukulPublicKey_(){
   const c=gurukulTransportConfig_();
-  return {v:1,kid:c.kid,key:{kty:'RSA',n:c.publicKey.n,e:c.publicKey.e,alg:'RSA-OAEP-256',ext:true}};
+  return {v:1,serverTime:Date.now(),kid:c.kid,key:{kty:'RSA',n:c.publicKey.n,e:c.publicKey.e,alg:'RSA-OAEP-256',ext:true}};
 }
 function gurukulBytes_(s,max){
   if(typeof s!=='string'||s.length>Math.ceil(max*4/3)+2||! /^[A-Za-z0-9_-]+$/.test(s)||s.length%4===1)throw Error('Invalid encoding');
@@ -60,12 +60,11 @@ function gurukulEntropy_(count){
   }
   return out.slice(0,count);
 }
-function gurukulOpen_(q,reserveNow=true){
+function gurukulOpen_(q,reserveNow=true,config=gurukulTransportConfig_()){
   if(!q||q.action!=='secure'||q.v!==1||typeof q.kid!=='string'||! /^[a-f0-9]{32}$/.test(q.kid)
      ||typeof q.rid!=='string'||! /^[a-f0-9]{32}$/.test(q.rid)||!Number.isSafeInteger(q.ts))throw Error('Invalid envelope');
   const now=Date.now();
   if(q.ts<now-120000||q.ts>now+30000)throw Error('Expired request');
-  const config=gurukulTransportConfig_();
   if(config.kid!==q.kid)throw Error('Unknown key');
   const wrapped=gurukulBytes_(q.ek,256),iv=gurukulBytes_(q.iv,12),sealed=gurukulBytes_(q.ct,2000016);
   if(wrapped.length!==256||iv.length!==12||sealed.length<17)throw Error('Invalid length');

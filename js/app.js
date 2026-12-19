@@ -1,17 +1,17 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
 import {createReportView,reportPhoto} from './report-view.js?v=3.10';
-import {recordChoices,matchesText} from './organization.js?v=3.15.0';
+import {recordChoices,matchesText} from './organization.js?v=3.17.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.13.0';
+import './student-id-print.js?v=3.17.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.15.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.15.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.15.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.17.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.17.0';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.17.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.12.0';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.17.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.12.0';
+import './promotion.js?v=3.17.0';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -466,7 +466,7 @@ async function prepareAdmissionChoices(){
 }
 $('registrationRetry').onclick=prepareAdmissionChoices;
 $('admissionTile').addEventListener('click',async()=>{
- const f=$('pupil');f.reset();f.elements.userId.readOnly=false;delete f.dataset.editId;
+ const f=$('pupil');f.reset();f.elements.sssm.readOnly=false;delete f.dataset.editId;
  $('registrationTitle').textContent='Student Registration';$('registerStudentButton').textContent='Register student';$('registrationMessage').textContent='';
  $('admissionSession').textContent=signedInUser?.academicSession||'';
  f.elements.enrollmentDate.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); updateAdmissionProgress();
@@ -474,7 +474,7 @@ $('admissionTile').addEventListener('click',async()=>{
 });
 $('pupil').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='';clearReceipt(f);
- try{const data=await withPhoto(f);data.edit=!!f.dataset.editId;const clean=normalizeAdmission(data),issues=admissionAdvice(clean);if(issues.length)throw Error(issues[0]);const result=await api('admitStudent',clean);f.reset();delete f.dataset.editId;f.elements.userId.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';f.elements.enrollmentDate.value=schoolDate();updateAdmissionProgress();$('roll').hidden=true;let message=clean.edit?'Student information updated successfully':'Student registered successfully';try{await pickers();}catch(err){message+=' — refresh attendance list manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}
+ try{const data=await withPhoto(f);data.userId=data.sssm;data.edit=!!f.dataset.editId;const clean=normalizeAdmission(data),issues=admissionAdvice(clean);if(issues.length)throw Error(issues[0]);const result=await api('admitStudent',clean);f.reset();delete f.dataset.editId;f.elements.sssm.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';f.elements.enrollmentDate.value=schoolDate();updateAdmissionProgress();$('roll').hidden=true;let message=clean.edit?'Student information updated successfully':'Student registered successfully';try{await pickers();}catch(err){message+=' — refresh attendance list manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}
 };
 
 let managedTask='';
@@ -496,8 +496,8 @@ function updateAdmissionProgress(){const f=$('pupil'),required=[...f.querySelect
 $('pupil').addEventListener('input',updateAdmissionProgress);
 $('m-pupil').addEventListener('close',()=>{$('pupil').reset();delete $('pupil').dataset.editId;});
 
-const studentGroups={photo:['photoFile'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','roll','sssm','pen','apaar'],sensitive:['aadhaar','health','caste','casteCertificate','domicileCertificate','bank','ifsc']};
-const studentLabels={photo:'Photograph',personal:'Personal information',contact:'Parents and contact',school:'School records',sensitive:'Sensitive information',name:'Student name',dob:'Date of birth',bloodGroup:'Blood group',father:'Father name',mother:'Mother name',phone:'Parent mobile',email:'Email',address:'Address',enrollment:'Enrollment number',enrollmentDate:'Admission date',roll:'Roll number',sssm:'Samagra ID',pen:'PEN',apaar:'APAAR',aadhaar:'Aadhaar',health:'Health information',caste:'Caste',casteCertificate:'Caste certificate number',domicileCertificate:'Domicile certificate number',bank:'Bank account',ifsc:'IFSC',photoFile:'Upload photograph'};
+const studentGroups={photo:['photoFile'],personal:['name','dob','bloodGroup'],contact:['father','mother','phone','email','address'],school:['enrollment','enrollmentDate','sssm','pen','apaar'],sensitive:['aadhaar','health','category','caste','casteCertificate','domicileCertificate','bank','ifsc']};
+const studentLabels={photo:'Photograph',personal:'Personal information',contact:'Parents and contact',school:'School records',sensitive:'Sensitive information',name:'Student name',dob:'Date of birth',bloodGroup:'Blood group',father:'Father name',mother:'Mother name',phone:'Parent mobile',email:'Email',address:'Address',enrollment:'Enrollment number',enrollmentDate:'Admission date',roll:'Roll number',sssm:'Samagra ID',pen:'PEN',apaar:'APAAR',aadhaar:'Aadhaar',health:'Health information',category:'Category',caste:'Caste',casteCertificate:'Caste certificate number',domicileCertificate:'Domicile certificate number',bank:'Bank account',ifsc:'IFSC',photoFile:'Upload photograph'};
 let studentDirectory=[],studentRecord=null,studentTask='';
 function studentFilter(){const c=$('studentManageClass').value,q=$('studentManageSearch').value.toLowerCase(),sel=$('studentManageSelect'),old=sel.value;sel.replaceChildren(new Option('Select student',''),...studentDirectory.filter(x=>(!c||x.cls===c)&&matchesText(q,x.id,x.name)).map(x=>new Option(x.name+' ('+x.id+')',x.id)));sel.value=old;if(!sel.value)clearStudentSelection();}
 let studentDetailSeq=0;
@@ -533,16 +533,16 @@ $('studentManageTile').onclick=()=>openStudentManager();$('studentManageClass').
 $('studentManageRetry').onclick=()=>studentRetryMode==='detail'?selectStudent():loadStudentChoices();
 async function selectStudent(){studentRetryMode='detail';$('studentManageRetry').hidden=true;$('studentManageMessage').textContent='';clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;const seq=studentDetailSeq;try{const data=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};if(seq!==studentDetailSeq||$('studentManageSelect').value!==id||!$('m-student-manage').open)return;studentRecord=data;const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'&&signedInUser?.perms?.institution?.modules?.students!==false){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);}a.hidden=false;}catch(e){if(seq!==studentDetailSeq||$('studentManageSelect').value!==id)return;$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading selected student';$('studentManageRetry').hidden=false;}}
 $('studentManageSelect').onchange=selectStudent;
-function editStudentGroup(task){$('studentAdminForm').hidden=true;studentTask=task;const f=$('studentPatchFields');f.replaceChildren();$('studentPatchTitle').textContent=studentLabels[task];if(task==='photo'&&studentRecord.photo){const im=document.createElement('img');im.src=studentRecord.photo;im.style.width='90px';f.append(im);}for(const k of studentGroups[task]){const l=document.createElement('label');l.textContent=studentLabels[k];const i=document.createElement(k==='bloodGroup'?'select':'input');i.name=k;if(k==='bloodGroup'){i.replaceChildren(...['','A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v=>new Option(v||'Not recorded',v)));i.value=studentRecord.data[k]||'';l.append(i);f.append(l);continue;}i.type=k==='photoFile'?'file':['dob','enrollmentDate'].includes(k)?'date':k==='email'?'email':'text';if(i.type==='file'){i.accept='image/jpeg,image/png';i.required=true;}else{i.value=studentRecord.data[k]||'';i.maxLength=300;}l.append(i);f.append(l);}$('studentPatchForm').hidden=false;}
+function editStudentGroup(task){$('studentAdminForm').hidden=true;studentTask=task;const f=$('studentPatchFields');f.replaceChildren();$('studentPatchTitle').textContent=studentLabels[task];if(task==='photo'&&studentRecord.photo){const im=document.createElement('img');im.src=studentRecord.photo;im.style.width='90px';f.append(im);}for(const k of studentGroups[task]){if(k==='sssm'&&(studentRecord.data.sssm||signedInUser.role!=='ADMIN'))continue;const l=document.createElement('label');l.textContent=studentLabels[k];const i=document.createElement(k==='bloodGroup'?'select':'input');i.name=k;if(k==='caste')i.setAttribute('list','communities');if(k==='bloodGroup'){i.replaceChildren(...['','A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v=>new Option(v||'Not recorded',v)));i.value=studentRecord.data[k]||'';l.append(i);f.append(l);continue;}i.type=k==='photoFile'?'file':['dob','enrollmentDate'].includes(k)?'date':k==='email'?'email':'text';if(i.type==='file'){i.accept='image/jpeg,image/png';i.required=true;}else{i.value=studentRecord.data[k]||'';i.maxLength=300;}l.append(i);f.append(l);}$('studentPatchForm').hidden=false;}
 $('studentPatchForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const data=await withPhoto(f);const result=await api('studentPatch',{...data,userId:$('studentManageSelect').value,task:studentTask});f.reset();$('studentPatchFields').replaceChildren();f.hidden=true;await selectStudent();receipt(f,String(result||'Student information updated successfully'));}catch(err){$('studentManageMessage').textContent=err.message;}finally{b.disabled=false;}};
 async function printStudentCard(){if(!canPrintCards()||!studentRecord)return;const id=$('studentManageSelect').value;try{
- const message=await withBusy(async()=>{const record=await api('studentCard',{userId:id},{fresh:true});const t=record.data,c=signedInUser.config||{};
- const data={school:{name:c.ID_CARD_NAME||getBrand().cardName,motto:c.ID_CARD_MOTTO??getBrand().motto,logoUrl:logoFor(),principalSignatureUrl:c.ID_CARD_SIGNATURE_URL||''},student:{studentId:id,fullName:t.name,fatherName:t.father,dateOfBirth:t.dob,bloodGroup:t.bloodGroup,phone:t.phone,address:t.address,photoUrl:record.photo}};
- return window.printStudentIDCard(data);});say(message);
+ const message=await withBusy(async()=>{const record=await api('studentCard',{userId:id,format:'card317'},{fresh:true});
+ if(!record.schoolInfo)throw Error('Update the school server before printing cards.');
+ record.schoolInfo.logoUrl ||= logoFor();return window.printStudentIDCard(record);});say(message);
  }catch(e){say(e.message);}
 }
 $('studentAdminForm').onsubmit=run(async()=>{const f=$('studentAdminForm');if(!await ask('Update the selected student’s current class/status? Previous attendance will be retained.'))return;const result=await api('studentAdminUpdate',{...form(f),userId:$('studentManageSelect').value});f.reset();f.hidden=true;const selected=$('studentManageSelect').value;try{await pickers();studentDirectory=await api('studentList');studentFilter();$('studentManageSelect').value=selected;await selectStudent();}catch{}return result;});
-const bulkFields=['userId','name','classes','dob','father','mother','phone','email','address','enrollment','enrollmentDate','roll','sssm','pen','apaar','caste','aadhaar','health','casteCertificate','domicileCertificate','bank','ifsc','bloodGroup'];
+const bulkFields=['sssm','name','classes','dob','father','mother','phone','email','address','enrollment','enrollmentDate','pen','apaar','category','caste','aadhaar','health','casteCertificate','domicileCertificate','bank','ifsc','bloodGroup'];
 $('studentBulkTile').onclick=()=>{$('studentBulkResult').textContent='';$('m-student-bulk').showModal();};$('studentBulkTemplate').onclick=run(()=>platformCall('saveTemplate',[bulkFields.join('\t')+'\n'],120000));
 $('studentBulkForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');if(b.disabled)return;b.disabled=true;try{const lines=$('studentBulkText').value.replace(/\r/g,'').split('\n').filter(x=>x.trim());const header=lines.shift()||'',head=header.split('\t').map(x=>x.trim());if(head.some(x=>!bulkFields.includes(x))||new Set(head).size!==head.length)throw Error('Use the template headers');const students=lines.map(line=>{const cells=line.split('\t');if(cells.length>head.length)throw Error('Too many columns');return normalizeAdmission(Object.fromEntries(head.map((k,i)=>[k,cells[i]||''])));});if(students.length<1||students.length>25)throw Error('Submit 1–25 rows at a time.');if(!await ask('Register '+students.length+' students? Existing IDs will not be overwritten.'))return;const result=await api('studentBulk',{students});const outcome=bulkOutcome(header,lines,result);$('studentBulkText').value=outcome.retry;$('studentBulkResult').textContent=result.filter(r=>!r.ok).map(r=>'Row '+r.row+': '+r.error).join('\n');let message=outcome.message;try{await pickers();}catch{message+=' Refresh the directory manually.';}receipt(f,message,outcome.failed?'warning':'success');}catch(err){$('studentBulkResult').textContent=err.message;}finally{b.disabled=false;}};
 
@@ -603,3 +603,5 @@ $('m-manage-users').addEventListener('close',()=>{$('manageUserForm').reset();$(
 $('m-created').addEventListener('close',()=>{$('created').value='';});
 for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',()=>d.querySelector(':scope > .operation-receipt')?.remove());
 for(const f of document.querySelectorAll('form'))f.addEventListener('input',()=>clearReceipt(f));
+
+addEventListener('admissionapproved',()=>refreshSnapshot().catch(()=>say('Refresh the student directory.')));

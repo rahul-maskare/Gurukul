@@ -1,40 +1,106 @@
-import { platformCall } from './web.js?v=3.15.0';
-/* Load this script on your website. Call printStudentIDCard(existingJson) from a click handler. */
-(function(){
- const template = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Student ID Card</title><style>\n*{box-sizing:border-box}body{margin:0;background:#eef1f6;font-family:Arial,sans-serif;color:#172033}main{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;padding:24px;align-items:flex-start}.panel{width:390px;background:white;padding:24px;border-radius:12px;box-shadow:0 4px 20px #0001}h2{margin-top:0}label{display:block;font-size:13px;font-weight:bold;margin:10px 0 4px}input,textarea{width:100%;padding:9px;border:1px solid #ccd2dc;border-radius:5px;font:inherit}button{padding:12px;border:0;border-radius:6px;background:#29266c;color:white;font-weight:bold;cursor:pointer;margin-top:15px;width:100%}.card{width:54mm;height:86mm;position:relative;overflow:hidden;background:white;color:#111;font-family:'Times New Roman',serif;box-shadow:0 5px 25px #0003;print-color-adjust:exact;-webkit-print-color-adjust:exact}.preview{padding:10px;display:flex;flex-direction:column;align-items:center}.card .art{position:absolute;inset:0;width:100%;height:100%}.school{position:absolute;top:6.7%;left:0;width:100%;height:7.5%;background:#28256d;color:white;display:flex;align-items:center;padding-left:25%;padding-right:2%;font:bold 3.2mm 'Arial Narrow',Arial,sans-serif;line-height:1;letter-spacing:-.35px}.logo{position:absolute;left:3%;top:3.7%;width:22%;aspect-ratio:1;border-radius:50%;background:white;border:1px solid #c99a68;display:grid;place-items:center;color:#28256d;font:bold 7mm Georgia;overflow:hidden}.logo img{width:100%;height:100%;object-fit:contain}.motto{position:absolute;top:14.7%;left:25%;right:2%;text-align:center;font:bold italic 2.5mm Georgia}.heading{position:absolute;top:21.4%;left:25%;right:0;text-align:center;color:white;font:bold 2.7mm Arial}.photo{position:absolute;top:28%;left:32%;width:36%;height:21%;border-radius:3mm;background:#168eae;overflow:hidden;display:grid;place-items:center;color:white;font:2.5mm Arial}.photo img{width:100%;height:100%;object-fit:cover}.details{position:absolute;top:50.5%;left:5.5%;right:4%;font-weight:bold;font-size:2.65mm;line-height:1.14}.field{display:grid;grid-template-columns:34% 4% 62%;align-items:start}.field span:last-child{overflow-wrap:anywhere}.address{margin-top:1.2mm;overflow-wrap:anywhere}.sign{position:absolute;bottom:1.3%;right:3%;width:28%;text-align:center;font:bold 2.5mm Georgia}.sign img{width:100%;height:6mm;object-fit:contain;display:block}.signline{border-top:1px solid #222;margin-top:1mm;padding-top:.5mm}.placeholder-sign{font:italic 3.5mm cursive;height:6mm}.hint{font-size:13px;color:#5b6575;max-width:300px;text-align:center}@media print{@page{size:54mm 86mm;margin:0}html,body{margin:0;padding:0;background:white;width:54mm;height:86mm}main,.preview{display:block;padding:0;margin:0}.panel,.hint,.preview h2{display:none}.card{box-shadow:none;margin:0;break-inside:avoid}} \n\n.card{background:#fff}.school{top:6.7%;height:7.5%;background:#29266e;padding-left:26%;font-size:3.05mm;letter-spacing:-.55px;white-space:nowrap;font-stretch:condensed}.logo{top:3.7%;left:3%;width:22.5%;border:0}.motto{top:14.5%;left:27%;font-size:2.45mm}.heading{top:21.5%;left:23%;right:23%;white-space:nowrap;font-size:2.65mm}.photo{top:28.2%;left:32%;width:36%;height:21%;background:#168ca8}.details{top:56.2%;left:5.3%;right:4%;line-height:1.13}.field{grid-template-columns:34% 4% 62%}.address{margin-top:1.1mm}.sign{right:3.5%;bottom:1.4%;width:27%}\n\nbody{background:white;margin:0}.card{box-shadow:none}.school{white-space:normal;overflow-wrap:anywhere}.sign img{height:6mm}.logo img,.photo img{min-height:0;min-width:0}.details{top:56.2%}@media print{body{margin:0}.card{margin:0}}</style></head><body><article class=\"card\" id=\"idCard\"><svg class=\"art\" viewBox=\"0 0 540 860\" preserveAspectRatio=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#f58239\" d=\"M0 350 C0 235 48 172 145 172 H540 V222 H145 C70 222 22 269 0 350Z\"/><path fill=\"#f58239\" d=\"M0 787 C135 813 287 696 540 762 V860 H0Z\"/></svg><div class=\"school\" data-field=\"school\"></div><div class=\"logo\" id=\"logo\"></div><div class=\"motto\" data-field=\"motto\"></div><div class=\"heading\">STUDENT ID CARD</div><div class=\"photo\" id=\"photo\">PHOTO</div><div class=\"details\"><div class=\"field\"><span>Name</span><span>:</span><span data-field=\"student\"></span></div><div class=\"field\"><span>Father</span><span>:</span><span data-field=\"father\"></span></div><div class=\"field\"><span>ID No.</span><span>:</span><span data-field=\"id\"></span></div><div class=\"field\"><span>Date of Birth</span><span>:</span><span data-field=\"dob\"></span></div><div class=\"field\"><span>Blood Group</span><span>:</span><span data-field=\"blood\"></span></div><div class=\"field\"><span>Phone</span><span>:</span><span data-field=\"phone\"></span></div><div class=\"address\">Address : <span data-field=\"address\"></span></div></div><div class=\"sign\"><div id=\"signature\" class=\"placeholder-sign\"></div><div class=\"signline\">Principal</div></div></article><script>\nwindow.renderStudentCard = async function(data){\n const s=data.school||{}, t=data.student||{};\n const date=String(t.dateOfBirth??'');\n const match=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(date);\n const dob=match ? match[3]+'-'+(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(match[2])-1]||match[2])+'-'+match[1] : date;\n const fields={school:s.name,motto:s.motto,student:t.fullName,father:t.fatherName,id:t.studentId,dob,blood:t.bloodGroup,phone:t.phone,address:t.address};\n document.querySelectorAll('[data-field]').forEach(el=>el.textContent=fields[el.dataset.field]??'');\n async function image(id,url){const el=document.getElementById(id);el.replaceChildren();if(!url)return;const img=new Image();img.alt=id;el.append(img);await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Unable to load '+id));img.src=url;});}\n await Promise.all([image('logo',s.logoUrl),image('photo',t.photoUrl),image('signature',s.principalSignatureUrl)]);\n await document.fonts.ready;\n const details=document.querySelector('.details'), card=document.querySelector('.card');let size=2.65;details.style.fontSize=size+'mm';while(details.offsetTop+details.offsetHeight>card.clientHeight*.855&&size>1.6){size-=.1;details.style.fontSize=size+'mm';}\n if(details.offsetTop+details.offsetHeight>card.clientHeight*.855)throw new Error('Student details are too long for the card.');\n};\n</script></body></html>";
- window.printStudentIDCard=async function(data){
-  if(typeof data==='string')data=JSON.parse(data);
-  if(!data?.student||!data?.school)throw Error('School and student data are required.');
-  const doc=new DOMParser().parseFromString(template,'text/html');
-  doc.querySelectorAll('script').forEach(e=>e.remove());
-  const s=data.school,t=data.student;
-  const date=String(t.dateOfBirth??''),m=date.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const dob=m?m[3]+'-'+(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m[2])-1]||m[2])+'-'+m[1]:date;
-  const values={school:s.name,motto:s.motto,student:t.fullName,father:t.fatherName,id:t.studentId,dob,blood:t.bloodGroup,phone:t.phone,address:t.address};
-  doc.querySelectorAll('[data-field]').forEach(e=>e.textContent=values[e.dataset.field]??'');
-  const image=(id,url)=>{
-   if(!url)return;
-   if(!/^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(url))throw Error('Invalid '+id+' image');
-   const img=doc.createElement('img');img.alt=id;img.src=url;doc.getElementById(id).replaceChildren(img);
-  };
-  image('logo',s.logoUrl);image('photo',t.photoUrl);image('signature',s.principalSignatureUrl);
-  // Layout the same card in an isolated shadow root to check the exact physical proportions.
-  const host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;visibility:hidden;';const shadow=host.attachShadow({mode:'open'});
-  const style=document.createElement('style');style.textContent=doc.querySelector('style').textContent;shadow.append(style);
-  const card=document.importNode(doc.querySelector('.card'),true);shadow.append(card);document.body.append(host);
-  try{
-   const images=[...shadow.querySelectorAll('img')];
-   await Promise.all(images.map(img=>new Promise((ok,no)=>{const timeout=setTimeout(()=>no(Error('Unable to load '+img.alt)),8000);
-    const done=()=>{clearTimeout(timeout);img.naturalWidth?ok():no(Error('Unable to load '+img.alt));};
-    if(img.complete)done();else{img.onload=done;img.onerror=done;}
-   })));
-   await document.fonts.ready;
-   const details=card.querySelector('.details');let size=2.65;details.style.fontSize=size+'mm';
-   while(details.offsetTop+details.offsetHeight>card.clientHeight*.855&&size>1.6){size-=.1;details.style.fontSize=size+'mm';}
-   if(details.offsetTop+details.offsetHeight>card.clientHeight*.855)throw Error('Student details are too long for this ID card.');
-   doc.querySelector('.details').style.fontSize=size+'mm';
-   const html='<!doctype html>'+doc.documentElement.outerHTML;
-   return await platformCall('print',[html,'card'],30000);
-  }finally{host.remove();}
- };
-})();
+import { platformCall } from './web.js?v=3.17.0';
+const css="\n    * {\n      box-sizing: border-box;\n      margin: 0;\n      padding: 0;\n    }\n\n    body {\n      font-family: Arial, Helvetica, sans-serif;\n      background: #e5e7eb;\n      padding: 20px;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n    }\n\n    /* Controls bar (hidden when printing) */\n    .controls {\n      margin-bottom: 20px;\n      display: flex;\n      gap: 12px;\n    }\n\n    .controls button {\n      background: #1d2b64;\n      color: #fff;\n      border: none;\n      padding: 10px 20px;\n      font-size: 14px;\n      font-weight: bold;\n      border-radius: 6px;\n      cursor: pointer;\n    }\n\n    .controls button:hover {\n      background: #2f4392;\n    }\n\n    /* Grid container for A4 printing */\n    .sheet {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 10mm;\n      justify-content: center;\n      max-width: 210mm;\n    }\n\n    /* Standard CR80 Landscape ID Card: 85.6mm x 54mm */\n    .id-card {\n      width: 85.6mm;\n      height: 54mm;\n      background: #ffffff;\n      border-radius: 3mm;\n      border: 1.5px solid #2b2d72;\n      position: relative;\n      overflow: hidden;\n      display: flex;\n      flex-direction: column;\n      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);\n      page-break-inside: avoid;\n      break-inside: avoid;\n      -webkit-print-color-adjust: exact;\n      print-color-adjust: exact;\n    }\n\n    /* Subtle center watermark using the school logo */\n    .watermark{position:absolute;top:56%;left:52%;transform:translate(-50%,-50%);width:34mm;height:34mm;opacity:0.14;filter:blur(0.6px);pointer-events:none;z-index:0;object-fit:contain}\n\n    /* Header Section */\n    .header {\n      position: relative;\n      z-index: 1;\n      display: flex;\n      align-items: center;\n      padding: 2mm 2.5mm 1mm 2.5mm;\n      border-bottom: 1.5px solid #2b2d72;\n      background: linear-gradient(180deg, #eef2ff 0%, #ffffff 100%);\n    }\n\n    .logo {\n      width: 12.5mm;\n      height: 12.5mm;\n      object-fit: contain;\n      border-radius: 50%;\n      margin-right: 2mm;\n      flex-shrink: 0;\n    }\n\n    .school-info {\n      flex: 1;\n      text-align: center;\n    }\n\n    .school-name {\n      font-size: 13pt;\n      font-weight: 900;\n      color: #1c1e33;\n      line-height: 1.05;\n      letter-spacing: 0.3px;\n      text-transform: uppercase;\n    }\n\n    .school-address {\n      font-size: 6.8pt;\n      font-weight: 700;\n      color: #222;\n      margin-top: 0.6mm;\n    }\n\n    .header-meta {\n      display: flex;\n      justify-content: space-between;\n      align-items: center;\n      margin-top: 0.6mm;\n      padding: 0 1mm;\n    }\n\n    .card-title {\n      font-size: 8pt;\n      font-weight: 800;\n      color: #b91c1c;\n      letter-spacing: 0.6px;\n      text-transform: uppercase;\n      margin-left: 10mm;\n    }\n\n    .school-phone {\n      font-size: 6.2pt;\n      font-weight: 700;\n      color: #111;\n    }\n\n    /* Main Body Section */\n    .body {\n      position: relative;\n      z-index: 1;\n      display: flex;\n      flex: 1;\n      padding: 1.5mm 2.5mm 1.5mm 2.5mm;\n      gap: 2.5mm;\n    }\n\n    /* Left Column: Session, Photo, Signature */\n    .left-col {\n      width: 22mm;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n    }\n\n    .session {\n      font-size: 8.5pt;\n      font-weight: 900;\n      color: #1c1e33;\n      letter-spacing: 0.4px;\n      margin-bottom: 0.8mm;\n    }\n\n    .photo-box {\n      width: 21mm;\n      height: 26mm;\n      border: 1.5px solid #1c1e33;\n      background: #f3f4f6;\n      overflow: hidden;\n      position: relative;\n    }\n\n    .photo-box img.student-photo {\n      width: 100%;\n      height: 100%;\n      object-fit: cover;\n    }\n\n    /* Optional stamp/signature overlapping bottom of photo */\n    .signature-img {\n      position: absolute;\n      bottom: -1mm;\n      left: 0;\n      width: 100%;\n      height: 8mm;\n      object-fit: contain;\n      pointer-events: none;\n    }\n\n    .sig-label {\n      font-size: 5pt;\n      font-weight: 800;\n      color: #111;\n      text-align: center;\n      margin-top: 0.8mm;\n      line-height: 1.1;\n      text-transform: uppercase;\n    }\n\n    /* Right Column: Name, UDISE, Student Details */\n    .right-col {\n      flex: 1;\n      display: flex;\n      flex-direction: column;\n      justify-content: flex-start;\n    }\n\n    .name-row {\n      display: flex;\n      justify-content: space-between;\n      align-items: flex-start;\n      margin-bottom: 1.2mm;\n    }\n\n    .student-name {\n      font-size: 12.5pt;\n      font-weight: 900;\n      color: #3f4f1c;\n      text-shadow: 0.5px 0.5px 0 #d9f99d;\n      line-height: 1.05;\n      text-transform: uppercase;\n    }\n\n    .udise-box {\n      text-align: right;\n      font-size: 5.5pt;\n      font-weight: 800;\n      color: #111;\n      line-height: 1.2;\n      flex-shrink: 0;\n      margin-left: 1mm;\n    }\n\n    .udise-code {\n      display: block;\n      font-size: 6pt;\n      color: #1c1e33;\n    }\n\n    .details-table {\n      width: 100%;\n      border-collapse: collapse;\n      font-size: 6.8pt;\n      line-height: 1.28;\n      color: #111;\n    }\n\n    .details-table td {\n      vertical-align: top;\n      padding: 0.3mm 0;\n    }\n\n    .details-table td.label {\n      width: 19mm;\n      font-weight: 700;\n      color: #222;\n      white-space: nowrap;\n    }\n\n    .details-table td.colon {\n      width: 2mm;\n      font-weight: 700;\n    }\n\n    .details-table td.value {\n      font-weight: 700;\n      color: #000;\n    }\n\n    .details-table tr.class-row td.value {\n      font-size: 7.5pt;\n      font-weight: 900;\n    }\n\n    \n@page{size:85.6mm 54mm;margin:0}\nbody{padding:0;background:white;display:block}\n.id-card{box-shadow:none;font-family:Arial,sans-serif;break-after:page}\n.id-card:last-child{break-after:auto}\n.header{padding:1mm 2mm;flex:none}\n.school-name{font-size:9.8pt}.header-meta{line-height:1.06}.photo-box{height:24mm}.session{font-size:8pt}.card-title{margin-left:0}\n.school-info,.right-col,.student-name{min-width:0;overflow-wrap:anywhere}\n.logo{width:11mm;height:11mm}\n.body{padding:1mm 2mm;gap:1.5mm}\n.name-row{margin-bottom:.5mm}\n.student-name{font-size:9pt}\n.details-table{table-layout:fixed;font-size:6.8pt}\n.details-table td,.details-table tr.class-row td.value{padding:.12mm 0;font-size:inherit;line-height:1.08}\n.details-table td.label{width:18mm}\n.details-table td.colon{width:2mm}\n.details-table td.value{overflow-wrap:anywhere}\n";
+
+const escapeText=v=>String(v||'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function fields(obj){
+ return Object.fromEntries(Object.entries(obj).map(([key,value])=>{
+  if(key.endsWith('Url')){
+   if(!value)return [key,''];
+   const url=new URL(value,document.baseURI);
+   if(url.protocol!=='https:'&&!(url.protocol==='http:'&&url.origin===location.origin)&&!/^data:image[/](png|jpeg|webp);base64,/i.test(url.href))throw Error('Unsupported card image');
+   return [key,escapeText(url.href)];
+  }
+  return [key,escapeText(value)];
+ }));
+}
+window.printStudentIDCard=async function({schoolInfo,students}){
+ if(!students?.length||!schoolInfo?.name)throw Error('Missing school or student record');
+ const schoolConfig=fields({phone:"",address:"",udiseCode:"",session:"",signatureLabel:"",...schoolInfo}),host=document.createElement('div');
+ host.style.cssText='position:fixed;left:-1200px;top:0;visibility:hidden;width:500px;font:normal 16px/normal Arial,sans-serif;letter-spacing:normal;text-transform:none';
+ const shadow=host.attachShadow({mode:'closed'});
+ const markup=students.map(row=>{
+  if(!row.photoUrl||!schoolConfig.logoUrl)throw Error('Set the school logo and student photo before printing');
+  const student=fields({fatherName:"",motherName:"",studentClass:"",dob:"",mobile:"",address:"",...row,samagra:row.samagra??row.id,roll:row.roll,apaar:row.apaar,aadhaar:row.aadhaar||''});
+  return `<div class="id-card">
+        <img src="${schoolConfig.logoUrl}" alt="" class="watermark" />
+
+        <div class="header">
+          <img src="${schoolConfig.logoUrl}" alt="Logo" class="logo" />
+          <div class="school-info">
+            <div class="school-name">${schoolConfig.name}</div>
+            <div class="school-address">${schoolConfig.address}</div>
+            <div class="header-meta">
+              <span class="card-title">Identity Card</span>
+              <span class="school-phone">Mob.: ${schoolConfig.phone}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="body">
+          <div class="left-col">
+            <div class="session">${schoolConfig.session}</div>
+            <div class="photo-box">
+              <img src="${student.photoUrl}" alt="${student.name}" class="student-photo" />
+              ${schoolConfig.signatureUrl ? `<img src="${schoolConfig.signatureUrl}" alt="" class="signature-img" />` : ""}
+            </div>
+            <div class="sig-label">${schoolConfig.signatureLabel}</div>
+          </div>
+
+          <div class="right-col">
+            <div class="name-row">
+              <div class="student-name">${student.name}</div>
+              <div class="udise-box">
+                UDISE Code
+                <span class="udise-code">${schoolConfig.udiseCode}</span>
+              </div>
+            </div>
+
+            <table class="details-table"><tr><td class="label">Samagra ID</td><td class="colon">:</td><td class="value">${student.samagra}</td></tr><tr><td class="label">Aadhaar</td><td class="colon">:</td><td class="value">${student.aadhaar}</td></tr><tr><td class="label">APAAR ID</td><td class="colon">:</td><td class="value">${student.apaar}</td></tr>
+              <tr>
+                <td class="label">Father's Name</td>
+                <td class="colon">:</td>
+                <td class="value">${student.fatherName}</td>
+              </tr>
+              <tr>
+                <td class="label">Mother's Name</td>
+                <td class="colon">:</td>
+                <td class="value">${student.motherName}</td>
+              </tr>
+              <tr class="class-row">
+                <td class="label">Class</td>
+                <td class="colon">:</td>
+                <td class="value">${student.studentClass} · Roll ${student.roll}</td>
+              </tr>
+              <tr>
+                <td class="label">Date of Birth</td>
+                <td class="colon">:</td>
+                <td class="value">${student.dob}</td>
+              </tr>
+              <tr>
+                <td class="label">Mobile No.</td>
+                <td class="colon">:</td>
+                <td class="value">${student.mobile}</td>
+              </tr>
+              <tr>
+                <td class="label">Address</td>
+                <td class="colon">:</td>
+                <td class="value">${student.address}</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+      </div>`;
+ }).join('');
+ shadow.innerHTML='<style>'+css+'</style>'+markup;
+ document.body.append(host);
+ let timer;
+ try{
+  await Promise.race([Promise.all([...shadow.querySelectorAll('img')].map(img=>img.decode())),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Image timeout')),10000);})]).catch(()=>{throw Error('Check the school logo, signature and student photo. An image could not load.');});
+  for(const card of shadow.querySelectorAll('.id-card')){
+   const table=card.querySelector('table'),long=()=>card.scrollHeight>card.clientHeight+1||card.scrollWidth>card.clientWidth+1;
+   for(let size=6.6;long()&&size>=5.6;size-=.2)table.style.fontSize=size+'pt';
+   if(long())throw Error('Card content is too long to print safely. Review the name and address.');
+  }
+  return await platformCall('print',['<!doctype html><html><head><meta charset="utf-8"><style>'+css+'</style></head><body>'+[...shadow.querySelectorAll('.id-card')].map(c=>c.outerHTML).join('')+'</body></html>','card'],30000);
+ }finally{clearTimeout(timer);host.remove();}
+};

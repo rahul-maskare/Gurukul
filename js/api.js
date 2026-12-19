@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.15.0';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.17.0';
 let pending=0, overlay=null, slowTimer=null, observer=null;
 export const isBusy=()=>pending>0;
 // Keep scrolling and native touch gestures available. Only activation/editing
@@ -140,10 +140,10 @@ export async function api(action,body={},options={}){
  if(!online())throw Error('No internet connection. Reconnect and retry.');
  const examRead=action==='exam'&&examReads.has(body.op);
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
- const institutionRead=action==='institution'&&['access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
+ const institutionRead=action==='institution'&&['desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
- const mutation=action==='institution'?['grantSave','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const mutation=action==='institution'?['grantSave','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave','protectionSave','approveApplication'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;

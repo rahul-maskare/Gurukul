@@ -51,5 +51,17 @@ let count=0;function pass(s){console.log('PASS '+s);count++;}
  const big='अभिनव'+'x'.repeat(180000);const large=await ask({action:'people',token:l.data.token,records:[big]});assert.equal(large.data.records[0],big);pass('Large Unicode payload round trip');
  const stale={...packet,ts:Date.now()-121000};assert.equal(server(stale).ok,false);pass('Expired envelope rejected');
  assert.equal(server({action:'secure',v:1,kid:config.kid,rid:'a'.repeat(32),ts:Date.now(),ek:'a',ct:'b',iv:'c'}).ok,false);pass('Malformed envelope rejected');
+ const rotated={...config,kid:crypto.randomBytes(16).toString('hex')};
+ p.set('GURUKUL_TRANSPORT_CONFIG',JSON.stringify(rotated));
+ const pre=calls;
+ assert.equal((await ask({action:'login',userId:'Test',password:'SecretPass!'})).data.token,'private-session-token');
+ assert.equal(calls,pre+1);
+ let skew=true;
+ requestTransform=q=>{if(skew&&q.action==='secure'){skew=false;return {...q,ts:q.ts-300000};}return q;};
+ assert.equal((await ask({action:'login',userId:'Test',password:'SecretPass!'})).ok,true);
+ assert.equal(calls,pre+2);
+ skew=true;const oldWrites=writes;
+ await assert.rejects(ask({action:'mark',token:l.data.token}),/Secure connection changed/);assert.equal(writes,oldWrites);
+ pass('Stale key and skew recover login exactly once, writes never retried');
  assert(!locked);console.log(count+' transport scenarios passed; '+(real?'actual bundled node-forge in VM':'Node crypto adapter; dependency build still required'));
 })().catch(e=>{console.error(e);process.exitCode=1;});

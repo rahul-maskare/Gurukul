@@ -1,6 +1,6 @@
-import {examGroups,matchesText} from './organization.js?v=3.15.0';
-import {api,withBusy} from './api.js?v=3.15.0';
-import {platformCall} from './web.js?v=3.15.0';
+import {examGroups,matchesText} from './organization.js?v=3.17.0';
+import {api,withBusy} from './api.js?v=3.17.0';
+import {platformCall} from './web.js?v=3.17.0';
 import {parseDelimited,readWorkbook} from './spreadsheet.js?v=3.10';
 import {options,range,TT_TYPES,EXAM_TYPES,COMPONENT_NAMES,ASSESSMENT_NAMES,GRADE_NAMES,REMARKS,REASONS,ACTION_GROUPS,ACTION_LABELS,allowedActions,scopedSections,markOptions,validateAnnual,validateBands,createMetaLoader} from './academic-controls.js?v=3.10';
 
@@ -104,12 +104,16 @@ function fromIso(v){if(!v)return '';const d=new Date(v),local=new Date(d.getTime
 function confirmReason(o,text){if(!o.reason?.trim())throw Error('Enter a reason');if(!confirmMsg(text))throw Error('Cancelled');return {...o,confirm:true};}
 function makeDialog(title,build){const d=h('dialog','',{class:'exam-dialog'}),head=h('div','',{class:'exam-dialog-head'});head.append(h('h3',title),button('Close',()=>d.close(),true));d.append(head,h('p','',{class:'exam-dialog-message','role':'status'}));document.body.append(d);d.onclose=()=>d.remove();d.showModal();try{const work=build(d);if(work?.then)work.catch(e=>say(e.message||String(e),true));}catch(e){say(e.message||String(e),true);}}
 async function refreshMeta(force=false){meta=await metaLoader.load(force);if(!meta.tabs.length){menu.replaceChildren();root.replaceChildren();say('No authorized exam features.');return;}refreshFilters();renderMenu();}
+function schoolDay317(){return new Date(Date.now()+19800000).toISOString().slice(0,10);}
 function refreshFilters(){
  const session=$('examSession'),exam=$('examExam'),cls=$('examClass'),section=$('examSection');
  opts(session,choices(meta.sessions),selected.sessionId,'Academic session');
  if(!session.value){const current=meta.sessions.find(s=>s.name===meta.currentSession&&s.status==='ACTIVE')|| (meta.sessions.length===1?meta.sessions[0]:null);if(current)session.value=current.id;}selected.sessionId=session.value;
  const exams=meta.exams.filter(e=>!selected.sessionId||e.sessionId===selected.sessionId);
- opts(exam,choices(exams),selected.examId,'Examination');if(!exam.value&&exams.length===1)exam.value=exams[0].id;selected.examId=exam.value;
+ opts(exam,choices(exams),selected.examId,'Examination');if(!exam.value){
+   const running=exams.filter(e=>e.status==='ACTIVE'&&e.start<=schoolDay317()&&e.end>=schoolDay317());
+   if(exams.length===1)exam.value=exams[0].id;else if(running.length===1)exam.value=running[0].id;
+ }selected.examId=exam.value;
  const ex=exams.find(e=>e.id===selected.examId),classes=meta.classes.filter(c=>!ex||['classes','annual','intelligence'].includes(active)||ex.classIds.includes(c.id));
  opts(cls,choices(classes),selected.classId,'Class');if(!cls.value&&classes.length===1)cls.value=classes[0].id;selected.classId=cls.value;
  const available=scopedSections(meta,selected.sessionId,selected.classId);section.replaceChildren(uiOption('No section',''),...available.filter(Boolean).map(s=>new Option(s,s)));section.value=available.includes(selected.section)?selected.section:available.length===1?available[0]:'';if(!section.value&&available.length===1&&available[0])section.value=available[0];selected.section=section.value;
@@ -198,8 +202,17 @@ async function marksPanel(box,componentId){
   control.on(update);status.onchange=update;rowEls.push({s,input,control,status,update});return [s.roll,s.name,status,control.element,pct,g,badge];
  });
  const t=table(area,['Roll','Student','Status','Obtained','Percentage','Grade','Record'],tRows);
+ const progress=h('p');progress.setAttribute('aria-live','polite');area.insertBefore(progress,area.firstChild);
+ function tally(){
+  const left=rowEls.filter(x=>x.status.value==='PRESENT'&&(x.control.get()===''||!Number.isFinite(Number(x.control.get()))||Number(x.control.get())<0||Number(x.control.get())>d.component.max));
+  progress.textContent=!d.canEnter?savedRows.length+' locked · '+pending.length+' pending':savedRows.length+' locked · '+(pending.length-left.length)+' entered · '+left.length+' to check';
+  return left;
+ }
+ area.addEventListener('input',tally);area.addEventListener('change',tally);tally();
+ if(d.canEnter&&pending.length)area.append(button('Next missing mark',()=>{const next=tally()[0];if(!next){notify('All pending rows have entries. Review before locking.');return;}studentPick.value='';search.value='';filter();next.control.focus();},true));
+ else if(meta.tabs.includes('results')&&can('result.view'))area.append(button('View class results',()=>selectTab('results')));
  function filter(){const q=search.value.toLowerCase();[...t.tBodies[0].rows].forEach((r,i)=>{const s=d.students[i];r.hidden=!!(studentPick.value&&studentPick.value!==s.id)||(!s.name.toLowerCase().includes(q)&&!String(s.roll).includes(q))||(check.checked&&s.locked);});}search.oninput=check.onchange=filter;studentPick.onchange=()=>{if(studentPick.value&&d.students.find(s=>s.id===studentPick.value)?.locked)check.checked=false;filter();};filter();
- for(let i=0;i<rowEls.length;i++)rowEls[i].input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();rowEls.slice(i+1).find(r=>!r.control.disabled())?.control.focus();}});
+ for(let i=0;i<rowEls.length;i++)rowEls[i].input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();rowEls.slice(i+1).find(r=>!r.control.disabled()&&!r.input.closest('tr')?.hidden)?.control.focus();}});
  if(d.canEnter&&pending.length){
   const actions=h('div','',{class:'exam-actions'}),upload=h('input','',{type:'file',accept:'.csv,.tsv,.xlsx'});upload.hidden=true;
   actions.append(button('Download CSV template',()=>downloadRows(['StudentID','ObtainedMarks','Status'],pending.map(s=>[s.id,'','PRESENT']),'marks-template.csv'),true),button('Import CSV / Excel',()=>upload.click(),true),upload);
@@ -207,7 +220,7 @@ async function marksPanel(box,componentId){
    for(const r of rows){const id=String(r.StudentID??r.studentId??'').trim(),row=rowEls.find(x=>x.s.id===id),status=String(r.Status||'PRESENT').toUpperCase(),raw=r.ObtainedMarks??r.marks??'';
     if(!row||seen.has(id)||!['PRESENT','ABSENT','EXEMPT'].includes(status)||status==='EXEMPT'&&!d.exam.allowExempt)throw Error('Invalid, duplicate, unauthorized or locked student in import: '+id);
     if(status==='PRESENT'&&(raw===''||!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>d.component.max||Math.abs(Number(raw)*10**d.component.decimals-Math.round(Number(raw)*10**d.component.decimals))>1e-7))throw Error('Invalid obtained marks for '+id);if(status!=='PRESENT'&&raw!=='')throw Error('Absent/exempt record contains marks');seen.add(id);changes.push({row,status,raw});}
-   for(const {row,status,raw} of changes){row.status.value=status;row.control.set(raw);row.update();}notify(changes.length+' draft rows imported. Review before finalizing.');}finally{upload.value='';}});
+   for(const {row,status,raw} of changes){row.status.value=status;row.control.set(raw);row.update();}tally();notify(changes.length+' draft rows imported. Review before finalizing.');}finally{upload.value='';}});
   actions.append(button('Preview and final submit',async()=>{const batch=[...state.values()].filter(m=>m.status!=='PRESENT'||m.marks!==null);if(!batch.length)throw Error('Enter marks first');for(const m of batch){const row=rowEls.find(r=>r.s.id===m.studentId);if(m.status==='PRESENT'&&(!row.control.valid()||m.marks===null))throw Error('Invalid marks: '+row.s.name);}
    makeDialog('Review final marks',dialog=>{p(dialog,'Once submitted, records are permanently locked. Only an administrator can correct or delete them. No approval is required.');table(dialog,['Student','Status','Obtained'],batch.map(m=>[rowEls.find(r=>r.s.id===m.studentId).s.name,m.status,fmt(m.marks)]));const b=button('Confirm and permanently lock',async()=>{b.disabled=true;try{const result=await call('marksSave',{componentId,section:selected.section,submissionId,marks:batch,confirm:true});dirty=false;dialog.close();notify(result.saved+' marks permanently locked.');await marksPanel(box,componentId);}finally{b.disabled=false;}});dialog.append(b);});}));
   area.append(actions);
@@ -230,8 +243,8 @@ async function resultsPanel(box,mode='results'){
  if(mode==='reports'&&can('report.print'))box.append(button('Print tabulation',async()=>{const data=await call('reportResults',{...ctx(),format:'print'});await printTable('Examination tabulation', ['Roll','Student','Obtained','Maximum','Percentage','Grade','Status','Rank'],data.results.map(r=>[r.roll,r.name,fmt(r.obtained),fmt(r.max),fmt(r.percentage),r.grade,r.status,r.rank]));}));
 }
 function correction(m,subject,student,done){makeDialog('Administrator correction',d=>{p(d,student+' · '+subject+' · Previous: '+fmt(m.obtained)+' / '+m.max+' · Version '+m.version);form(d,[sel('status','Status',['PRESENT','ABSENT',...(meta.exams.find(e=>e.id===selected.examId)?.allowExempt||m.status==='EXEMPT'?['EXEMPT']:[])].map(x=>({value:x,label:x})),m.status==='PENDING'?'PRESENT':m.status),numberChoice('marks','Corrected obtained marks',range(0,Math.min(200,Math.floor(m.max))),m.obtained??'',{required:false,min:0,max:m.max}),chk('remove','Audited soft deletion',false),reason('Mandatory correction reason')],async o=>{o=confirmReason(o,'Confirm correction and withdraw affected published results?');await call('markCorrect',{...o,id:m.markId,version:m.version,marks:o.status==='PRESENT'&&o.marks!==''?Number(o.marks):null});d.close();await done();notify('Correction committed; affected results must be republished.');});});}
-async function printStudent(studentId,op){const data=await call(op,{...ctx(),studentId});const mod=await import('./academic-exam-print.js?v=3.13.0');const html=op==='admitPrint'?mod.admitHTML(data):mod.marksheetHTML(data);await platformCall('print',[html,op==='admitPrint'?'exam-report':'marksheet'],120000);}
-async function printTable(title,headers,rows){const mod=await import('./academic-exam-print.js?v=3.13.0');await platformCall('print',[mod.tableHTML(meta.school,title,headers,rows),'exam-report'],120000);}
+async function printStudent(studentId,op){const data=await call(op,{...ctx(),studentId});const mod=await import('./academic-exam-print.js?v=3.17.0');const html=op==='admitPrint'?mod.admitHTML(data):mod.marksheetHTML(data);await platformCall('print',[html,op==='admitPrint'?'exam-report':'marksheet'],120000);}
+async function printTable(title,headers,rows){const mod=await import('./academic-exam-print.js?v=3.17.0');await platformCall('print',[mod.tableHTML(meta.school,title,headers,rows),'exam-report'],120000);}
 async function showTTForm(box,old={}){
  if(!selected.sessionId)throw Error('Choose session');const staff=choices(meta.staff),rooms=choices(meta.rooms.filter(r=>r.active)),sessionId=selected.sessionId;
  const original=await call('substituteOptions',{sessionId});
@@ -426,7 +439,7 @@ async function renderTab(){
   }
   case 'annual':{
    req('sessionId');if(can('annual.manage'))annualEditor(box);
-   if(can('annual.view')){const rules=await call('annualRules',{sessionId:selected.sessionId});if(!still())return;form(box,[sel('ruleId','Annual calculation rule',choices(rules.filter(r=>!selected.classId||r.classId===selected.classId)))],async o=>{const r=await call('annual',{...o,section:selected.section});box.querySelector('.annual-result')?.remove();const panel=h('div','',{class:'annual-result'});box.append(panel);table(panel,['Roll','Student','Obtained','Maximum','%','Grade','Status','Rank'],r.results.map(x=>[x.roll,x.name,fmt(x.obtained),fmt(x.max),fmt(x.percentage),x.grade,x.status,x.rank]));p(panel,'Promotion eligibility: passing result is advisory only; promotion remains administrator-controlled.');if(can('marksheet.print'))form(panel,[sel('studentId','Student annual marksheet',choices(r.results.filter(x=>x.complete).map(x=>({id:x.studentId,name:x.name})))),sel('format','Print format',[{value:'dynamic',label:'Dynamic annual progress report'},...(!meta.school?.custom?[{value:'original',label:'Original Hindi template (compatible configuration only)'}]:[])],'dynamic')],async s=>{const data=await call(s.format==='original'?'templatePrint':'annualPrint',{ruleId:o.ruleId,studentId:s.studentId,section:selected.section});const mod=await import('./academic-exam-print.js?v=3.13.0');await platformCall('print',[s.format==='original'?await mod.templateHTML(data):mod.annualHTML(data),s.format==='original'?'marksheet-landscape':'marksheet'],120000);},'Print annual marksheet');},'Calculate annual results');}break;
+   if(can('annual.view')){const rules=await call('annualRules',{sessionId:selected.sessionId});if(!still())return;form(box,[sel('ruleId','Annual calculation rule',choices(rules.filter(r=>!selected.classId||r.classId===selected.classId)))],async o=>{const r=await call('annual',{...o,section:selected.section});box.querySelector('.annual-result')?.remove();const panel=h('div','',{class:'annual-result'});box.append(panel);table(panel,['Roll','Student','Obtained','Maximum','%','Grade','Status','Rank'],r.results.map(x=>[x.roll,x.name,fmt(x.obtained),fmt(x.max),fmt(x.percentage),x.grade,x.status,x.rank]));p(panel,'Promotion eligibility: passing result is advisory only; promotion remains administrator-controlled.');if(can('marksheet.print'))form(panel,[sel('studentId','Student annual marksheet',choices(r.results.filter(x=>x.complete).map(x=>({id:x.studentId,name:x.name})))),sel('format','Print format',[{value:'dynamic',label:'Dynamic annual progress report'},...(!meta.school?.custom?[{value:'original',label:'Original Hindi template (compatible configuration only)'}]:[])],'dynamic')],async s=>{const data=await call(s.format==='original'?'templatePrint':'annualPrint',{ruleId:o.ruleId,studentId:s.studentId,section:selected.section});const mod=await import('./academic-exam-print.js?v=3.17.0');await platformCall('print',[s.format==='original'?await mod.templateHTML(data):mod.annualHTML(data),s.format==='original'?'marksheet-landscape':'marksheet'],120000);},'Print annual marksheet');},'Calculate annual results');}break;
   }
   case 'timetable':case 'invigilation':await timetablePanel(box);break;
   case 'syllabus':{
@@ -454,7 +467,7 @@ async function renderTab(){
   case 'marksheet':case 'admit':{
    req('examId');req('classId');const isAdmit=active==='admit',list=await call('printRoster',{...ctx(),kind:isAdmit?'admit':'mark'});if(!still())return;
    form(box,[sel('studentId','Student',list.map(x=>({value:x.id,label:x.roll+' • '+x.name})))],o=>printStudent(o.studentId,isAdmit?'admitPrint':'markPrint'),isAdmit?'Print admit card':'Print published marksheet');
-   if(!isAdmit&&list.length)form(box,[f('studentIds','Select up to 10 published students','multi',[],choices(list))],async o=>{if(!o.studentIds.length||o.studentIds.length>10)throw Error('Choose one to ten students per print batch');const data=await call('markPrintBatch',{...ctx(),studentIds:o.studentIds});const mod=await import('./academic-exam-print.js?v=3.13.0');await platformCall('print',[mod.batchHTML(data),'marksheet'],120000);},'Print selected marksheets');
+   if(!isAdmit&&list.length)form(box,[f('studentIds','Select up to 10 published students','multi',[],choices(list))],async o=>{if(!o.studentIds.length||o.studentIds.length>10)throw Error('Choose one to ten students per print batch');const data=await call('markPrintBatch',{...ctx(),studentIds:o.studentIds});const mod=await import('./academic-exam-print.js?v=3.17.0');await platformCall('print',[mod.batchHTML(data),'marksheet'],120000);},'Print selected marksheets');
    if(!list.length)p(box,isAdmit?'Enroll students in this session first.':'No published results in the selected class.');break;
   }
   case 'permissions':{

@@ -19,17 +19,17 @@ async function publicKey(url){
    if(k?.code==='TRANSPORT_BUSY')throw Error('Server busy. Try again shortly.');
    if(k?.v!==1||! /^[a-f0-9]{32}$/.test(k?.kid)||k?.key?.kty!=='RSA'||bytes(k.key.n).length!==256||k.key.e!=='AQAB')throw Error('Secure API is not configured. Contact the administrator.');
    const imported=await crypto.subtle.importKey('jwk',{...k.key,alg:'RSA-OAEP-256'}, {name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
-   return key={kid:k.kid,imported};
+   return key={kid:k.kid,imported,offset:Number.isSafeInteger(k.serverTime)?k.serverTime-Date.now():0};
  })().finally(()=>{keyPromise=null;clearTimeout(timer);});
  return keyPromise;
 }
 export const warmSecureTransport=url=>publicKey(url).then(()=>undefined);
-export async function secureRequest(url,body,signal){
+export async function secureRequest(url,body,signal,recovered=false){
  const k=await publicKey(url);
  if(signal?.aborted){const e=Error("Request timed out");e.name="AbortError";throw e;}
  const material=crypto.getRandomValues(new Uint8Array(64));
  const iv=crypto.getRandomValues(new Uint8Array(12));
- const q={action:'secure',v:1,kid:k.kid,rid:crypto.randomUUID().replace(/-/g,''),ts:Date.now(),iv:b64(iv)};
+ const q={action:'secure',v:1,kid:k.kid,rid:crypto.randomUUID().replace(/-/g,''),ts:Date.now()+k.offset,iv:b64(iv)};
  try{
   const payload=utf8.encode(JSON.stringify(body));
   if(payload.length>2000000)throw Error('Request is too large. Reduce the batch or image size.');
@@ -39,6 +39,11 @@ export async function secureRequest(url,body,signal){
   material.fill(0);
   q.ct=b64(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad('req',q),tagLength:128},req,payload));
   const envelope=await post(url,q,signal);
+  if(envelope?.ok===false&&!envelope.ct&&['KEY_CHANGED','CLOCK_SKEW'].includes(envelope.code)){
+   if(key===k)key=null;
+   if(!recovered&&['login','session'].includes(body.action))return secureRequest(url,body,signal,true);
+   throw Error('Secure connection changed. Check automatic date and time, then reopen the portal.');
+  }
   if(envelope?.ok===false&&envelope.code==='TRANSPORT_BUSY'&&!envelope.ct)throw Error('Server busy. Try again shortly.');
   if(envelope?.v!==1||envelope.kid!==q.kid||envelope.rid!==q.rid||envelope.ts!==q.ts){if(key===k)key=null;throw Error('Secure response rejected. Reload or retry manually.');}
   const responseIv=iv.slice();responseIv[0]^=128;

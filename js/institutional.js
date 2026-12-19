@@ -1,9 +1,9 @@
-import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.15.0';
+import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.17.0';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=3.13.0';
-import {api} from './api.js?v=3.15.0';
-import {platformCall} from './web.js?v=3.15.0';
+import {api} from './api.js?v=3.17.0';
+import {platformCall} from './web.js?v=3.17.0';
 import {schoolDate} from './intelligence.js?v=3.10';
-import {matchesText} from './organization.js?v=3.15.0';
+import {matchesText} from './organization.js?v=3.17.0';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
@@ -215,6 +215,7 @@ async function operations(){
 
 async function developer(){
  const root=host('developer');root.replaceChildren(N('p','Developer has full administrative powers. Only published modules are visible to ordinary users; the Developer can configure and preview unpublished modules.'));
+ securityControls(root);
  const setup=N('details','','ins-card'),summaryBrand=N('summary','Institution branding & delivery'),identityHost=N('div');setup.append(summaryBrand,identityHost);root.append(setup);
  let identityLoaded=false,identityLoading=false;
  setup.addEventListener('toggle',async()=>{if(!setup.open||identityLoaded||identityLoading)return;identityLoading=true;identityHost.replaceChildren(N('p','Loading institution settings…'));try{identityHost.replaceChildren(...await brandingPanel());identityLoaded=true;}catch(e){identityHost.replaceChildren(N('p',e.message),btn('Retry loading branding',()=>{setup.open=false;setTimeout(()=>{setup.open=true;},0);},'ghost'));}finally{identityLoading=false;}});
@@ -237,11 +238,11 @@ async function permissions(){
  const targetAdmin=()=>data.users.find(p=>p.id===person.v())?.role==='ADMIN';
  function syncControls(){
    const loaded=!!person.v()&&loadedUser===person.v();methodBox.hidden=!loaded;singleBox.hidden=!loaded||method.v()!=='single';optionsBox.hidden=singleBox.hidden||!module.v();if(quick)quick.root.hidden=!loaded||method.v()!=='quick';
-   const m=data.modules.find(x=>x.id===module.v()),r=ready(),tv=m?.id==='tv_display',report=m?.id==='reports',configurable=report||m?.isNew;
+   const m=data.modules.find(x=>x.id===module.v()),r=ready(),tv=m?.id==='tv_display',report=m?.id==='reports',configurable=report||m?.isNew&&m.id!=='live';
    for(const o of scope.e.options)if(['all_classes','selected_classes'].includes(o.value))o.hidden=o.disabled=!report;
-   module.e.disabled=!loaded||saving;method.e.disabled=level.e.disabled=saving;enabled.e.disabled=!r;scope.l.hidden=!enabled.v()||targetAdmin()||!configurable;actionMode.l.hidden=!enabled.v()||tv;customActions.hidden=!enabled.v()||tv||actionMode.v()!=='custom';scope.e.disabled=!r||targetAdmin()||!configurable;dedicated.l.hidden=!tv||targetAdmin();dedicated.e.disabled=!r||targetAdmin();target.l.hidden=!enabled.v()||targetAdmin()||scope.v()!=='selected'||!configurable;target.disable(!r);reportClass.l.hidden=!enabled.v()||targetAdmin()||!report||scope.v()!=='selected_classes';reportClass.disable(!r);
+   module.e.disabled=!loaded||saving;method.e.disabled=level.e.disabled=saving;enabled.e.disabled=!r;scope.l.hidden=!enabled.v()||targetAdmin()||!configurable;actionMode.l.hidden=!enabled.v()||tv||m?.id==='live';customActions.hidden=!enabled.v()||tv||actionMode.v()!=='custom';scope.e.disabled=!r||targetAdmin()||!configurable;dedicated.l.hidden=!tv||targetAdmin();dedicated.e.disabled=!r||targetAdmin();target.l.hidden=!enabled.v()||targetAdmin()||scope.v()!=='selected'||!configurable;target.disable(!r);reportClass.l.hidden=!enabled.v()||targetAdmin()||!report||scope.v()!=='selected_classes';reportClass.disable(!r);
    for(const [a,f] of actions)f.e.disabled=!r||!m?.actions?.includes(a)||tv&&a!=='view'||!targetAdmin()&&m?.isNew&&readOnly.includes(m.id)&&!['view','print','export'].includes(a);
-   save.hidden=optionsBox.hidden||!can('permissions','settings');save.disabled=!can('permissions','settings')||!r||!access.developer&&!m?.released&&enabled.v();advice.textContent=tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. New TV grants default to Institution-wide for all classes and attendance totals. Existing restricted scopes are preserved; choose Institution-wide for the full school.':m&&!m.released?'Unpublished. Grants are saved but users cannot use it until publication.':!r?'Choose a registered user and module.':m?.parents?.length?'Required main modules: '+m.parents.map(p=>p.name).join(', ')+'. Use quick view grants to include them.':report?'Reports only show authorized people and classes. View and Print are separate permissions.':'Checked actions are granted only within the chosen scope.';
+   save.hidden=optionsBox.hidden||!can('permissions','settings');save.disabled=!can('permissions','settings')||!r||!access.developer&&!m?.released&&enabled.v();advice.textContent=m?.id==='admission_call'?'Teachers need Finalize, Admission Create, student admission permission and assigned classes. Otherwise an administrator reviews.':m?.id==='payslip'?'Enable My Salary with Own scope first. View opens finalized slips. Print is separate.':tv?'Display-only accounts open the TV dashboard automatically. Other school modules remain blocked, even if TV access is disabled. Clear Display-only account deliberately to restore ordinary permissions. New TV grants default to Institution-wide for all classes and attendance totals. Existing restricted scopes are preserved; choose Institution-wide for the full school.':m&&!m.released?'Unpublished. Grants are saved but users cannot use it until publication.':!r?'Choose a registered user and module.':m?.parents?.length?'Required main modules: '+m.parents.map(p=>p.name).join(', ')+'. Use quick view grants to include them.':report?'Reports only show authorized people and classes. View and Print are separate permissions.':'Checked actions are granted only within the chosen scope.';
  }
  function update(){
    groupedOptions(module.e,data.modules.filter(x=>(!x.adminOnly||targetAdmin())&&moduleLevel(x)===level.v()));
@@ -275,15 +276,16 @@ async function permissions(){
  let timer;search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(refreshPeople,120);};roles.e.onchange=accountStatus.e.onchange=refreshPeople;person.e.onchange=loadUser;module.e.onchange=update;level.e.onchange=()=>{module.e.value='';update();};method.e.onchange=syncControls;scope.e.onchange=syncControls;enabled.e.onchange=syncControls;actionMode.e.onchange=()=>{if(actionMode.v()!=='custom')for(const [a,f] of actions)f.e.checked=a==='view'||actionMode.v()==='print'&&a==='print'&&!f.e.disabled;syncControls();};refreshPeople();update();if(can('permissions','settings'))c.append(save);
  const original=N('details','','ins-card');original.append(N('summary','Advanced / legacy action permissions'));if(can('permissions','settings')&&['attendance','admission','students','cards','reports','classes'].some(allowed))original.append(btn('Configure available action permissions',()=>{$('m-perms').showModal();},'ghost'));if(allowed('exam')&&allowed('exam_permissions'))original.append(btn('Exam permission settings',()=>{dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'}));},'ghost'));root.append(c);if(can('permissions','settings')){quick=quickPermissionPanel(data,()=>loadedUser===person.v()?person.v():'',async(result,id)=>{if(id&&person.v()===id){grants=result?.grants||await call('grantGet',{userId:id});if(person.v()===id){update();quick.setUser(id,grants);status('permissions','Selected permissions updated.');}}});quick.root.hidden=true;root.append(quick.root);}if(original.querySelector('button'))root.append(original);status('permissions','Choose a user and module');
 }
-function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],['Assigned monthly salary',money(c?.monthlySalary??f?.summary?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Pending attendance / verification',c?.pending??0]];}
+function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],(f?.summary??c)?.dailyRate!=null?['Daily rate',money((f?.summary??c).dailyRate)]:['Assigned monthly salary',money(f?.summary?.monthlySalary??c?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],...(f?[['Bonus',money(f.bonus)],['Arrears',money(f.arrears)],['Advance adjustment',money(f.advance)],['Extra deduction',money(f.extraDeduction)]]:[]),['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Pending attendance / verification',c?.pending??0]];}
 async function salaryView(root,mode,personList=[]){
  const c=section(mode==='payroll'?'Payroll overview & finalization':'My Salary & Salary History'),month=field('Salary month','month',monthNow()),date=field('Earned up to (optional)','date'),person=personList.length?chooser('Employee',personList):null,detail=N('div'),version=field('Finalized version (optional)','select','',[['','Latest version']]);if(person)person.e.value=personList.some(x=>x.id===uid)?uid:personList.length===1?personList[0].id:'';
  fields(c,person?[person,month,date,version]:[month,date,version]);month.e.onchange=()=>version.e.replaceChildren(uiOption('Latest version',''));if(person)person.e.onchange=()=>version.e.replaceChildren(uiOption('Latest version',''));
  let current=null;
- const load=async()=>{if(person&&!person.v())throw Error('Choose an authorized employee');const body={month:month.v(),asOf:date.v()||undefined,version:version.v()||undefined,...person?{userId:person.v()}:{}};current=await call(mode==='payroll'?'payrollDetail':'salary',body);const vkeep=version.v();version.e.replaceChildren(uiOption('Latest version',''),...current.history.filter(x=>x.month===month.v()).map(x=>new Option('Version '+x.version,String(x.version))));version.e.value=vkeep;detail.replaceChildren(table(['Salary details','Value'],salaryRows(current)));if(current.calculation?.missing.length)detail.append(table(['Date','Pending verification'],current.calculation.missing.map(x=>[x.date,x.reason])));if(current.history.length)detail.append(table(['Month','Net','Paid','Version'],current.history.map(x=>[x.month,money(x.net),money(x.paid),x.version])));if(current.final&&can(mode==='payroll'?'payroll':'salary','print'))detail.append(btn('Print finalized salary slip',async()=>{const data=await call(mode==='payroll'?'payrollPrint':'salaryPrint',body);await printDoc('Salary slip',data.school,salaryRows(data));}));if(mode==='payroll'&&admin()&&can('payroll','finalize')&&!version.v())adminPayActions(detail,current,load);};
+ const load=async()=>{if(person&&!person.v())throw Error('Choose an authorized employee');const body={month:month.v(),asOf:date.v()||undefined,version:version.v()||undefined,...person?{userId:person.v()}:{}};current=await call(mode==='payroll'?'payrollDetail':'salary',body);const vkeep=version.v();version.e.replaceChildren(uiOption('Latest version',''),...current.history.filter(x=>x.month===month.v()).map(x=>new Option('Version '+x.version,String(x.version))));version.e.value=vkeep;detail.replaceChildren(table(['Salary details','Value'],salaryRows(current)));if(current.calculation?.missing.length)detail.append(table(['Date','Pending verification'],current.calculation.missing.map(x=>[x.date,x.reason])));if(current.history.length)detail.append(table(['Month','Net','Paid','Version'],current.history.map(x=>[x.month,money(x.net),money(x.paid),x.version])));if(current.final&&(admin()||can('payslip','print'))&&can(mode==='payroll'?'payroll':'salary','print'))detail.append(btn('Print finalized salary slip',async()=>{const data=await call(mode==='payroll'?'payrollPrint':'salaryPrint',body);await printDoc('Salary slip',data.school,salaryRows(data));}));if(mode==='payroll'&&admin()&&can('payroll','finalize')&&!version.v())adminPayActions(detail,current,load);};
  c.append(btn('Load salary',load),detail);
  if(mode==='payroll'&&admin()){const list=N('div');c.append(btn('View monthly payroll list',async()=>{const d=await call('payrollOverview',{month:month.v()});list.replaceChildren(table(['Employee','Status','Net / estimate','Paid','Pending','Open'],d.data.map(x=>[x.person.name,x.status,money(x.net),money(x.paid),x.pending,btn('Open',async()=>{person.e.value=x.person.id;await load();},'ghost')])),N('p',d.data.length+' of '+d.total+' employees shown.'));}),list);}
  root.append(c);
+ if(mode==='salary'&&!admin()&&(!person||person.v()===uid)){try{await load();}catch(e){detail.textContent=e.message;}}
 }
 function adminPayActions(root,d,reload){
  const f=d.final,c=section(f?'Finalized payroll · authorized revision / payment':'Finalize payroll'),reason=field('Reason','text'),bonus=field('Bonus','number',0),arrears=field('Arrears','number',0),advance=field('Advance adjustment','number',0),extra=field('Authorized extra deduction','number',0);fields(c,[reason,bonus,arrears,advance,extra]);
@@ -292,9 +294,9 @@ function adminPayActions(root,d,reload){
  root.append(c);
 }
 async function payrollConfig(root,data){
- const c=section('Payroll policies'),name=field('Policy name'),method=field('Calculation method','select','working',['working','calendar','fixed']),effective=field('Effective date','date',schoolDate().slice(0,7)+'-01'),fixed=field('Fixed payable days','number',30),half=field('Half-day payable fraction','number',0.5),hours=field('Required working hours','number',8.5),leave=field('Recorded Leave paid','checkbox',true),comp=field('Comp-off paid','checkbox',true),off=field('Holiday / week off paid (calendar/fixed)','checkbox',true),late=field('Late deduction per day','number',0),ot=field('Overtime hourly rate','number',0);
- fields(c,[name,method,effective,fixed,half,hours,leave,comp,off,late,ot]);c.append(btn('Save new policy version',async()=>{await call('policySave',{name:name.v(),method:method.v(),effective:effective.v(),fixedDays:fixed.v(),halfFraction:half.v(),requiredHours:hours.v(),leavePaid:leave.v(),compPaid:comp.v(),offPaid:off.v(),lateDeduction:late.v(),overtimeRate:ot.v()});await employee();}));
- const s=section('Effective-dated salary structure'),person=chooser('Employee',data.people),policy=field('Payroll policy','select','',[['','Choose payroll policy'],...data.policies.map(p=>[p.id,p.name+' · '+p.effective])]),date=field('Effective date','date',schoolDate().slice(0,7)+'-01'),basic=field('Monthly basic salary','number',0),allowance=field('Monthly allowances','number',0),deduction=field('Monthly fixed deductions','number',0);fields(s,[person,policy,date,basic,allowance,deduction]);s.append(btn('Save salary structure',async()=>{await call('structureSave',{userId:person.v(),policyId:policy.v(),effective:date.v(),basic:basic.v(),allowance:allowance.v(),fixedDeduction:deduction.v()});status('employee','Effective-dated structure saved');}));root.append(c,s);
+ const c=section('Payroll policies'),name=field('Policy name'),method=field('Calculation method','select','working',['working','calendar','fixed',['daily','Daily rate per payable day']]),effective=field('Effective date','date',schoolDate().slice(0,7)+'-01'),fixed=field('Fixed payable days','number',30),half=field('Half-day payable fraction','number',0.5),hours=field('Required working hours','number',8.5),leave=field('Recorded Leave paid','checkbox',true),comp=field('Comp-off paid','checkbox',true),off=field('Holiday / week off paid (calendar/fixed/daily)','checkbox',true),late=field('Late deduction per day','number',0),ot=field('Overtime hourly rate','number',0);
+ method.e.onchange=()=>{off.e.checked=method.v()!=="daily";fixed.l.hidden=method.v()!=="fixed";};method.e.onchange();fields(c,[name,method,effective,fixed,half,hours,leave,comp,off,late,ot]);c.append(N('p','For a daily rate, enter the amount for one payable day in the salary structure. Check paid leave and days off before saving.'));c.append(btn('Save new policy version',async()=>{await call('policySave',{name:name.v(),method:method.v(),effective:effective.v(),fixedDays:fixed.v(),halfFraction:half.v(),requiredHours:hours.v(),leavePaid:leave.v(),compPaid:comp.v(),offPaid:off.v(),lateDeduction:late.v(),overtimeRate:ot.v()});await employee();}));
+ const s=section('Effective-dated salary structure'),person=chooser('Employee',data.people),policy=field('Payroll policy','select','',[['','Choose payroll policy'],...data.policies.map(p=>[p.id,p.name+' · '+p.method+' · '+p.effective])]),date=field('Effective date','date',schoolDate().slice(0,7)+'-01'),basic=field('Monthly basic salary','number',0),allowance=field('Monthly allowances','number',0),deduction=field('Monthly fixed deductions','number',0);fields(s,[person,policy,date,basic,allowance,deduction]);policy.e.onchange=()=>{const daily=data.policies.find(x=>x.id===policy.v())?.method==='daily';[basic,allowance,deduction].forEach((f,i)=>{f.l.firstChild.textContent=(daily?'Daily ':'Monthly ')+['basic salary','allowances','deductions'][i];});};s.append(btn('Save salary structure',async()=>{await call('structureSave',{userId:person.v(),policyId:policy.v(),effective:date.v(),basic:basic.v(),allowance:allowance.v(),fixedDeduction:deduction.v()});status('employee','Effective-dated structure saved');}));root.append(c,s);
 }
 async function resignation(root){
  const c=section('Resignation Application'),date=field('Application date','date',schoolDate()),last=field('Proposed last working date','date',schoolDate()),why=field('Reason','textarea'),message=field('Additional message (optional)','textarea');fields(c,[date,last,why,message]);c.append(N('p','Private document only. It is not submitted to the school and does not change your employment status.','ins-note'),btn('Preview resignation',async()=>{if(!why.v().trim()||last.v()<date.v())throw Error('Enter reason and valid dates');const d=await call('resignation'),rows=[['Date',date.v()],['To','The Principal, '+d.school.name],['Subject','Resignation application'],['Employee',d.person.name+' ('+d.person.id+')'],['Designation / department',d.person.role+' / '+d.person.department],['Proposed last working date',last.v()],['Application','Respected Sir/Madam,\nI hereby submit my resignation for the following reason: '+why.v()+'\n'+message.v()+'\nKindly accept my resignation with effect from the proposed last working date.\nYours faithfully,\n'+d.person.name]];
@@ -313,18 +315,98 @@ async function performance(root){
  if(admin()&&can('performance','settings')){const p=section('Role-based evaluation policy'),roleField=field('Role','select','TEACHER',['TEACHER','EMPLOYEE','PRINCIPAL','VICE_PRINCIPAL','HR','ACCOUNTANT','LIBRARIAN','TRANSPORT','SECURITY','RECEPTIONIST','AUDITOR']),effective=field('Effective month start','date',monthNow()+'-01'),hours=field('Required hours','number',8.5),coverage=field('Minimum measured coverage (%)','number',70),weights=Object.entries({attendance:15,punctuality:10,hours:10,work:20,data:15,accuracy:10,role:10,improvement:10}).map(([k,v])=>[k,field(k+' points','number',v)]);fields(p,[roleField,effective,hours,coverage,...weights.map(x=>x[1])]);p.append(btn('Save scoring policy',async()=>{await call('performancePolicy',{role:roleField.v(),effective:effective.v(),requiredHours:hours.v(),minCoverage:coverage.v(),weights:Object.fromEntries(weights.map(([k,f])=>[k,f.v()]))});status('employee','Scoring policy saved. No individual points were entered.');}));c.append(p);}root.append(c);
 }
 async function employee(){
- const root=host('employee');root.replaceChildren();if(admin()&&can('payroll','settings')){const d=await call('payrollConfig');await salaryView(root,'payroll',d.people);await payrollConfig(root,d);}
+ const root=host('employee');root.replaceChildren();if(allowed('payslip')&&!admin())root.append(btn('My payslips',slipPicker));if(admin()&&can('payroll','settings')){const d=await call('payrollConfig');await salaryView(root,'payroll',d.people);await payrollConfig(root,d);}
  else if(allowed('payroll'))await salaryView(root,'payroll',await call('payrollTargets'));if(allowed('salary'))await salaryView(root,'salary',await call('salaryTargets'));if(!admin()&&allowed('resignation'))await resignation(root);if(allowed('tasks'))await responsibilities(root);if(allowed('performance'))await performance(root);
  status('employee','Choose an authorized employee service');
 }
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
-async function mail(){const mod=await import('./email.js?v=3.15.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
-const routes={analytics,developer,permissions,employee,mail,operations};
+async function mail(){const mod=await import('./email.js?v=3.17.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
+function live(){
+ if(!allowed('live'))throw Error('Live stream permission required');
+ status('live','Opens an external website.');
+ host('live').replaceChildren(btn('Open Live stream',async()=>{const r=await call('liveOpen');if(r.url!=='https://rahul-maskare.github.io/live/#admin')throw Error('Invalid broadcast link');location.assign(r.url);}));
+}
+function securityControls(root){
+ const v=access.security;if(!v)return;
+ const box=section('Security & screen privacy'),screen=field('Block Android screen capture and discourage Print Screen on web','checkbox',v.screen),
+ inspect=field('Restrict Android Developer Options and browser inspection shortcuts','checkbox',v.inspect),
+ privacy=field('Conceal portal when tab is hidden','checkbox',v.privacy);
+ fields(box,[screen,inspect,privacy]);
+ box.append(N('p','Browser controls cannot block operating system screenshots or developer tools. Android WebView debugging stays off.'),
+ btn('Save protections',async()=>{
+  if(!confirm('Apply these protections to all accounts on next sync?'))return;
+  access.security=await call('protectionSave',{screen:screen.v(),inspect:inspect.v(),privacy:privacy.v(),confirm:true});
+  conceal();status('developer','Protection settings saved');
+ }));root.append(box);
+}
+function conceal(){document.documentElement.classList.toggle('portal-concealed',!!access.security?.privacy&&document.hidden);}
+document.addEventListener('visibilitychange',conceal);
+document.addEventListener('contextmenu',e=>{if(access.security?.inspect&&!e.target.closest('input,textarea,[contenteditable]'))e.preventDefault();});
+document.addEventListener('keydown',e=>{
+ if(access.security?.screen&&e.key==='PrintScreen'){
+  e.preventDefault();document.documentElement.classList.add('portal-concealed');setTimeout(conceal,900);
+ }
+ if(access.security?.inspect&&(e.key==='F12'||(e.ctrlKey||e.metaKey)&&((e.shiftKey||e.altKey)&&['i','c','j'].includes(e.key.toLowerCase())||e.key.toLowerCase()==='u')))e.preventDefault();});
+async function desk(){
+ const d=await call('desk'),root=host('desk');root.replaceChildren();
+ const titles={admission_call:'Admission call & student registration',public_results:'Published results',notices:'Announcement'};
+ if(d.publish.length){
+  const c=section('Publish on the login screen'),kind=field('Type','select',d.publish[0],d.publish.map(k=>[k,titles[k]])),title=field('Title'),message=field('Message','textarea'),placement=field('Show as','select','banner',[['banner','Banner'],['popup','Popup'],['both','Both']]),from=field('From','date',schoolDate()),until=field('Through','date',schoolDate()),list=N('div');
+  fields(c,[kind,title,message,placement,from,until]);let choices=[];
+  function change(){
+   list.replaceChildren();choices=[];if(kind.v()==='notices')return;
+   const results=kind.v()==='public_results';
+   const items=results?d.results.map(o=>[o.key,o.className+' · '+o.label]):d.classes.map(x=>[x,x]);
+   if(!items.length){list.append(N('p',results?'Publish completed results under Exam Management first.':'Register a class first.'));return;}
+   const all=field('Select all','checkbox');list.append(all.l);
+   for(const [id,label] of items){const box=field(label,'checkbox');choices.push({id,box});list.append(box.l);box.e.onchange=()=>{all.e.checked=choices.every(x=>x.box.v());};}
+   all.e.onchange=()=>choices.forEach(x=>x.box.e.checked=all.v());
+  }
+  kind.e.onchange=change;change();c.append(list,btn('Publish',async()=>{
+   if(!confirm('Display this notice publicly on the selected dates?'))return;
+   await call('postNotice',{kind:kind.v(),title:title.v(),message:message.v(),start:from.v(),end:until.v(),placement:placement.v(),choices:choices.filter(x=>x.box.v()).map(x=>x.id)});await desk();
+  }));root.append(c);
+  if(d.notices.length)root.append(table(['Notice','From','Through','Action'],d.notices.map(n=>[n.title,n.start,n.end,btn('Close notice',async()=>{if(confirm('Remove this public notice?')){await call('closeNotice',{id:n.id});await desk();}},'ghost')])));
+ }
+ if(allowed('admission_call')){
+  const c=section('Admission call & student registration');
+  const reg=$('admissionTile');if(reg&&!reg.hidden&&allowed('admission'))c.append(btn('Register student',()=>reg.click(),'ghost'));
+  if(!d.requests.length)c.append(N('p','No applications assigned to you.'));
+  for(const r of d.requests)c.append(btn(r.cls+' · '+r.name+' · '+r.number,async()=>{
+   const detail=await call('applicationDetail',{id:r.id}),area=N('div'),feedback=N('p');
+   area.append(table(['Application','Details'],Object.entries(detail)),feedback,btn('Approve & enroll',async()=>{
+    if(!confirm('Enroll this student now and assign roll and enrollment numbers?'))return;
+    let result;try{result=await call('approveApplication',{id:r.id,confirm:true});}catch(e){feedback.textContent=e.message;return;}
+    const {school,...record}=result,rows=Object.entries(record);
+    area.replaceChildren(N('h3','Enrolled · Admission card'),table(['Field','Details'],rows),btn('Print admission card',()=>printDoc('Admission card',school,rows)));
+    window.dispatchEvent(new CustomEvent('admissionapproved'));await desk();
+   }));modal('Review admission',area);
+  },'ghost'));root.append(c);
+ }
+ status('desk','Only active notices appear publicly.');
+}
+function slipPicker(){
+ const box=N('div'),body=N('div');box.append(body);modal('My payslips',box);
+ call('mySlips').then(months=>{
+  if(!months.length){body.append(N('p','No finalized payslips yet.'));return;}
+  const m=field('Salary month','select',months[0],months),result=N('div');body.append(m.l,result);let seq=0;
+  async function load(){const ticket=++seq,month=m.v();result.replaceChildren(N('p','Loading…'));
+   try{const d=await call('mySlip',{month});if(ticket!==seq||!allowed('payslip'))return;
+    result.replaceChildren(table(['Salary details','Value'],salaryRows(d)));
+    if(can('payslip','print'))result.append(btn('Print payslip',async()=>{try{const slip=await call('mySlip',{month,print:true});await printDoc('Salary slip',slip.school,salaryRows(slip));}catch(e){result.append(N('p',e.message));}}));
+   }catch(e){if(seq===ticket)result.textContent=e.message;}
+  }m.e.onchange=load;load();
+ }).catch(e=>body.textContent=e.message);
+}
+
+const routes={desk,live,analytics,developer,permissions,employee,mail,operations};
 async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;status(tab,'Loading…');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
- const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};role=e.detail.role;uid=e.detail.userId;if(old!==JSON.stringify(access)||previousUid!==uid){accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
- const report=$('insReportLinks');report.replaceChildren();if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
+ const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
+ const report=$('insReportLinks');report.replaceChildren();
+ if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
+  if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));
  if(admin()&&allowed('performance')&&!recognitionLoaded){recognitionLoaded=true;const home=$('insHomeRecognition'),epoch=accessEpoch;home.hidden=false;let pending=false,started=false;
  const valid=()=>epoch===accessEpoch&&admin()&&allowed('performance');
