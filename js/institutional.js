@@ -206,7 +206,8 @@ function developerHome(){
  async function choose(key){const nonce=++version;setMode(key);if(key==='developer'){landing();return;}view.replaceChildren(N('p','Loading registered accounts…'));try{const d=await loadOverview();if(!d||nonce!==version||!alive())return;const people=d.accounts.filter(p=>key==='admin'?p.role==='ADMIN':key==='teacher'?p.role==='TEACHER':!['ADMIN','TEACHER'].includes(p.role));const pick=chooser('Preview account',people),result=N('div');view.replaceChildren(N('p','Read-only access preview. No account switch, password or private student/salary records are loaded.'),pick.l,result);let request=0;
   pick.e.onchange=async()=>{const id=pick.v(),r=++request;result.replaceChildren();if(!id)return;result.append(N('p','Checking current permissions…'));try{const p=await api('institution',{op:'developerPreview',userId:id},{fresh:true,silent:true});if(r!==request||nonce!==version||!alive())return;result.replaceChildren(N('h4',p.person.name+' · '+p.person.role),N('p',(p.person.active?'Active account':'Inactive account')+' · '+(p.displayOnly?'Dedicated TV display':'Standard portal')),N('p','Last authenticated session activity: '+(p.recentActivity||'Not observed in the last 10 minutes')+' · Last recorded successful login: '+(p.lastLogin||'Not in recent log')));const tabs=p.person.active?Object.entries(allowedTabs(p.person.role,p.navigationInputs||{})).filter(([,v])=>v).map(([k])=>TAB_LABELS[k]):[];result.append(N('h4','Visible portal destinations'),N('p',tabs.join(' · ')||'No accessible destinations'));const group=new Map();for(const m of p.modules){if(!group.has(m.category))group.set(m.category,[]);group.get(m.category).push(m);}for(const [name,items] of group){result.append(N('h4',name),table(['Module','Permitted actions','Scope'],items.map(m=>[m.name,m.actions.join(', '),m.scope])));}if(!p.modules.length)result.append(N('p','No accessible published modules.'));result.append(btn('Manage permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'));}catch(e){if(r===request)result.replaceChildren(N('p',e.message));}};
   }catch(e){if(nonce===version)view.replaceChildren(N('p',e.message),btn('Retry',()=>choose(key),'ghost'));}}
- root.replaceChildren(N('h3','Developer workspace'),modes,view);landing();
+ const switchLogin=btn('Switch login',()=>{if(alive()&&confirm('Sign out and log in with another authorized account?'))$('logout').click()},'ghost')
+ root.replaceChildren(N('h3','Developer workspace'),modes,view,switchLogin);landing();
 }
 function workTools318(root,tools){
  if(!tools?.length)return;
@@ -221,6 +222,20 @@ function workTools318(root,tools){
    const d=await call('arrivalList');if(ticket!==seq)return;out.replaceChildren();
    out.append(N('p','The cutoff minute counts as on time. Later staff check-ins earn ½ day after checkout. A student rule overrides a class rule. Existing days are unchanged.'));
    if(can(k,'settings')){
+    const shiftBox=N('details','','ins-card')
+    shiftBox.append(N('summary','Schedule a school shift'),N('p','Create a separate schedule for each group. Times are local to the school. A later shift can start after the previous schedule ends.'))
+    const name=field('Shift name'),opens=field('Check-in opens','time','07:30'),begin=field('Starts at','time','08:00'),grace=field('Grace minutes','number',10),half=field('Full day through','time','09:00'),finish=field('Shift ends','time','14:00'),lock=field('Require checkout at or after shift end','checkbox'),since=field('Effective from','date',d.today),until=field('Last day (optional)','date'),find=field('Find staff','search')
+    since.e.min=d.today;grace.e.max=180
+    fields(shiftBox,[name,opens,begin,grace,half,finish,lock,since,until,find])
+    const roster=N('div','','shift-roster'),people=d.targets.staff.map(([id,label])=>{const box=field(label,'checkbox');roster.append(box.l);return {id,label,box}})
+    find.e.oninput=()=>people.forEach(p=>p.box.l.hidden=!matchesText(find.v(),p.label,p.id))
+    shiftBox.append(roster,btn('Assign shift',async()=>{
+     const targets=people.filter(p=>p.box.v()).map(p=>p.id)
+     if(!targets.length||!name.v().trim())throw Error('Name the shift and select staff')
+     if(!confirm('Assign '+name.v()+' to '+targets.length+' staff? Check-ins after '+half.v()+' earn half-day credit.'))return
+     await call('arrivalSave',{kind:'staff',target:targets[0],targets,shift:{name:name.v(),open:opens.v(),begin:begin.v(),finish:finish.v(),grace:grace.v(),lock:lock.v()},cutoff:half.v(),start:since.v(),end:until.v(),confirm:true});await open()
+    }))
+    out.append(shiftBox,N('h4','Individual or class cutoff'))
     const kind=field('Applies to','select','staff',[['staff','Teacher or employee'],['class','Whole class'],['student','Individual student']]),search=field('Find name, class or ID','search'),who=field('Choose target','select'),cutoff=field('Full day through','time','09:00'),start=field('Starts','date',d.today),end=field('Through (optional)','date');
     start.e.min=d.today;
     function populate(){
@@ -237,7 +252,7 @@ function workTools318(root,tools){
    }
    out.append(N('h3','Active and upcoming'));
    if(!d.rules.length)out.append(N('p','No current rules.'));
-   else out.append(table(['Target','Full day through','Dates','Action'],d.rules.map(r=>[d.targets[r.kind].find(a=>a[0]===r.target)?.[1]||r.target,r.cutoff,r.start+' — '+(r.end||'ongoing'),can(k,'settings')?btn('Stop',async()=>{if(confirm('Stop for future entries? Saved attendance stays unchanged.')){await call('arrivalStop',{id:r.id,confirm:true});await open();}},'danger'):'Read only'])));
+   else out.append(table(['Target','Full day through','Dates','Action'],d.rules.map(r=>[(r.shift?r.shift.name+' · '+r.shift.open+' / '+r.shift.begin+'–'+r.shift.finish+' · '+r.shift.grace+' min grace'+(r.shift.lock?' · strict checkout':'')+' · ':'')+(r.targets||[r.target]).map(id=>d.targets[r.kind].find(a=>a[0]===id)?.[1]||id).join(', '),r.cutoff,r.start+' — '+(r.end||'ongoing'),can(k,'settings')?btn('Stop',async()=>{if(confirm('Stop for future entries? Saved attendance stays unchanged.')){await call('arrivalStop',{id:r.id,confirm:true});await open();}},'danger'):'Read only'])));
    return;
   }
   const date=field('Date','date',schoolDate()),month=field('Salary month','month',monthNow()),search=field('Filter results','search'),view=field('Review status','select','open',[['open','Needs review'],['checked','Reviewed']]),results=N('div');
@@ -280,7 +295,7 @@ async function operations(){
 }
 
 async function studioTools(){
- const {studio319}=await import('./studio.js?v=3.20.3');
+ const {studio319}=await import('./studio.js?v=3.20.4');
  return studio319({N,field,fields,btn,section,table,call,can,allowed,status,host,modal,printDoc,schoolDate,money,access,refresh:developer,uid,platformCall});
 }
 async function studio(){
@@ -434,20 +449,27 @@ async function desk(){
  const d=await call('desk'),root=host('desk');root.replaceChildren();
  const titles={admission_call:'Admission call & student admission',public_results:'Published results',notices:'Announcement'};
  if(d.publish.length){
-  const c=section('Publish on the login screen'),kind=field('Type','select',d.publish[0],d.publish.map(k=>[k,titles[k]])),title=field('Title'),message=field('Message','textarea'),placement=field('Show as','select','banner',[['banner','Banner'],['popup','Popup'],['both','Both']]),from=field('From','date',schoolDate()),until=field('Through','date',schoolDate()),list=N('div');
+  const c=section('Publish on the website and login screen'),kind=field('Type','select',d.publish[0],d.publish.map(k=>[k,titles[k]])),title=field('Title'),message=field('Message','textarea'),placement=field('Show as','select','banner',[['banner','Banner'],['popup','Popup'],['both','Both']]),from=field('From','date',schoolDate()),until=field('Through','date',schoolDate()),list=N('div');
   fields(c,[kind,title,message,placement,from,until]);let choices=[];
   function change(){
    list.replaceChildren();choices=[];if(kind.v()==='notices')return;
    const results=kind.v()==='public_results';
+   if(!results)list.append(N('p','For website applications, enable Admissions and open the same classes in Public Website Manager. Choose a reviewer for each class or leave automatic routing on.'))
    const items=results?d.results.map(o=>[o.key,o.className+' · '+o.label]):d.classes.map(x=>[x,x]);
    if(!items.length){list.append(N('p',results?'Publish completed results under Exam Management first.':'Register a class first.'));return;}
    const all=field('Select all','checkbox');list.append(all.l);
-   for(const [id,label] of items){const box=field(label,'checkbox');choices.push({id,box});list.append(box.l);box.e.onchange=()=>{all.e.checked=choices.every(x=>x.box.v());};}
-   all.e.onchange=()=>choices.forEach(x=>x.box.e.checked=all.v());
+   for(const [id,label] of items){
+    const box=field(label,'checkbox'),people=(d.reviewers||[]).find(r=>r[0]===id)?.[1]||[]
+    const owner=field('Reviewer · '+label,'select','',[['','Automatic assignment or Admin'],...people])
+    choices.push({id,box,owner});list.append(box.l);owner.l.hidden=true
+    if(!results)list.append(owner.l)
+    box.e.onchange=()=>{owner.l.hidden=!box.v();all.e.checked=choices.every(x=>x.box.v())}
+   }
+   all.e.onchange=()=>choices.forEach(x=>{x.box.e.checked=all.v();x.owner.l.hidden=!all.v()});
   }
   kind.e.onchange=change;change();c.append(list,btn('Publish',async()=>{
    if(!confirm('Display this notice publicly on the selected dates?'))return;
-   await call('postNotice',{kind:kind.v(),title:title.v(),message:message.v(),start:from.v(),end:until.v(),placement:placement.v(),choices:choices.filter(x=>x.box.v()).map(x=>x.id)});await desk();
+   await call('postNotice',{kind:kind.v(),title:title.v(),message:message.v(),start:from.v(),end:until.v(),placement:placement.v(),reviewers:choices.filter(x=>x.box.v()).map(x=>[x.id,x.owner.v()]),choices:choices.filter(x=>x.box.v()).map(x=>x.id)});await desk();
   }));root.append(c);
   if(d.notices.length)root.append(table(['Notice','From','Through','Action'],d.notices.map(n=>[n.title,n.start,n.end,btn('Close notice',async()=>{if(confirm('Remove this public notice?')){await call('closeNotice',{id:n.id});await desk();}},'ghost')])));
  }
@@ -483,7 +505,7 @@ async function desk(){
    }
    if(can('admission','print')&&(admin()||access.sensitiveAdmission))area.append(btn('Preview application',async()=>{
     try{
-     const data=await call('applicationPrint',{id:r.id,revision}),form=await import('./admission-form.js?v=3.20.0'),print=await import('./admission-print.js?v=3.20.0');
+     const data=await call('applicationPrint',{id:r.id,revision}),form=await import('./admission-form.js?v=3.20.4'),print=await import('./admission-print.js?v=3.20.4');
      form.preview(form.sheet('Admission form'),print.admissionHTML({...data.school,logoUrl:data.school.logoUrl||logoFor()},data.meta,data.student,''));
     }catch(e){feedback.textContent=e.message;}
    },'ghost'));

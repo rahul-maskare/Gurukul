@@ -25,7 +25,7 @@ function preview(d,html){
  const print=button('Print / Save PDF',()=>frame.contentWindow.print());print.disabled=true;
  frame.onload=()=>{print.disabled=false;};frame.srcdoc=html;d.append(print,frame);
 }
-export const family={name:"1. Student's Name",fatherName:"2. Father's Name",grandfatherName:"3. Grandfather's Name (Father's Father)",occupation:'4. Occupation',motherName:"5. Mother's Name",annualFamilyIncome:'6. Annual Family Income',dob:'7. Date of Birth (Numeric)',dobInWords:'Date of Birth (In Words)',category:'9. Category',caste:'8. Caste',motherTongue:'10. Mother Tongue',birthPlace:'11. Place of Birth',birthState:'12. State of Birth',nationality:'13. Nationality',childId:'14. Child ID (Samagra) No.',familyId:'Family ID (Samagra) No.',mobile:'15. Mobile No.',whatsappNo:'16. WhatsApp No.',bplAplCardNo:'17. BPL / APL Card No.',aadhaarNo:'18. Aadhaar No.',bankName:'19. Bank Name',ifscCode:'20. IFSC Code',bankAccountNo:'21. Bank Account No.',apaarId:'22. APAAR ID No.',studentPenId:'23. Student PEN ID No.'};
+export const family={name:"1. Student's Name",fatherName:"2. Father's Name",grandfatherName:"3. Grandfather's Name (Father's Father)",occupation:'4. Occupation',motherName:"5. Mother's Name",annualFamilyIncome:'6. Annual Family Income',dob:'7. Date of Birth (Numeric)',dobInWords:'Date of Birth (In Words)',category:'9. Category',caste:'8. Caste',motherTongue:'10. Mother Tongue',birthPlace:'11. Place of Birth',birthState:'12. State of Birth',nationality:'13. Nationality',childId:'14. Child ID (Samagra) No.',familyId:'Family ID (Samagra) No.',mobile:'15. Mobile No.',whatsappNo:'16. WhatsApp No.',bplAplCardNo:'17. BPL / APL Card No.',aadhaarNo:'18. Aadhaar No.',bankName:'19. Bank Name',ifscCode:'20. IFSC Code',bankAccountNo:'21. Bank Account No.',apaarId:'22. APAAR ID No.',studentPenId:'23. Student PEN ID No.',gender:'Gender / लिंग'};
 export const address={villageCity:'Village/City',post:'Post',houseNoLocality:'House No. & Locality',tehsil:'Tehsil',district:'District'};
 export const previous={marksObtained:'Marks Obtained',percentage:'Percentage (%)',schoolName:'Previous School Name'};
 function dobWords(iso){
@@ -40,13 +40,16 @@ async function photoData(file){
 }
 function application(d,n,o,request){
  const f=node('form'),groups={},cls=input(f,'Applying for · '+o.session,'select',true,o.choices);
- if(o.choices.length===1)cls.selectedIndex=1;
- const defaults={category:['General','OBC','SC','ST','Other'],motherTongue:['Hindi','Marathi','English','Gondi','Other'],nationality:['Indian','Other']};
+ cls.name='cls';if(o.choices.length===1)cls.selectedIndex=1;
+ const defaults={gender:['Female','Male','Other','Prefer not to say'],category:['General','OBC','SC','ST','Other'],motherTongue:['Hindi','Marathi','English','Gondi','Other'],nationality:['Indian','Other']};
  function group(title,key,fields){
   const g=node('div');g.className='ins-fields';g.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px';f.append(node('h3',title),g);
   const map=groups[key]={};
   for(const [k,label] of Object.entries(fields)){
-   const e=map[k]=input(g,label.replace(/^\d+\. /,''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',['name','fatherName','motherName','dob','mobile','childId'].includes(k),defaults[k]);
+   const config=o.fields?.find(x=>x.key===(k==='villageCity'&&key!=='currentAddress'?'':k))
+   if(config&&!config.enabled&&!['name','fatherName','motherName','dob','mobile','childId'].includes(k))continue
+   const e=map[k]=input(g,config?.label||label.replace(/^\d+\. /,''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',['name','fatherName','motherName','dob','mobile','childId'].includes(k),defaults[k]);
+   e.name=key?key+'.'+k:k;if(config?.required)e.required=true;
    if(k==='caste')e.setAttribute('list','communities');
    if(key)e.maxLength=80;
    const size={mobile:10,whatsappNo:10,childId:9,aadhaarNo:12,apaarId:12}[k];
@@ -57,10 +60,10 @@ function application(d,n,o,request){
  s.dob.onchange=()=>s.dobInWords.value=dobWords(s.dob.value);
  f.append(button('Use mobile for WhatsApp',()=>s.whatsappNo.value=s.mobile.value));
  const perm=group('Permanent address','permanentAddress',address),now=group('Current address','currentAddress',address);
- f.append(button('Copy permanent address',()=>{for(const k in perm)now[k].value=perm[k].value;}));
+ f.append(button('Copy permanent address',()=>{for(const k in perm)if(now[k]&&perm[k])now[k].value=perm[k].value;}));
  group('Previous examination','previousExam',previous);
- const photo=input(f,'Student photograph','file');photo.accept='image/png,image/jpeg';
- const consent=input(f,'I am authorized to submit this information for admission.','checkbox',true);
+ const pf=o.fields?.find(x=>x.key==='photo');const photo=input(f,pf?.label||'Student photograph','file',!!pf?.required&&!!pf?.enabled);if(pf&&!pf.enabled)photo.parentElement.hidden=true;photo.accept='image/png,image/jpeg';
+ const consent=input(f,o.consent||'I am authorized to submit this information for admission.','checkbox',true);
  const ref=crypto.randomUUID();f.oninput=()=>d.dataset.dirty='1';
  const save=button('Submit application',async()=>{
   if(!f.reportValidity())return;
@@ -70,9 +73,11 @@ function application(d,n,o,request){
   f.inert=true;d.dataset.saving='1';
   try{
    data.photo=await photoData(photo.files[0]);
+   if(o.fields&&data.photo.length>395000)throw Error('Choose a smaller photograph.')
    const receipt=await request('apply',data);
+   if(!receipt?.applicationNo)throw Error('Application was not confirmed. Please check with the school.')
    delete d.dataset.dirty;f.remove();d.append(node('h3','Application received · '+receipt.applicationNo),node('p','Awaiting school review. Print a copy before closing this window.'));
-   const show=async()=>{const mod=await import('./admission-print.js?v=3.20.0');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
+   const show=async()=>{const mod=await import('./admission-print.js?v=3.20.4');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
    const open=button('Prepare admission form',async()=>{await show();open.remove();});d.append(open);open.click();
   }finally{f.inert=false;delete d.dataset.saving;}
  });f.onsubmit=e=>{e.preventDefault();save.click();};f.append(save);d.append(f);

@@ -148,11 +148,19 @@ $('uxActivityOpen').onclick=()=>{if(isBusy()||currentAccess.home!==true)return;a
 $('uxActivityRefresh').onclick=()=>{if(!$('syncButton').disabled)$('syncButton').click();};
 $('uxActivityAction').onclick=()=>{if(isBusy()||$('smartCard').hidden||$('smartAction').hidden)return;$('m-ux-activity').close();if(currentSection!=='home')$('bottomNav').querySelector('[data-tab=home]').click();if(currentSection==='home')$('smartAction').click();};
 function collapseFab(){$('uxFabActions').hidden=true;$('uxFabToggle').setAttribute('aria-expanded','false');}
+let aiAccess=false
+addEventListener('institutionaccess',e=>{aiAccess=e.detail.permissions?.modules?.terminal===true;queueMicrotask(renderFab)})
 function renderFab(){
  const host=$('uxFabActions');collapseFab();host.replaceChildren();
  const ids=['admissionTile','studentManageTile','promotionTile','studentBulkTile'];
  const tools=currentSection==='home'?catalog.filter(c=>ids.includes(c.tile.id)&&available(c.tile)):currentSection==='office'?catalog.filter(c=>c.tile.closest('#admin')&&available(c.tile)):[];
- $('uxFab').hidden=tools.length<2||currentAccess.home!==true;
+ const ai=aiAccess&&currentAccess.studio===true&&['home','office'].includes(currentSection)
+ $('uxFab').hidden=(!ai&&tools.length<2)||currentAccess.home!==true
+ if(ai&&!$('uxFab').hidden){
+  const chat=document.createElement('button');chat.type='button';chat.className='liquid-row';chat.textContent='Gurukul AI'
+  chat.onclick=()=>{if(aiAccess&&currentAccess.studio&&!isBusy()){collapseFab();go('studio')}}
+  host.append(chat)
+ }
  if(!$('uxFab').hidden)host.append(...tools.map(finderButton));
 }
 $('uxFabToggle').onclick=()=>{if(isBusy())return;const open=$('uxFabActions').hidden;$('uxFabActions').hidden=!open;$('uxFabToggle').setAttribute('aria-expanded',String(open));};

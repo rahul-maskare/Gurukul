@@ -1,11 +1,11 @@
-import {request as sendRequest} from './connection.js';export function hydrate(formPage){
+import {request as sendRequest} from './connection.js';export function hydrate(formPage,site){
 'use strict'
 const settings=JSON.parse(document.getElementById('settings').textContent),L=settings.labels
 const el=(tag,t='')=>{const e=document.createElement(tag);e.textContent=t;return e}
 const viewer=document.querySelector('#viewer'),inside=viewer.querySelector('div')
 viewer.querySelector('button').onclick=()=>viewer.close()
 viewer.addEventListener('close',()=>inside.replaceChildren())
-function show(...nodes){inside.replaceChildren(...nodes);viewer.showModal()}
+function show(...nodes){viewer.classList.remove("notice324");inside.replaceChildren(...nodes);viewer.showModal()}
 const id=(parent,key)=>parent.querySelector('[data-id="'+key+'"]')
 let dirty=false
 document.addEventListener('input',()=>dirty=true)
@@ -23,13 +23,6 @@ document.addEventListener('click',async e=>{
   root.querySelectorAll('[data-command="'+command+'"]').forEach(a=>a.setAttribute('aria-pressed',String(a===b)))
  }
 })
-async function photo(file){
- if(!file?.size)return ''
- if(file.size>8000000||!/^image\/(jpeg|png|webp)$/.test(file.type))throw Error()
- const bmp=await createImageBitmap(file),c=el('canvas'),scale=Math.min(1,550/Math.max(bmp.width,bmp.height))
- c.width=bmp.width*scale;c.height=bmp.height*scale;c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close()
- return c.toDataURL('image/jpeg',.72)
-}
 function wire(form,path,read){
  const info=el('p'),request=crypto.randomUUID()
  info.setAttribute('role','status');form.append(info)
@@ -39,50 +32,66 @@ function wire(form,path,read){
   form.inert=true;info.textContent=L.wait
   try{
    const data=await read()
-   const value=await sendRequest(path==='admissions'?'apply':'pledge',{data:{revision:settings.revision,request,...data}})
+   const value=await sendRequest('pledge',{data:{revision:settings.revision,request,...data}})
    if(!value)throw Error()
-   if(path==='donations'){form.replaceChildren(el('p',L.pledged+' · '+value.id));return}
-   const print=el('button',L.print);print.type='button';print.className='submit320'
-   print.onclick=()=>{
-    const action=el('button',L.print);action.onclick=()=>window.print()
-    const parts=[action,el('h1',settings.school),el('p',[value.applicationNo,value.date,settings.session].join(' · '))]
-    if(data.photo){const img=el('img');img.src=data.photo;img.width=96;parts.push(img)}
-    for(const f of settings.fields)if(f.enabled&&f.key!=='photo')parts.push(el('p',f.label+' — '+(f.key==='cls'?data.cls:data.student[f.key]||'—')))
-    show(...parts,el('p',L.checklist),el('p',L.footer),el('p','\n'+L.guardian+' __________    '+L.school+' __________'))
-   }
-   form.replaceChildren(el('strong',value.applicationNo+' '),print);form.inert=false;print.click()
+   form.replaceChildren(el('p',L.pledged+' · '+value.id))
   }catch{info.textContent=L.retry}finally{form.inert=false}
  }
 }
 for(const slot of document.querySelectorAll('[data-slot=admissions]')){
- if(!settings.choices.length){slot.textContent=L.closed;continue}
- const form=el('form');slot.replaceChildren(form)
- for(const f of settings.fields.filter(x=>x.enabled)){
-  const label=el('label',f.label+(f.required?' *':'')),input=el(f.type==='select'?'select':'input')
-  if(f.type==='select')input.append(new Option('—',''),...settings.choices.map(x=>new Option(x,x)))
-  else input.type=f.type
-  if(f.type==='file')input.accept='image/png,image/jpeg,image/webp'
-  if(['mobile','childId'].includes(f.key)){input.inputMode='numeric';input.pattern=f.key==='mobile'?'[0-9]{10}':'[0-9]{9}'}
-  input.required=f.required;input.name=f.key;label.append(input);form.append(label)
+ if(!site.admissionOpen||!settings.choices.length){slot.remove();continue}
+ const apply=el('button',L.apply);apply.type='button';apply.className='submit320'
+ slot.replaceChildren(apply)
+ apply.onclick=async()=>{
+  if(apply.disabled)return
+  apply.disabled=true
+  try{
+   const {sheet,application}=await import('./admission-form.js?v=3.20.4')
+   const d=sheet(L.apply)
+   d.classList.add('apply324')
+   d.append(el('p',L.checklist))
+   application(d,{id:'website'},{choices:settings.choices,session:settings.session,date:site.today,schoolInfo:site.schoolInfo,fields:settings.fields,consent:L.consent,locale:document.documentElement.lang},async(_,payload)=>{
+    const s=payload.student
+    return sendRequest('apply',{details:s,data:{revision:settings.revision,request:payload.request,cls:payload.cls,session:payload.session,consent:payload.consent,photo:payload.photo,student:{name:s.name,fatherName:s.fatherName,motherName:s.motherName,dob:s.dob,mobile:s.mobile,childId:s.childId,villageCity:s.currentAddress.villageCity,schoolName:s.previousExam.schoolName}}})
+   })
+  }catch{show(el('p',L.retry))}finally{apply.disabled=false}
  }
- const consent=el('label',L.consent),check=el('input'),submit=el('button',L.apply)
- check.type='checkbox';check.required=true;consent.prepend(check);submit.className='submit320'
- form.append(el('p',L.checklist),consent,submit)
- wire(form,'admissions',async()=>{const {cls,photo:file,...student}=Object.fromEntries(new FormData(form));return {cls,student,consent:check.checked,session:settings.session,photo:await photo(file)}})
 }
 for(const form of document.querySelectorAll('[data-id=donateForm]')){
  const value=k=>id(form,'donor'+k).value.trim()
  wire(form,'donations',()=>({name:value('Name'),phone:value('Phone'),amount:Number(value('Amount')),utr:value('Utr')}))
 }
 const pop=settings.feed.filter(x=>/popup|both/i.test(x.placement))
-if(!formPage&&pop.length)show(...pop.flatMap(x=>[el('strong',x.title),el('p',x.message)]))
+if(!formPage&&pop.length){
+ const hi=document.documentElement.lang==='hi'
+ const close=viewer.querySelector('button')
+ close.setAttribute('aria-label',hi?'बंद करें':'Close')
+ const cards=pop.map(x=>{
+  const card=el('article'),tag=el('small',hi?'विद्यालय सूचना':'School announcement')
+  card.append(tag,el('h2',x.title),el('p',x.message))
+  const apply=document.querySelector('[data-slot=admissions] button')
+  if(x.kind==='admission_call'&&apply){
+   const action=el('button',L.apply);action.className='submit320'
+   action.onclick=()=>{viewer.close();apply.click()};card.append(action)
+  }
+  return card
+ })
+ const ok=el('button',hi?'ठीक है':'Got it')
+ ok.onclick=()=>viewer.close();show(...cards,ok);viewer.classList.add('notice324')
+}
 let checking=false
 async function refresh(){
  if(checking||document.hidden||document.getElementById('staffPortal')?.open)return
  checking=true
  try{const next=await sendRequest('config')
- if(next?.doc.revision!==settings.revision||next.today!==settings.today||JSON.stringify(next.feed)!==JSON.stringify(settings.feed)||JSON.stringify(next.choices)!==JSON.stringify(settings.choices)){
- if(!dirty&&!viewer.open&&!document.getElementById('staffPortal')?.open)location.reload()
+ if(!next?.admissionOpen){
+  for(const node of document.querySelectorAll('[data-kind=admissions],a[href="#admissions"]'))node.remove()
+  for(const form of document.querySelectorAll('.apply324 form:not([inert])')){
+   form.inert=true;form.before(el('p',L.closed))
+  }
+ }
+ if(next?.doc?.revision!==settings.revision||next?.today!==settings.today||site.schoolInfo?.logoUrl!==next?.schoolInfo?.logoUrl||JSON.stringify(next?.feed)!==JSON.stringify(settings.feed)||JSON.stringify(next?.choices)!==JSON.stringify(settings.choices)){
+ if(!dirty&&!viewer.open&&!document.querySelector('dialog[open]')&&!document.getElementById('staffPortal')?.open)location.reload()
  else if(!document.querySelector('#refresh320')){const msg=el('p',L.newVersion);msg.id='refresh320';msg.setAttribute('role','alert');document.body.prepend(msg)}
  }}catch{}finally{checking=false}
 }

@@ -52,28 +52,69 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   function state(){
    send.disabled=busy||!!recognition;input.readOnly=!!recognition
    mic.disabled=busy;mic.setAttribute('aria-pressed',String(!!recognition))
-   cancel.hidden=!(live||recognition||globalThis.speechSynthesis?.speaking)
+   cancel.hidden=!(reading||live||recognition||globalThis.speechSynthesis?.speaking)
    log.setAttribute('aria-busy',String(busy))
   }
+  const canRead=allowed('speech')&&(native?typeof globalThis.GurukulNative.chatSpeak==='function':!!globalThis.speechSynthesis)
+  let popup=null,reading=false,previousMatches=[]
+  function dismiss(){
+   if(!popup)return
+   const {dialog,content,back}=popup
+   popup=null
+   if(back.isConnected)back.before(content)
+   dialog.close();dialog.remove()
+  }
+  function results(content,words,hi,auto=true){
+   if(typeof document.createElement('dialog').showModal!=='function')return
+   const back=btn(hi?'परिणाम खोलें':'Open results',open,'ghost')
+   content.after(back)
+   function open(){
+    dismiss()
+    const dialog=N('dialog','','g-results'),bar=N('div','','g-bar')
+    const title=hi?'परिणाम':'Results'
+    dialog.setAttribute('aria-label',title)
+    bar.append(N('strong',title))
+    if(canRead)bar.append(btn(hi?'सभी सुनें':'Read all',()=>{stop();say(words,hi,true)},'ghost'),btn(hi?'रोकें':'Stop',stop,'ghost'))
+    const close=()=>{stop();dismiss()}
+    bar.append(btn(hi?'बंद करें':'Close',close))
+    dialog.oncancel=e=>{e.preventDefault();close()}
+    dialog.onclose=()=>{if(popup?.dialog===dialog)close()}
+    dialog.addEventListener('click',e=>{if(content.contains(e.target)&&e.target.closest('button'))close()},{capture:true})
+    dialog.append(bar,content);c.append(dialog);popup={dialog,content,back};dialog.showModal()
+   }
+   if(auto&&!live)open()
+  }
   function stop(){
-   epoch++;live=false;clearTimeout(again);clearTimeout(speechTimer)
+   epoch++;live=false;reading=false;if(native)globalThis.GurukulNative.stopChatSpeech?.();clearTimeout(again);clearTimeout(speechTimer)
    const old=recognition;recognition=null
    try{old?.abort?.();globalThis.speechSynthesis?.cancel()}catch{}
    if(old)hint.textContent=''
    state()
   }
-  function say(answer,hi){
-   const mark=epoch
-   function next(){
+  function say(answer,hi,manual=false){
+   const mark=epoch,language=hi?'hi-IN':'en-IN'
+   const chunks=String(answer).match(/[\s\S]{1,180}(?:\s|$)|[\s\S]{1,180}/gu)||[]
+   function fail(){
     if(mark!==epoch)return
-    state()
+    reading=live=false;hint.textContent='Speech unavailable. Check the device voice language.';state()
+    if(popup)popup.dialog.append(N('p',hint.textContent))
+   }
+   function next(){
+    if(mark!==epoch||controller.signal.aborted)return
+    if(canRead&&(speak||manual)&&chunks.length){
+     reading=true;state()
+     const part=chunks.shift()
+     if(native){platformCall('chatSpeak',[part,language],60000).then(next,fail);return}
+     const msg=new SpeechSynthesisUtterance(part)
+     msg.lang=language;msg.onend=next;msg.onerror=fail
+     const local=speechSynthesis.getVoices?.().find(v=>v.localService&&v.lang.startsWith(language.slice(0,2)))
+     if(local)msg.voice=local
+     speechSynthesis.speak(msg);return
+    }
+    reading=false;state()
     if(live)again=setTimeout(()=>{if(mark===epoch&&!document.hidden&&c.isConnected&&!busy)begin()},500)
    }
-   if(!speak||!globalThis.SpeechSynthesisUtterance||!globalThis.speechSynthesis){next();return}
-   const msg=new SpeechSynthesisUtterance(answer)
-   msg.lang=hi?'hi-IN':'en-IN';msg.onend=next
-   msg.onerror=()=>{if(mark===epoch){live=false;state()}}
-   speechSynthesis.speak(msg);state()
+   next()
   }
   function begin(){
    if(busy||recognition)return
@@ -117,8 +158,8 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
    }catch{fail('Unable to start dictation. Check microphone permissions.')}
   }
   function reset(){
-   stop();clearTimeout(timer);ticket++;busy=false;selected=cls=context.textContent=input.value=scan.e.value=hint.textContent=''
-   log.replaceChildren();thread.length=0;tools.open=false;state()
+   dismiss();stop();clearTimeout(timer);ticket++;busy=false;selected=cls=context.textContent=input.value=scan.e.value=hint.textContent=''
+   previousMatches=[];log.replaceChildren();thread.length=0;tools.open=false;state()
    quick.hidden=month.l.hidden=ai()
    input.maxLength=ai()?1200:140
    input.placeholder=ai()?'Ask AI…':'Search school records…'
@@ -147,16 +188,27 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   input.oninput=()=>{if(live)stop()}
   async function ask(mode='',id='',offset=0,voice=false,query=input.value){
    if(busy||ai()||recognition||controller.signal.aborted)return
-   const seq=++ticket,v=query.trim()
+   dismiss();if(reading)stop();const seq=++ticket,v=query.trim()
    const follow=/^(?:(?:what is|tell me|show|give me|his|her|their|उसका|उसकी) )*(?:samagra|samgra|samagr|roll|details|information|profile|जानकारी|समग्र)(?: id| number| आईडी)?[?.!]?$/i.test(v)||/^(?:generate |show )?(?:their |his |her )?(?:monthly )?(?:report|attendance report|रिपोर्ट)[?.!]?$/i.test(v)||/^(?:(?:show |their |his |her |my )*(?:attendance|photo|report|फोटो|उपस्थिति|हाजिरी)[?.!]?)$/i.test(v)||/their photo|उसकी फोटो/i.test(v);
    const low=/lowest|सबसे कम|sabse kam/i.test(v);
-   const request={text:v,lang:lang.v(),month:month.v(),id:id||(follow?selected:''),cls:low?cls:'',offset,mode:mode||(/report|रिपोर्ट/i.test(v)?'attendance':''),voice};
+   const reference=v.match(/^(?:show |open |select )?(?:result |number |#|क्रमांक )?(\d{1,2})(?:[. ]+(photo|attendance|profile|फोटो|उपस्थिति))?$/i)
+   if(!id&&reference&&previousMatches[+reference[1]-1]&&(!/^\d+$/.test(v)||previousMatches.length>1)){
+    id=previousMatches[+reference[1]-1];mode=/photo|फोटो/i.test(v)?'photo':/attendance|उपस्थिति/i.test(v)?'attendance':'profile'
+   }
+   const prior=/^(?:show |his |her |their )*(?:last month['’]?s? (?:attendance|report)|(?:attendance|report) (?:for )?last month|पिछले महीने की उपस्थिति)[?.!]?$/i.test(v)
+   let reportMonth=month.v()
+   if(prior&&selected&&!id){
+    const today=schoolDate(),date=new Date(today.slice(0,7)+'-01T00:00:00Z')
+    date.setUTCMonth(date.getUTCMonth()-1);reportMonth=date.toISOString().slice(0,7)
+    id=selected;mode='attendance'
+   }
+   const request={text:v,lang:lang.v(),month:reportMonth,id:id||(follow?selected:''),cls:low?cls:'',offset,mode:mode||(/report|रिपोर्ट/i.test(v)?'attendance':''),voice};
    if(!v&&!id)return reset();
    busy=true;state();input.value='';bubble(v,true)
    const out=bubble('');hint.textContent='Checking authorized records…'
    try{
     const d=await call('findRecords',request);if(seq!==ticket||!c.isConnected)return;
-    cls=d.cls||'';selected=d.items.length===1&&!d.more&&(d.items[0].rank===100||d.items[0].percent!=null)?d.items[0].id:'';
+    previousMatches=d.items.map(item=>item.id);cls=d.cls||'';selected=d.items.length===1&&!d.more&&(d.items[0].rank===100||d.items[0].percent!=null)?d.items[0].id:'';
     context.textContent=selected?'Selected · '+d.items[0].name+' · '+selected:cls;
     out.append(N('small',d.source+' · '+(d.session||'')+' · '+new Date(d.at).toLocaleString()+' · '+d.month));
     if(d.pay)out.append(table(['Status','Salary'],[[d.pay[1],money(d.pay[0])]]));
@@ -164,11 +216,11 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     if(!d.items.length&&!d.tasks&&!d.pay)out.append(N('p',d.hi?'कोई अधिकृत रिकॉर्ड नहीं मिला।':'No matching authorized records.'));
     if(d.excluded)out.append(N('p',d.excluded+' excluded for incomplete or conflicting attendance.'));
     if(d.items.length===1&&d.items[0].rank<100&&!id&&!d.summary)out.append(N('p','Possible match. Select the record to verify.'));
-    if(d.items.length>1)out.append(N('p',d.hi?'एक रिकॉर्ड चुनें':'Select a record'));
-    for(const r of d.items){
+    if(d.items.length>1)out.append(N('p',d.hi?'रिकॉर्ड चुनें या क्रमांक बोलें':'Select a record or say its number'));
+    for(const [index,r] of d.items.entries()){
      const row=N('div','','ins-actions');
      const choose=m=>{return ask(m,r.id,0,false,r.id);};
-     row.append(btn(r.name+' · '+r.id+' · '+(r.cls||r.role)+(r.roll?' · Roll '+r.roll:'')+(r.percent!=null?' · '+r.percent+'%':''),()=>choose('profile'),'ghost'));
+     row.append(btn((d.items.length>1?(index+1)+'. ':'')+r.name+' · '+r.id+' · '+(r.cls||r.role)+(r.roll?' · Roll '+r.roll:'')+(r.percent!=null?' · '+r.percent+'%':''),()=>choose('profile'),'ghost'));
      if(r.report&&allowed('attendance')&&allowed('reports'))row.append(btn(d.hi?'उपस्थिति':'Attendance',()=>choose('attendance'),'ghost'));
      if(allowed('portraits'))row.append(btn(d.hi?'फोटो':'Photo',()=>choose('photo'),'ghost'));
      out.append(row);
@@ -189,7 +241,10 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     if(d.profile)out.prepend(table(['Student','Details'],Object.entries(d.profile).filter(([,v])=>v!=='')));
     const answer=d.items.length===1?[d.items[0].name,d.items[0].cls,d.profile?.roll?(d.hi?'अनुक्रमांक ':'Roll ')+d.profile.roll:'',d.summary?.percent!=null?d.summary.percent+'%':'',d.photo?(d.hi?'फोटो उपलब्ध है':'Photo shown'):''].filter(Boolean).join(' · '):d.tasks?d.tasks.length+' tasks':d.pay?'Salary available on screen':d.hi?d.items.length+' रिकॉर्ड मिले':d.items.length+' matching records';
     out.prepend(N('p',answer));hint.textContent='';scroll()
-    if(!voice||live||speak)say(answer,d.hi)
+    const spoken=[answer,...Array.from(out.querySelectorAll?.('.ins-actions button:first-child, tr, p')||[],el=>el.tagName==='TR'?Array.from(el.cells,x=>x.textContent).join(', '):el.textContent).filter(v=>v!==answer)]
+    if(d.more)spoken.push(d.hi?'और परिणाम के लिए अगला पृष्ठ चुनें':'Select Next results for more records.')
+    const words=spoken.join('. ')
+    results(out,words,d.hi);say(words,d.hi)
    }catch(e){if(seq===ticket){live=false;out.textContent=e.message||'Search unavailable.';hint.textContent='';if(!input.value)input.value=v}}
    finally{if(seq===ticket){busy=false;state();scroll()}}
   }
@@ -219,7 +274,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     if(seq!==ticket)return
     const result=await call('guide',body)
     if(seq!==ticket||!c.isConnected)return
-    const reply=bubble(result.text);hint.textContent=''
+    const reply=bubble(result.text);hint.textContent='';results(reply,result.text,lang.v()==='hi',imageMode)
     if(imageMode){
      scan.e.value=''
      if(!ai())reply.append(btn('Review for school search',()=>{input.value=result.text.slice(0,140);input.focus()},'ghost'))
@@ -233,7 +288,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   fields(optionsBox,[month,lang])
   if(allowed('speech')){
    optionsBox.append(N('small','Voice uses your device or browser service. Avoid private identifiers.'))
-   if(globalThis.speechSynthesis){
+   if(canRead){
     read.e.onchange=()=>{speak=read.v();if(!speak)stop()};optionsBox.append(read.l)
    }
    if(!native&&Speech){
@@ -256,32 +311,6 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   }
   composer.prepend(input);composer.append(send,cancel)
   c.append(top,context,log,quick,hint,composer);root.append(c);reset();resize()
-  if(allowed('sheet_lookup')&&allowed('students')){
-   const sheet=N('details','','ins-card'),file=field('CSV or XLSX · up to 25 rows','file'),panel=N('div');
-   file.e.accept='.csv,.xlsx';sheet.append(N('summary','Check a student list'),N('p','Only the selected column of IDs is sent after you review it. Files stay on this device.'),file.l,panel);
-   file.e.onchange=async()=>{
-    const f=file.e.files[0];panel.replaceChildren();if(!f)return;
-    try{
-     if(f.size>512000||!/[.](csv|xlsx)$/i.test(f.name))throw Error('Choose a CSV or XLSX under 500 KB.');
-     const lib=await import('./spreadsheet.js?v=3.10');
-     const rows=/[.]csv$/i.test(f.name)?lib.parseDelimited(await f.text()):await lib.readWorkbook(f);
-     if(file.e.files[0]!==f)return;
-     if(!rows.length||rows.length>25)throw Error('Use a header and 1–25 rows.');
-     const keys=Object.keys(rows[0]),col=field('Student ID column','select','',[['','Select column'],...options(keys)]),review=N('div');
-     panel.append(col.l,review);
-     col.e.onchange=()=>{
-      review.replaceChildren();if(!col.v())return;
-      const raw=rows.map(r=>String(r[col.v()]??'').trim()),ids=[...new Set(raw)];
-      review.append(N('p',(raw.length-ids.length)+' duplicate rows ignored'),table(['IDs to check'],ids.map(x=>[x])));
-      if(ids.some(x=>!/^[A-Za-z0-9_.-]{1,64}$/.test(x))){review.append(N('p','Fix missing or invalid IDs and reload the file.'));return;}
-      const target=N('div');review.append(btn('Check authorized matches',async()=>{
-       const result=await call('sheetLookup',{ids});target.replaceChildren(table(['ID','Name','Class'],result.items.map(x=>[x.id,x.name,x.cls])),N('p',result.unmatched+' unavailable or unmatched'));
-      }),target);
-     };
-    }catch(e){panel.replaceChildren(N('p',e.message));}
-   };
-   root.append(sheet);controller.signal.addEventListener('abort',()=>{file.e.value='';panel.replaceChildren();});
-  }
   return dispose;
  }
  async function cases(root,m){

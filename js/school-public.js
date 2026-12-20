@@ -2,7 +2,7 @@ import {secureRequest} from './secure-transport.js?v=3.20.0';
 import {API_URL} from './config.js?v=3.13.0';
 import {logoFor} from './branding.js?v=3.13.0';
 const landing=document.getElementById('landing'),board=document.getElementById('bulletins');
-import {node,button,sheet,input,preview,application} from './admission-form.js?v=3.20.0';
+import {node,button,sheet,input,preview,application} from './admission-form.js?v=3.20.4';
 async function request(op,data={}){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),45000);
  try{
@@ -44,7 +44,7 @@ async function refresh(){
    if(n.placement!=='popup')board.append(node('p',n.message));
   }
   const pop=notices.filter(n=>n.placement!=='banner'&&!seen.has(n.id));
-  if(pop.length&&!document.querySelector('dialog[open]')&&!landing.contains(document.activeElement)){
+  if(window.top===window&&pop.length&&!document.querySelector('dialog[open]')&&!landing.contains(document.activeElement)){
    const d=sheet('School notices');for(const n of pop)d.append(node('p',n.message),button(n.title,()=>{d.close();show(n);}));
    for(const n of pop)seen.add(n.id);
   }

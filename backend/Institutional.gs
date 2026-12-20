@@ -985,6 +985,7 @@ function application319_(q,n,id,actor){
  if(existing&&existing.request===request&&existing.status==='PENDING'&&existing.fingerprint===fingerprint)return {applicationNo:existing.number,date:existing.date};
  if(existing||users_().some(x=>x.UserID===id)||rows_('Directory|Student_Admission',ADMISSION_FIELDS).some(x=>x.Samagra===id))throw Error('Cannot register twice. Contact the school.');
  const input=q.student||{},data={classes:q.cls,sssm:id},extra={};
+ if(input.gender!==undefined)data.gender=gender324_(input.gender);
  const map={name:'name',fatherName:'father',motherName:'mother',dob:'dob',mobile:'phone',category:'category',caste:'caste',aadhaarNo:'aadhaar',ifscCode:'ifsc',bankAccountNo:'bank',apaarId:'apaar',studentPenId:'pen'};
  for(const [key,dest] of Object.entries(map))data[dest]=insText_(input[key],key,100,['name','fatherName','motherName','dob','mobile'].includes(key));
  for(const key of 'grandfatherName occupation annualFamilyIncome dobInWords motherTongue birthPlace birthState nationality familyId whatsappNo bplAplCardNo bankName'.split(' '))extra[key]=insText_(input[key],key,100,false);
@@ -997,7 +998,7 @@ function application319_(q,n,id,actor){
  const number='APP-'+date.slice(0,4)+'-'+Utilities.getUuid().slice(0,12);
  if(q.photo&&!/^data:image\/(jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo)/.test(q.photo))throw Error('Use a JPEG or PNG photo');
  const photo=q.photo?privateStudentPhoto_(id,q.photo):'';
- insWrite_('Admission_Requests',{id,number,date,request,fingerprint,cls:q.cls,session:q.session,notice:n.id,physical:n.website===true,status:'PENDING',data,extra,photo,...(actor?{submittedBy:actor.UserID}:{})});
+ insWrite_('Admission_Requests',{id,number,date,request,fingerprint,cls:q.cls,session:q.session,notice:n.id,reviewer:n.reviewers?.find(x=>x[0]===q.cls)?.[1]||'',physical:n.website===true||(!actor&&n.kind==='admission_call'),status:'PENDING',data,extra,photo,...(actor?{submittedBy:actor.UserID}:{})});
  if(actor)audit_(actor,'STAFF_APPLICATION',number);
  return {applicationNo:number,date};
 }
@@ -1024,7 +1025,7 @@ function deskRoute_(u,q){
  if(q.op==='desk'){
   const publish=admin?kinds.filter(k=>insAllowed_(u,k,'finalize')):[];
   const requests=kinds.includes('admission_call')?insRows_('Admission_Requests').filter(r=>r.status==='PENDING'&&mine(r)).map(r=>({id:r.id,number:r.number,name:r.data.name,cls:r.cls,date:r.date,reason:assign319_(r,reviews.get(r.cls)).reason})):[];
-  return {publish,requests,routing:admin&&publish.includes('admission_call')?routing319_():[],classes:publish.includes('admission_call')?activeClasses_():[],results:publish.includes('public_results')?deskOptions_({kind:'public_results'}):[],notices:admin?insRows_('School_Notices').filter(n=>publish.includes(n.kind)&&!n.closed).map(({id,title,start,end})=>({id,title,start,end})):[]};
+  return {publish,requests,reviewers:publish.includes('admission_call')?activeClasses_().map(cls=>[cls,deskReviewers_(cls).map(t=>[t.UserID,t.FullName+' · '+t.UserID])]):[],routing:admin&&publish.includes('admission_call')?routing319_():[],classes:publish.includes('admission_call')?activeClasses_():[],results:publish.includes('public_results')?deskOptions_({kind:'public_results'}):[],notices:admin?insRows_('School_Notices').filter(n=>publish.includes(n.kind)&&!n.closed).map(({id,title,start,end})=>({id,title,start,end})):[]};
  }
  if(q.op==='postNotice'){
   insNeedAdmin_(u);if(!DESK_TYPES_.includes(q.kind)||!['banner','popup','both'].includes(q.placement))throw Error('Choose notice type and placement');
@@ -1035,6 +1036,13 @@ function deskRoute_(u,q){
    const key=n.kind==='admission_call'?'classes':'keys',valid=deskOptions_(n).map(x=>x.key||x);
    if(!Array.isArray(q.choices)||!q.choices.length||!q.choices.every(x=>valid.includes(x)))throw Error('Choose valid classes or results');
    n[key]=[...new Set(q.choices)];
+   if(n.kind==='admission_call'){
+    n.reviewers=n.classes.map(cls=>{
+     const who=(Array.isArray(q.reviewers)?q.reviewers:[]).find(r=>Array.isArray(r)&&r[0]===cls)?.[1]||'';
+     if(who&&!deskReviewers_(cls).some(t=>t.UserID===who))throw Error('Check eligible teacher for '+cls);
+     return [cls,who];
+    });
+   }
   }
   insWrite_('School_Notices',n);audit_(u,'NOTICE_PUBLISHED',n.id);return true;
  }
@@ -1050,7 +1058,7 @@ function deskRoute_(u,q){
   const similar=x=>x.phone===phone||norm319_(x.name)===norm319_(name)&&x.dob===dob;
   const other=insRows_('Admission_Requests').some(t=>t.id!==r.id&&t.data&&t.cls===r.cls&&similar(t.data));
   const family=users_().some(t=>t.Role==='STUDENT'&&t.UserID!==r.id&&t.Class_Or_Dept===r.cls&&t.Phone===phone);
-  return {physical:!!r.physical,verified:!!r.verifiedBy,name,father,mother,dob,phone,cls:r.cls,number:r.number,session:r.session,source:r.submittedBy?'Staff':'Public',review:other||family?'Possible shared contact or similar applicant. Verify identity. Siblings may share numbers.':'Verify original documents',revision};
+  return {physical:!!r.physical,verified:!!r.verifiedBy,gender:r.data.gender||'',name,father,mother,dob,phone,cls:r.cls,number:r.number,session:r.session,source:r.submittedBy?'Staff':'Public',review:other||family?'Possible shared contact or similar applicant. Verify identity. Siblings may share numbers.':'Verify original documents',revision};
  }
  if(q.op==='verifyPhysical'){
   if(!r.physical||q.confirm!==true||q.revision!==revision)throw Error('Check originals and refresh application');
@@ -1073,7 +1081,7 @@ function deskRoute_(u,q){
   if(q.revision!==revision||!admin&&perms_(u).can_view_sensitive_students!==true)throw Error('Check print rights or reopen application');
   const d=r.data;
   audit_(u,'APPLICATION_PRINT',r.number);
-  return {school:deskSchool_(),meta:{applicationNo:r.number,date:r.date,classApplyingFor:r.cls,session:r.session},student:{...r.extra,name:d.name,childId:r.id,fatherName:d.father,motherName:d.mother,dob:d.dob,mobile:d.phone,category:d.category,caste:d.caste,aadhaarNo:d.aadhaar,apaarId:d.apaar,studentPenId:d.pen,ifscCode:d.ifsc,bankAccountNo:d.bank}};
+  return {school:deskSchool_(),meta:{applicationNo:r.number,date:r.date,classApplyingFor:r.cls,session:r.session},student:{...r.extra,gender:d.gender||'',name:d.name,childId:r.id,fatherName:d.father,motherName:d.mother,dob:d.dob,mobile:d.phone,category:d.category,caste:d.caste,aadhaarNo:d.aadhaar,apaarId:d.apaar,studentPenId:d.pen,ifscCode:d.ifsc,bankAccountNo:d.bank}};
  }
  if(r.revision&&!q.revision)throw Error('Review corrected application before deciding');
  if(q.op==='applicationDecision'){
@@ -1121,7 +1129,7 @@ function arrival318_(who,date){
  const cache=insCache_(),key='rules:'+date;let rules=cache?.get(key);
  if(!rules){
   rules=new Map();
-  for(const r of insRows_('Arrival_Rules'))if(!r.stopped&&r.start<=date&&(!r.end||date<=r.end))rules.set(r.kind+'|'+r.target,r);
+  for(const r of insRows_('Arrival_Rules'))if(!r.stopped&&r.start<=date&&(!r.end||date<=r.end))for(const id of r.targets||[r.target])rules.set(r.kind+'|'+id,r);
   cache?.set(key,rules);
  }
  return who.Role==='STUDENT'?rules.get('student|'+who.UserID)||rules.get('class|'+who.Class_Or_Dept):rules.get('staff|'+who.UserID);
@@ -1146,8 +1154,18 @@ function workRoute318_(u,q){
  if(!['class','student','staff'].includes(kind)||!targets[kind].some(x=>x[0]===target))throw Error('Select an active target');
  minute318_(cutoff);
  if(start<today||end&&end<start)throw Error('Choose today or later and a valid end date');
- if(rules.some(x=>!x.stopped&&x.target===target&&x.kind===kind&&(!end||x.start<=end)&&(!x.end||x.end>=start)))throw Error('Overlapping rule. Stop the existing rule or change dates.');
- const id=Utilities.getUuid();insWrite_('Arrival_Rules',{id,kind,target,cutoff,start,end,actor:u.UserID});
+ let shift=null,selected=[target];
+ if(q.shift){
+  if(kind!=='staff'||!Array.isArray(q.targets)||!q.targets.includes(target))throw Error('Choose shift staff');
+  selected=[...new Set(q.targets)];
+  if(selected.length>100||selected.some(id=>!targets.staff.some(x=>x[0]===id)))throw Error('Choose up to 100 active staff');
+  const {open,begin,finish,grace,lock}=q.shift;
+  const name=insText_(q.shift.name,'shift name',32);
+  if(!/^[\p{L}\p{M}0-9 _-]+$/u.test(name)||!Number.isInteger(grace)||grace<0||grace>180||typeof lock!=='boolean'||minute318_(open)>minute318_(begin)||minute318_(begin)+grace>minute318_(cutoff)||minute318_(cutoff)>=minute318_(finish))throw Error('Check shift name, opening, start, grace, half-day cutoff and end time.');
+  shift={name,open,begin,finish,grace,lock};
+ }
+ if(rules.some(x=>!x.stopped&&(x.targets||[x.target]).some(id=>selected.includes(id))&&x.kind===kind&&(!end||x.start<=end)&&(!x.end||x.end>=start)))throw Error('Overlapping rule. Stop the existing rule or change dates.');
+ const id=Utilities.getUuid();insWrite_('Arrival_Rules',{id,kind,target,cutoff,start,end,actor:u.UserID,...(shift?{shift,targets:selected}:{})});
  audit_(u,'ARRIVAL_SET',id+' '+kind+' '+target+' '+cutoff);return true;
 }
 function review318_(u,q){
@@ -1294,6 +1312,7 @@ function assign319_(r,eligible){
   if(a.owner&&eligible.some(x=>x.UserID===a.owner))return {owner:a.owner,reason:'Assigned by administrator'};
   return {reason:a.owner?'Assignment or permission changed':'Admin review'};
  }
+ if(r.reviewer)return eligible.some(t=>t.UserID===r.reviewer)?{owner:r.reviewer,reason:'Admission call assignment'}:{reason:'Assigned teacher no longer eligible'};
  if(eligible.length===1)return {owner:eligible[0].UserID,reason:'Assigned class teacher'};
  return {reason:eligible.length?'Multiple teachers · select one':'No eligible class teacher'};
 }
@@ -1726,14 +1745,17 @@ function siteCore321_(u,q){
  }
  if(!release.cms)return mode==='config'?null:(()=>{throw Error('Website closed');})();
  const doc=site320_();if(!doc)return null;
- const choices=release.admission_call?activeClasses_().filter(x=>doc.classes.includes(x)):[];
+ const calls=release.admission_call?insRows_('School_Notices').filter(n=>n.kind==='admission_call'&&deskActive_(n)&&Array.isArray(n.classes)).reverse():[];
+ const choices=activeClasses_().filter(x=>doc.classes.includes(x)&&calls.some(n=>n.classes.includes(x)));
  if(mode==='config')return {doc,choices,feed:deskFeed_(),today:fmt_('yyyy-MM-dd'),session:currentSession_(),writable:!planReadOnly319_()};
  if(planReadOnly319_()||q.revision!==doc.revision)throw Error('Website changed or closed. Refresh before submitting.');
  if(mode==='apply'&&doc.sections.some(x=>x.kind==='admissions'&&x.enabled)){
   const id=admissionIdentity_({sssm:q.samagra});deskLimit_('apply',id);
   for(const f of doc.fields){const v=f.key==='cls'?q.cls:f.key==='photo'?q.photo:q.student[f.key]||q.student.currentAddress?.[f.key]||q.student.previousExam?.[f.key];if(f.required&&!String(v||'').trim()||!f.enabled&&v)throw Error('Check website fields');}
   if(!choices.includes(q.cls)||q.student.childId!==id)throw Error('Check class and Samagra ID');
-  return application319_(q,{id:'website',website:true,kind:'admission_call',classes:choices},id,null);
+  const notice=calls.find(n=>n.classes.includes(q.cls));
+  if(!notice)throw Error('Admission call closed');
+  return application319_(q,{...notice,website:true},id,null);
  }
  if(mode==='pledge'&&doc.donation.enabled&&doc.sections.some(x=>x.kind==='donate'&&x.enabled)){
   const id=ref319_(q.request);deskLimit_('pledge',q.phone);
@@ -1758,13 +1780,19 @@ function pages321_(u,q){
    const site=siteCore321_(null,{mode});
    if(!site)return null;
    const {doc,today,choices}=site;
+   site.schoolInfo=deskSchool_();
+   site.admissionOpen=!!(choices.length&&site.writable&&doc.sections.some(s=>s.enabled&&s.kind==='admissions'));
+   if(!site.admissionOpen){
+    doc.sections=doc.sections.filter(s=>s.kind!=='admissions');
+    site.feed=site.feed.filter(x=>x.kind!=='admission_call');
+   }
    doc.sections=doc.sections.filter(s=>s.enabled&&(s.kind!=='donate'||doc.donation.enabled));
    const published=k=>doc.sections.some(s=>s.kind===k);
    for(const k of ['gallery','news','testimonials','media','notices'])doc[k]=published(k)?doc[k].filter(x=>x.enabled&&(!x.start||x.start<=today)&&(!x.end||x.end>=today)).sort((a,b)=>Number(b.pin)-Number(a.pin)):[];
    if(!published('donate'))doc.donation={enabled:false};
    if(!published('admissions')){doc.fields=[];site.choices=[];}
    doc.classes=site.choices;
-   if(!published('ticker'))site.feed=[];
+   if(!published('ticker'))site.feed=site.feed.filter(x=>/popup|both/i.test(x.placement));
    return site;
   }
   if(!['apply','pledge'].includes(mode))throw Error('Unavailable public operation');
@@ -1773,7 +1801,9 @@ function pages321_(u,q){
   if(mode==='apply'){
    const s=data.student;
    data.samagra=s.childId;
-   data.student={...s,currentAddress:{villageCity:s.villageCity},previousExam:{schoolName:s.schoolName}};
+   const extra=q.details||{};
+   data.student={...extra,...s,currentAddress:{...extra.currentAddress,villageCity:s.villageCity},previousExam:{...extra.previousExam,schoolName:s.schoolName}};
+   if(data.student.gender!==undefined)gender324_(data.student.gender);
   }
   return siteCore321_(null,{mode,...data});
  }
