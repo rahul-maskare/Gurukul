@@ -1,4 +1,4 @@
-import {secureRequest} from './secure-transport.js?v=3.17.0';
+import {secureRequest} from './secure-transport.js?v=3.18.0';
 import {API_URL} from './config.js?v=3.13.0';
 import {logoFor} from './branding.js?v=3.13.0';
 const landing=document.getElementById('landing'),board=document.getElementById('bulletins');
@@ -45,7 +45,7 @@ function result(d,n,o){
   if(!f.reportValidity())return;
   view.replaceChildren();const key=exam.value,identity=sid.value,birth=dob.value;
   const r=await request('result',{id:n.id,key,samagra:identity,dob:birth});
-  const print=await import('./academic-exam-print.js?v=3.17.0');
+  const print=await import('./academic-exam-print.js?v=3.18.0');
   const html=r.templateRows?await print.templateHTML(r):print.marksheetHTML(r);
   if(key===exam.value&&identity===sid.value&&birth===dob.value)preview(view,html);
  });f.append(go);d.append(f,view);
@@ -97,7 +97,7 @@ function application(d,n,o){
    data.photo=await photoData(photo.files[0]);
    const receipt=await request('apply',data);
    delete d.dataset.dirty;f.remove();d.append(node('h3','Application received · '+receipt.applicationNo),node('p','Awaiting school review. Print a copy before closing this window.'));
-   const show=async()=>{const mod=await import('./admission-print.js?v=3.17.0');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
+   const show=async()=>{const mod=await import('./admission-print.js?v=3.18.0');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
    const open=button('Prepare admission form',async()=>{await show();open.remove();});d.append(open);open.click();
   }finally{f.inert=false;delete d.dataset.saving;}
  });f.onsubmit=e=>{e.preventDefault();save.click();};f.append(save);d.append(f);

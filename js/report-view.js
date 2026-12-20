@@ -31,9 +31,10 @@ export async function reportPhoto(urls,{budget=3000,makeImage=()=>new Image()}={
   const ok=await new Promise(resolve=>{
    let finished=false;
    const done=v=>{if(finished)return;finished=true;clearTimeout(timer);img.onload=null;img.onerror=null;resolve(v);};
-   const timer=setTimeout(()=>done(false),remaining);
+   const timer=setTimeout(()=>done(null),remaining);
    img.onload=()=>done(true);img.onerror=()=>done(false);img.src=url;
   });
+  if(ok===null)return null;
   if(ok)return img;
  }
  return null;

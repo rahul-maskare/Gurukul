@@ -1,17 +1,17 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
-import {createReportView,reportPhoto} from './report-view.js?v=3.10';
-import {recordChoices,matchesText} from './organization.js?v=3.17.0';
+import {createReportView,reportPhoto} from './report-view.js?v=3.18.0';
+import {recordChoices,matchesText} from './organization.js?v=3.18.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.17.0';
+import './student-id-print.js?v=3.18.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.17.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.17.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.17.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.18.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.18.0';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.18.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.17.0';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.18.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.17.0';
+import './promotion.js?v=3.18.0';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -175,7 +175,7 @@ $('smartAction').onclick=()=>{
  }
 };
 
-function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today'); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
+function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=!checked&&['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),(checked&&r.Mode==='Half-Day'?'Half-Day · ':'')+(ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today')); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
 async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
 
 const staffProof=()=>attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
@@ -217,7 +217,7 @@ async function renderReport(request,{official=false}={}) {
   }
   if (!groups.size) throw Error('No report records returned');
   const status = d => String(d.status || d.remarks || '').trim();
-  const labels = ['Present','Absent','Holiday','Week Off',r.student?'Leave':'Comp-off'];if(!r.student&&r.days.some(d=>d.status==='Half-Day'))labels.push('Half-Day');
+  const labels = ['Present','Absent','Holiday','Week Off',r.student?'Leave':'Comp-off'];if(r.days.some(d=>d.status==='Half-Day'))labels.push('Half-Day');
   const ownReport = signedInUser && (!request.userId || request.userId === (signedInUser.userId || signedInUser.id));
   const profile = r.profile || r.employee || {};
   let directoryUser = {};
@@ -588,7 +588,7 @@ $('loadCorrection').onclick=run(async()=>{
  const f=correction;if(!f.elements.userId.value||!f.elements.date.value)throw Error('Select person and date.');
  const current=await api('attendanceGet',{userId:f.elements.userId.value,date:f.elements.date.value},{fresh:true});
  correctionKey=selectedCorrection();const row=current.record||{};
- for(const opt of f.elements.status.options)opt.hidden=current.student?!['Present','Absent','Leave'].includes(opt.value):opt.value==='Leave';
+ for(const opt of f.elements.status.options)opt.hidden=current.student?!['Present','Absent','Leave',...(row.Status==='Half-Day'?['Half-Day']:[])].includes(opt.value):opt.value==='Leave';
  for(const name of ['in','out']){f.elements[name].disabled=current.student;f.elements[name].parentElement.hidden=current.student;f.elements[name].value=time24(row[name==='in'?'In Time':'Out Time']);}
  f.elements.status.value=current.student?(row.Status||''):['Absent','Comp-off','Half-Day'].includes(row.Mode)?row.Mode:row['In Time']?'Present':'';
  f.elements.remarks.value=row.Remarks||'';f.elements.reason.value='';$('correctionCurrent').textContent=current.found?'Current: '+[row.Status||row.Mode,row['In Time'],row['Out Time'],row.Remarks].filter(Boolean).join(' • '):'No recorded attendance for this date.';

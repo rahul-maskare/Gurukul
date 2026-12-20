@@ -357,7 +357,7 @@ function bootstrap(u,q={}){
    for(const cls of allowed)groups[cls]=[];
    for(const student of users())if(student.Role==='STUDENT'&&student.Active==='TRUE'&&Object.prototype.hasOwnProperty.call(groups,student.Class_Or_Dept))groups[student.Class_Or_Dept].push(student);
    const done=attendanceIndex(todayDate);
-   for(const cls of allowed)out.rosters[cls]=rosterEntries(groups[cls],done);
+   for(const cls of allowed)out.rosters[cls]=rosterEntries(groups[cls],done,todayDate);
  }
  // The server always rebuilds the authenticated scope from current sheet data.
  // Only the encrypted response is reduced when the scoped data is identical.
@@ -410,8 +410,13 @@ function checkin(u, q) {
   const [h,m]=c.SHIFT_START.split(':').map(Number);
   const late=Number(fmt('H'))*60+Number(fmt('m'))>h*60+m+Number(c.GRACE_MINS);
   Object.assign(t.row,{'In Time':fmt('hh:mm a'),Mode:proof.mode,Remarks:late?'Present (Late)':'Present','Verified Distance (m)':proof.distance===null?'':proof.distance});
+  const rule=arrival318_(u,t.row.Date);
+  if(rule)t.row.Remarks='Present';
+  if(rule&&mins(t.row['In Time'])>minute318_(rule.cutoff)){
+   t.row.Mode='Half-Day';t.row.Remarks='Arrival cutoff '+rule.cutoff+' (Late) · '+proof.mode+' · '+rule.id;
+  }
   save(t.tab,STAFF,t.row);
-  audit(u,'CHECK_IN',t.row.Date+' '+attendanceAudit(proof));return {message:'Checked in at '+t.row['In Time']+' ('+proof.mode+')',attendance:t.row};
+  audit(u,'CHECK_IN',t.row.Date+' '+attendanceAudit(proof));return {message:(timedHalf318_(t.row)?'Half-Day · ':'')+'Checked in at '+t.row['In Time']+' ('+proof.mode+')',attendance:t.row};
 }
 const mins = s => { const [, h, m, p] = s.match(/(\d+):(\d+) (\w+)/); return (h % 12 + (p === 'PM' ? 12 : 0)) * 60 + Number(m); };
 function checkout(u,q={}) {
@@ -469,8 +474,8 @@ function report(u, q) {
     days.push({ date: fmt('dd-MM-yyyy', d), day: fmt('EEEE', d), status, in: r['In Time'] || '', out: r['Out Time'] || '', remarks: student ? [status, r.Remarks].filter(Boolean).join(': ') : r.Remarks || status });
   }
   sum.total=days.length;
-  const marked = sum.Present + sum.Absent + sum.Leave;
-  return { student, percent: marked ? Math.round(100 * sum.Present / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, branding: c.BRAND_PROFILE, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:q.skipPhoto?'':student?centralStudentPhoto(who,studentAdmission(who.UserID,currentSession())):staffPhotoValue(who),role:who.Role}, days, sum };
+  const marked = sum.Present + sum.Absent + sum.Leave + sum['Half-Day'];
+  return { student, percent: marked ? Math.round(100 * (sum.Present+sum['Half-Day']/2) / marked) : null, org: c.ORG_TITLE, branch: c.BRANCH_NAME, branding: c.BRAND_PROFILE, name: who.FullName, profile:{email:who.Email,phone:who.Phone,photo:q.skipPhoto?'':student?centralStudentPhoto(who,studentAdmission(who.UserID,currentSession())):staffPhotoValue(who),role:who.Role}, days, sum };
 }
 function requireAdmission(u) {
   if (u.Role !== 'ADMIN' && (perms(u).can_admit_students !== true || perms(u).deny_admitStudent === true)) throw Error('Admission permission required');
@@ -607,8 +612,9 @@ function attendanceIndex(date){
  for(const row of rows(monthTab('Students',new Date()),STUDENT))if(row.Date===date&&!index.has(row.StudentID))index.set(row.StudentID,row);
  return index;
 }
-function rosterEntries(list,done){
- return list.map(s=>{const r=done.get(s.UserID)||{};return {id:s.UserID,name:s.FullName,photo:legacyPhoto(s.PhotoUrl),status:r.Status||'',remarks:r.Remarks||''};});
+function rosterEntries(list,done,date=fmt('yyyy-MM-dd')){
+ return list.map(s=>{const r=done.get(s.UserID)||{};const rule=arrival318_(s,date);
+ return {id:s.UserID,name:s.FullName,photo:legacyPhoto(s.PhotoUrl),status:r.Status||'',remarks:r.Remarks||'',...(rule?{cutoff:rule.cutoff}:{})};});
 }
 function roster(u,q){
  return rosterEntries(classList(u,q.cls),attendanceIndex(fmt('yyyy-MM-dd')));
@@ -617,12 +623,30 @@ function mark(u, q) {
   const list = classList(u, q.cls), date = fmt('yyyy-MM-dd'), tab = monthTab('Students', new Date());
   const done = rows(tab, STUDENT).filter(r => r.Date === date);
   let saved = 0, failed = 0;
-  if(!Array.isArray(q.marks)||!q.marks.length||q.marks.some(m=>!m||typeof m!=='object'||typeof m.id!=='string'||m.remarks!=null&&(typeof m.remarks!=='string'||m.remarks.length>300))||new Set(q.marks.map(m=>m.id)).size!==q.marks.length||q.marks.some(m=>!list.some(s=>s.UserID===m.id)||!['Present','Absent','Leave'].includes(m.status))) throw Error('Invalid or duplicate attendance entries');
-  const proof=attendanceProof(u,q,true);
-  (q.marks || []).forEach(m => {
-    const s = list.find(x => x.UserID === m.id);
-    if (!s || !['Present','Absent','Leave'].includes(m.status)) return;
-    const old = done.find(x => x.StudentID === m.id) || {};
+  const byId=new Map(list.map(s=>[s.UserID,s])),prior=new Map(done.map(r=>[r.StudentID,r]));
+  if(!Array.isArray(q.marks)||!q.marks.length||new Set(q.marks.map(m=>m?.id)).size!==q.marks.length)throw Error('Invalid or duplicate attendance entries');
+  const proof=attendanceProof(u,q,true),now=mins(fmt('hh:mm a'));
+  // Validate the entire class before saving a row or sending a notification.
+  const entries=q.marks.map(m=>{
+    const s=byId.get(m?.id);
+    if(!s||!['Present','Absent','Leave','Half-Day'].includes(m.status)||m.remarks!=null&&(typeof m.remarks!=='string'||m.remarks.length>300))throw Error('Invalid or duplicate attendance entries');
+    const rule=arrival318_(s,date),old=prior.get(s.UserID);
+    if(m.status==='Half-Day'&&old?.Status==='Half-Day'&&!m.arrival){
+     const evidence=String(old.Remarks||'').match(/^Arrived [0-9:]+ · cutoff [0-9:]+ · /)?.[0]||'';
+     return {...m,remarks:evidence&&!String(m.remarks||'').startsWith(evidence)?evidence+(m.remarks||''):m.remarks};
+    }
+    if(m.status==='Half-Day'||m.arrival){
+     if(!rule||!['Present','Half-Day'].includes(m.status))throw Error('Reload class attendance. Arrival rule is unavailable.');
+     const time=minute318_(m.arrival);
+     if(time>now)throw Error('Student arrival cannot be in the future');
+     const half=time>minute318_(rule.cutoff);
+     if(m.status==='Half-Day'&&!half)throw Error('Arrival is within the full-day window. Select Present.');
+     return {...m,status:half?'Half-Day':'Present',remarks:('Arrived '+m.arrival+' · cutoff '+rule.cutoff+' · '+(m.remarks||'')).slice(0,300)};
+    }
+    return m;
+  });
+  entries.forEach(m => {
+    const s=byId.get(m.id),old=prior.get(m.id)||{};
     if(old.Status===m.status && String(old.Remarks||'')===String(m.remarks||''))return;
     const alert = m.status === 'Absent' && old.Status !== 'Absent' && s.Email;
     save(tab, STUDENT, { _row: old._row, Date: date, Day: fmt('EEEE'), Class: old.Class || q.cls, StudentID: m.id, StudentName: '', Status: m.status, MarkedBy_Teacher: u.UserID, Remarks: m.remarks });
@@ -671,14 +695,14 @@ function override(a, q) {
   if (!validDate(q.date)) throw Error('Choose a valid date');
   for(const key of ['in','out'])if(q[key]&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(q[key]))throw Error('Invalid time');
   if(q.reason!==undefined&&!String(q.reason).trim())throw Error('Correction reason required');
-  if (q.date > fmt('yyyy-MM-dd') && (q.in || q.out || q.status === 'Present')) throw Error('Cannot mark attendance in the future');
+  if (q.date > fmt('yyyy-MM-dd') && (q.in || q.out || ['Present','Half-Day'].includes(q.status))) throw Error('Cannot mark attendance in the future');
   const [y, m, n] = q.date.split('-').map(Number), d = new Date(y, m - 1, n, 12);
   const student = who.Role === 'STUDENT', head = student ? STUDENT : STAFF;
   const tab = monthTab(student ? 'Students' : 'Staff', d);
   const r = rows(tab, head).find(x => x.Date === q.date && x[student ? 'StudentID' : 'UserID'] === who.UserID) || { Date: q.date, Day: fmt('EEEE', d) };
   const before = JSON.stringify(r);
   if (student) {
-    if (!['Present','Absent','Leave'].includes(q.status)) throw Error('For students choose Present, Absent or Leave');
+    if (!['Present','Absent','Leave'].includes(q.status)&&!(q.status==='Half-Day'&&(r.Status==='Half-Day'||arrival318_(who,q.date)))) throw Error('Choose a valid status for this student');
     Object.assign(r, { Class: r.Class || who.Class_Or_Dept, StudentID: who.UserID, StudentName: who.FullName, Status: q.status, MarkedBy_Teacher: a.UserID, Remarks: q.remarks || r.Remarks });
   } else {
     const t = v => { if (!v) return ''; const [h, mi] = v.split(':').map(Number); return String(h % 12 || 12).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
@@ -686,6 +710,8 @@ function override(a, q) {
     if (!['','Present','Absent','Comp-off','Half-Day'].includes(q.status||'')) throw Error('Choose a valid staff status');
     if (q.status === 'Absent' || q.status === 'Comp-off') Object.assign(r, { 'In Time': '', 'Out Time': '', 'Total Hours': '', Mode: q.status, Remarks: q.remarks || q.status });
     else {
+      const rule=arrival318_(who,q.date);
+      if(rule&&!q.in&&!r['In Time'])throw Error('Enter the actual arrival time for this rule');
       const c = config(), fill = q.status === 'Present' && !r['In Time'] && !q.in;
       r['In Time'] = t(q.in || (fill ? c.SHIFT_START : '')) || r['In Time'] || '';
       r['Out Time'] = t(q.out || (fill && q.date < fmt('yyyy-MM-dd') ? c.SHIFT_END : '')) || r['Out Time'] || '';
@@ -695,6 +721,11 @@ function override(a, q) {
       r['Total Hours'] = hours === null ? '' : hours.toFixed(2);
       r.Mode = q.status === 'Half-Day' ? 'Half-Day' : 'Manual';
       r.Remarks = q.remarks || q.status || 'Present';
+      if(rule&&mins(r['In Time'])>minute318_(rule.cutoff)){
+       r.Mode='Half-Day';r.Remarks='Arrival cutoff '+rule.cutoff+' (Late) · Manual · '+rule.id+' · '+r.Remarks;
+      }else if(!rule&&timedHalf318_(JSON.parse(before))&&!q.in&&q.status!=='Present'){
+       r.Mode='Half-Day';r.Remarks=JSON.parse(before).Remarks;
+      }
     }
   }
   save(tab, head, r);
@@ -819,7 +850,7 @@ function leaveRow(u, d, type, note) {
   d = new Date(d.getTime() + 12 * 3600000);
   const iso = fmt('yyyy-MM-dd', d), student = u.Role === 'STUDENT', head = student ? STUDENT : STAFF, tab = monthTab(student ? 'Students' : 'Staff', d);
   const r = rows(tab, head).find(x => x.Date === iso && x[student ? 'StudentID' : 'UserID'] === u.UserID) || { Date: iso, Day: fmt('EEEE', d) };
-  if (student ? r.Status === 'Present' || r.Status === 'Leave' : r['In Time'] || r.Mode === type) return 0;
+  if (student ? ['Present','Half-Day','Leave'].includes(r.Status) : r['In Time'] || r.Mode === type) return 0;
   if (student) Object.assign(r, { Class: r.Class || u.Class_Or_Dept, StudentID: u.UserID, StudentName: u.FullName, Status: 'Leave', MarkedBy_Teacher: 'CALENDAR', Remarks: note });
   else Object.assign(r, { UserID: u.UserID, Name: u.FullName, Role: u.Role, Mode: type, Remarks: type + ': ' + note });
   save(tab, head, r);

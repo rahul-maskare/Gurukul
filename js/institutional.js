@@ -1,9 +1,9 @@
-import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.17.0';
+import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.18.0';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=3.13.0';
-import {api} from './api.js?v=3.17.0';
-import {platformCall} from './web.js?v=3.17.0';
+import {api} from './api.js?v=3.18.0';
+import {platformCall} from './web.js?v=3.18.0';
 import {schoolDate} from './intelligence.js?v=3.10';
-import {matchesText} from './organization.js?v=3.17.0';
+import {matchesText} from './organization.js?v=3.18.0';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
@@ -205,8 +205,71 @@ function developerHome(){
   }catch(e){if(nonce===version)view.replaceChildren(N('p',e.message),btn('Retry',()=>choose(key),'ghost'));}}
  root.replaceChildren(N('h3','Developer workspace'),modes,view);landing();
 }
+function workTools318(root,tools){
+ if(!tools?.length)return;
+ const c=section('School workflows'),picker=field('Choose workflow','select','',[['','Choose…'],...tools]),body=N('div');
+ c.append(picker.l,body);root.append(c);
+ let seq=0;
+ async function open(){
+  const k=picker.v(),ticket=++seq;body.replaceChildren();if(!k)return;
+  const out=N('div');body.append(out);
+  if(k==='arrival_rules'){
+   out.textContent='Loading arrival rules…';
+   const d=await call('arrivalList');if(ticket!==seq)return;out.replaceChildren();
+   out.append(N('p','The cutoff minute counts as on time. Later staff check-ins earn ½ day after checkout. A student rule overrides a class rule. Existing days are unchanged.'));
+   if(can(k,'settings')){
+    const kind=field('Applies to','select','staff',[['staff','Teacher or employee'],['class','Whole class'],['student','Individual student']]),search=field('Find name, class or ID','search'),who=field('Choose target','select'),cutoff=field('Full day through','time','09:00'),start=field('Starts','date',d.today),end=field('Through (optional)','date');
+    start.e.min=d.today;
+    function populate(){
+     const list=d.targets[kind.v()].filter(([id,label])=>matchesText(search.v(),id,label));
+     who.e.replaceChildren(new Option('Choose…',''),...list.map(([id,label])=>new Option(label,id)));
+    }
+    kind.e.onchange=()=>{search.e.value='';populate();};let timer;search.e.oninput=()=>{clearTimeout(timer);who.e.replaceChildren();timer=setTimeout(populate,160);};populate();
+    fields(out,[kind,search,who,cutoff,start,end]);
+    out.append(btn('Save arrival rule',async()=>{
+     if(!who.v()||!cutoff.v()||!start.v())throw Error('Select a target, cutoff and start date');
+     if(!confirm('After '+cutoff.v()+' apply half-day attendance to '+who.e.selectedOptions[0].text+' from '+start.v()+'?'))return;
+     await call('arrivalSave',{kind:kind.v(),target:who.v(),cutoff:cutoff.v(),start:start.v(),end:end.v(),confirm:true});await open();
+    }));
+   }
+   out.append(N('h3','Active and upcoming'));
+   if(!d.rules.length)out.append(N('p','No current rules.'));
+   else out.append(table(['Target','Full day through','Dates','Action'],d.rules.map(r=>[d.targets[r.kind].find(a=>a[0]===r.target)?.[1]||r.target,r.cutoff,r.start+' — '+(r.end||'ongoing'),can(k,'settings')?btn('Stop',async()=>{if(confirm('Stop for future entries? Saved attendance stays unchanged.')){await call('arrivalStop',{id:r.id,confirm:true});await open();}},'danger'):'Read only'])));
+   return;
+  }
+  const date=field('Date','date',schoolDate()),month=field('Salary month','month',monthNow()),search=field('Filter results','search'),view=field('Review status','select','open',[['open','Needs review'],['checked','Reviewed']]),results=N('div');
+  date.e.max=schoolDate();month.e.max=monthNow();
+  const filters=[view,search];if(['clock_review','roll_review','absence_review'].includes(k))filters.unshift(date);if(k==='balance_review')filters.unshift(month);
+  fields(out,filters);out.append(N('p','Reviewed items stay here until the source is corrected. Reviewing does not change attendance or payroll.'),btn('Refresh list',()=>load()),results);
+  let generation=0;
+  async function load(offset=0){
+   const stamp=++generation,query={module:k,date:date.v(),month:month.v(),search:search.v(),reviewed:view.v()==='checked',offset};
+   results.replaceChildren(N('p','Checking records…'));
+   try{
+    const page=await call('reviewItems',query);
+    if(ticket!==seq||stamp!==generation)return;
+    results.replaceChildren(N('p',page.open+' need review · '+page.total+' matching this filter'));
+    if(!page.items.length)results.append(N('p','No matching records.'));
+    else results.append(table(['Record','Check','Follow-up'],page.items.map(i=>{
+     const controls=N('div');
+     if(can(k,'update'))controls.append(btn(query.reviewed?'Reopen':'Mark reviewed',async()=>{
+      await call('reviewSave',{...query,id:i.id,version:i.version,reviewed:!query.reviewed});await load(page.items.length===1?Math.max(0,offset-30):offset);
+     }));
+     controls.append(btn('Open '+TAB_LABELS[i.tab],()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:i.tab})),'ghost'));
+     return [i.label,i.issue+(query.reviewed?' · Checked by '+i.actor:''),controls];
+    })));
+    if(offset)results.append(btn('Previous',()=>load(offset-30)));
+    if(offset+30<page.total)results.append(btn('Next',()=>load(offset+30)));
+   }catch(e){if(stamp===generation)results.textContent=e.message;}
+  }
+  for(const x of filters)x.e.onchange=()=>load();
+  await load();
+ }
+ picker.e.onchange=()=>open().catch(e=>body.textContent=e.message);
+}
+
 async function operations(){
- const c=host('operations');c.replaceChildren();const d=await call('operationsOverview');c.append(stats(d.counts.map(x=>[x.label,x.value])),N('p','Today · '+d.today+' · Updated '+d.updatedAt),N('h3','Action checklist'));
+ const c=host('operations');c.replaceChildren();const d=await call('operationsOverview');workTools318(c,d.tools);c.append(stats(d.counts.map(x=>[x.label,x.value])),N('p','Today · '+d.today+' · Updated '+d.updatedAt),N('h3','Action checklist'));
  if(!d.issues.length)c.append(N('p','No checks are available within your published modules.'));
  const targets={office:'Open administration',class:'Open student attendance',employee:'Open responsibilities'};
  for(const x of d.issues){const card=section(x.label);card.append(N('strong',x.value),N('p',x.detail));if(x.value>0&&targets[x.key])card.append(btn(targets[x.key],()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:x.key})),'ghost'));c.append(card);}
@@ -276,13 +339,20 @@ async function permissions(){
  let timer;search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(refreshPeople,120);};roles.e.onchange=accountStatus.e.onchange=refreshPeople;person.e.onchange=loadUser;module.e.onchange=update;level.e.onchange=()=>{module.e.value='';update();};method.e.onchange=syncControls;scope.e.onchange=syncControls;enabled.e.onchange=syncControls;actionMode.e.onchange=()=>{if(actionMode.v()!=='custom')for(const [a,f] of actions)f.e.checked=a==='view'||actionMode.v()==='print'&&a==='print'&&!f.e.disabled;syncControls();};refreshPeople();update();if(can('permissions','settings'))c.append(save);
  const original=N('details','','ins-card');original.append(N('summary','Advanced / legacy action permissions'));if(can('permissions','settings')&&['attendance','admission','students','cards','reports','classes'].some(allowed))original.append(btn('Configure available action permissions',()=>{$('m-perms').showModal();},'ghost'));if(allowed('exam')&&allowed('exam_permissions'))original.append(btn('Exam permission settings',()=>{dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'}));},'ghost'));root.append(c);if(can('permissions','settings')){quick=quickPermissionPanel(data,()=>loadedUser===person.v()?person.v():'',async(result,id)=>{if(id&&person.v()===id){grants=result?.grants||await call('grantGet',{userId:id});if(person.v()===id){update();quick.setUser(id,grants);status('permissions','Selected permissions updated.');}}});quick.root.hidden=true;root.append(quick.root);}if(original.querySelector('button'))root.append(original);status('permissions','Choose a user and module');
 }
-function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],(f?.summary??c)?.dailyRate!=null?['Daily rate',money((f?.summary??c).dailyRate)]:['Assigned monthly salary',money(f?.summary?.monthlySalary??c?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],...(f?[['Bonus',money(f.bonus)],['Arrears',money(f.arrears)],['Advance adjustment',money(f.advance)],['Extra deduction',money(f.extraDeduction)]]:[]),['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Pending attendance / verification',c?.pending??0]];}
+function salaryRows(d){const f=d.final,c=d.calculation;return [['Employee',d.person.name+' · '+d.person.id],['Salary month',d.month],['Status',f?'Finalized':'Provisional'],(f?.summary??c)?.dailyRate!=null?['Daily rate',money((f?.summary??c).dailyRate)]:['Assigned monthly salary',money(f?.summary?.monthlySalary??c?.monthlySalary)],['Verified earnings',money(f?.summary?.earned??c?.earned)],['Estimated month-end salary',f?'Finalized':money(c?.estimated)],['Half-days',f?.summary?.half??c?.half??'Unavailable'],['Payable days',f?.summary?.payableDays??c?.payableDays],['Attendance deductions',money(f?.summary?.attendanceDeductions??c?.attendanceDeductions)],['Fixed deductions',money(f?.summary?.fixedDeductions??c?.fixedDeductions)],['Overtime',money(f?.summary?.overtime??c?.overtime)],...(f?[['Bonus',money(f.bonus)],['Arrears',money(f.arrears)],['Advance adjustment',money(f.advance)],['Extra deduction',money(f.extraDeduction)]]:[]),['Net finalized',money(f?.net)],['Paid',money(f?.paid)],['Payment date',f?.paymentDate||'Not recorded'],['Payment status',f?(f.paid>=f.net?'Paid':f.paid>0?'Partially paid':'Unpaid'):'Not finalized'],['Balance',f?money(f.net-f.paid):'Not finalized'],...(Object.hasOwn(d,'previous')?[['Previous month finalized',money(d.previous?.net)],['Previous payment',money(d.previous?.paid)],['Previous balance',d.previous?money(d.previous.net-d.previous.paid):'Not finalized']]:[]),['Pending attendance / verification',c?.pending??0]];}
 async function salaryView(root,mode,personList=[]){
  const c=section(mode==='payroll'?'Payroll overview & finalization':'My Salary & Salary History'),month=field('Salary month','month',monthNow()),date=field('Earned up to (optional)','date'),person=personList.length?chooser('Employee',personList):null,detail=N('div'),version=field('Finalized version (optional)','select','',[['','Latest version']]);if(person)person.e.value=personList.some(x=>x.id===uid)?uid:personList.length===1?personList[0].id:'';
  fields(c,person?[person,month,date,version]:[month,date,version]);month.e.onchange=()=>version.e.replaceChildren(uiOption('Latest version',''));if(person)person.e.onchange=()=>version.e.replaceChildren(uiOption('Latest version',''));
  let current=null;
- const load=async()=>{if(person&&!person.v())throw Error('Choose an authorized employee');const body={month:month.v(),asOf:date.v()||undefined,version:version.v()||undefined,...person?{userId:person.v()}:{}};current=await call(mode==='payroll'?'payrollDetail':'salary',body);const vkeep=version.v();version.e.replaceChildren(uiOption('Latest version',''),...current.history.filter(x=>x.month===month.v()).map(x=>new Option('Version '+x.version,String(x.version))));version.e.value=vkeep;detail.replaceChildren(table(['Salary details','Value'],salaryRows(current)));if(current.calculation?.missing.length)detail.append(table(['Date','Pending verification'],current.calculation.missing.map(x=>[x.date,x.reason])));if(current.history.length)detail.append(table(['Month','Net','Paid','Version'],current.history.map(x=>[x.month,money(x.net),money(x.paid),x.version])));if(current.final&&(admin()||can('payslip','print'))&&can(mode==='payroll'?'payroll':'salary','print'))detail.append(btn('Print finalized salary slip',async()=>{const data=await call(mode==='payroll'?'payrollPrint':'salaryPrint',body);await printDoc('Salary slip',data.school,salaryRows(data));}));if(mode==='payroll'&&admin()&&can('payroll','finalize')&&!version.v())adminPayActions(detail,current,load);};
- c.append(btn('Load salary',load),detail);
+ const load=async()=>{if(person&&!person.v())throw Error('Choose an authorized employee');detail.replaceChildren();const body={month:month.v(),asOf:date.v()||undefined,version:version.v()||undefined,...person?{userId:person.v()}:{}};current=await call(mode==='payroll'?'payrollDetail':'salary',body);if(current.summaryOnly){
+  version.e.replaceChildren(uiOption('Latest version',''));
+  detail.replaceChildren(table(['Finalized salary','Value'],[['Month',current.month],['Net',money(current.net)],['Paid',money(current.paid)],['Balance',money(current.net-current.paid)],['Payment date',current.paymentDate||'Not recorded']]));
+  return;
+ }const vkeep=version.v();version.e.replaceChildren(uiOption('Latest version',''),...current.history.filter(x=>x.month===month.v()).map(x=>new Option('Version '+x.version,String(x.version))));version.e.value=vkeep;detail.replaceChildren(table(['Salary details','Value'],salaryRows(current)));if(current.calculation?.half)detail.append(table(['Half-day','Rate','Payable day'],current.calculation.dayDetails.filter(x=>x.status==='Half-Day').map(x=>[x.date,money(x.rate),x.fraction??'Pending'])));if(current.calculation?.missing.length)detail.append(table(['Date','Pending verification'],current.calculation.missing.map(x=>[x.date,x.reason])));if(current.history.length)detail.append(table(['Month','Net','Paid','Version'],current.history.map(x=>[x.month,money(x.net),money(x.paid),x.version])));if(current.final&&(admin()||can('payslip','print'))&&can(mode==='payroll'?'payroll':'salary','print'))detail.append(btn('Print finalized salary slip',async()=>{const data=await call(mode==='payroll'?'payrollPrint':'salaryPrint',body);await printDoc('Salary slip',data.school,salaryRows(data));}));if(mode==='payroll'&&admin()&&can('payroll','finalize')&&!version.v())adminPayActions(detail,current,load);};
+ c.append(btn('Load salary',load),btn('Previous month salary',async()=>{
+  const prev=new Date(monthNow()+'-01T12:00:00Z');prev.setUTCMonth(prev.getUTCMonth()-1);
+  month.e.value=prev.toISOString().slice(0,7);date.e.value='';month.e.onchange();detail.replaceChildren();await load();
+ },'ghost'),detail);
  if(mode==='payroll'&&admin()){const list=N('div');c.append(btn('View monthly payroll list',async()=>{const d=await call('payrollOverview',{month:month.v()});list.replaceChildren(table(['Employee','Status','Net / estimate','Paid','Pending','Open'],d.data.map(x=>[x.person.name,x.status,money(x.net),money(x.paid),x.pending,btn('Open',async()=>{person.e.value=x.person.id;await load();},'ghost')])),N('p',d.data.length+' of '+d.total+' employees shown.'));}),list);}
  root.append(c);
  if(mode==='salary'&&!admin()&&(!person||person.v()===uid)){try{await load();}catch(e){detail.textContent=e.message;}}
@@ -321,7 +391,7 @@ async function employee(){
 }
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
-async function mail(){const mod=await import('./email.js?v=3.17.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
+async function mail(){const mod=await import('./email.js?v=3.18.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
 function live(){
  if(!allowed('live'))throw Error('Live stream permission required');
  status('live','Opens an external website.');

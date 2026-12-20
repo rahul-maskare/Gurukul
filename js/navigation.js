@@ -38,7 +38,7 @@ export function nextAction({role,permissions={},attendance,rosters={},admission=
  if(end){const clock=Object.fromEntries(new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now)).map(p=>[p.type,p.value]));beforeEnd=Number(clock.hour)*60+Number(clock.minute)<Number(end[1])*60+Number(end[2])-15;}
  const classAdvice=()=>({title:cls.cls+' roll call',detail:cls.pending+' of '+cls.total+' students still unmarked in the last synced roster.',label:'Open roll call',tab:'class',cls:cls.cls});
  if(dayCurrent&&t.mine&&attendance){
-  const checked=!!attendance['In Time'],ended=!!attendance['Out Time'],leave=['Absent','Comp-off','Half-Day','Leave'].includes(attendance.Mode);
+  const checked=!!attendance['In Time'],ended=!!attendance['Out Time'],leave=!checked&&['Absent','Comp-off','Half-Day','Leave'].includes(attendance.Mode);
   if(!ended&&!leave&&!checked&&allow('checkin'))return {title:'Mark your attendance',detail:'Check in when you arrive at school.',label:'Open attendance',tab:'mine'};
   if(!ended&&!leave&&checked&&cls&&beforeEnd)return classAdvice();
   if(!ended&&!leave&&checked&&allow('checkout'))return {title:'You are checked in',detail:'Check out when your work is finished.',label:'Open attendance',tab:'mine'};

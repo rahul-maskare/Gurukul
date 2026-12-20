@@ -493,7 +493,7 @@ function ex3StudentPrint_(u,q,kind){
  out.assessments=out.result.assessments||[];
  // Attendance derives from recorded daily attendance, not a duplicated profile or invented school days.
  const counts={marked:0,present:0};let d=new Date(session.start+'T12:00:00+05:30'),last=new Date(Math.min(Date.parse(session.end+'T12:00:00+05:30'),Date.now()));
- if((last-d)/86400000<=370&&last>=d){d.setUTCDate(1);for(let guard=0;d<=last&&guard<14;guard++){const list=ex3AttendanceRows_('Students',d,STUDENT).filter(r=>r.StudentID===stu.UserID&&r.Date>=session.start&&r.Date<=session.end&&r.Date<=fmt('yyyy-MM-dd'));counts.marked+=list.length;counts.present+=list.filter(r=>r.Status==='Present').length;d.setUTCMonth(d.getUTCMonth()+1);}}
+ if((last-d)/86400000<=370&&last>=d){d.setUTCDate(1);for(let guard=0;d<=last&&guard<14;guard++){const list=ex3AttendanceRows_('Students',d,STUDENT).filter(r=>r.StudentID===stu.UserID&&r.Date>=session.start&&r.Date<=session.end&&r.Date<=fmt('yyyy-MM-dd'));counts.marked+=list.length;counts.present+=list.reduce((sum,r)=>sum+(r.Status==='Present'?1:r.Status==='Half-Day'?0.5:0),0);d.setUTCMonth(d.getUTCMonth()+1);}}
  out.attendance=counts;return out;
 }
 function ex3Dashboard_(u,q){

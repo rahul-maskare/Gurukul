@@ -1,7 +1,7 @@
-import {matchesText} from './organization.js?v=3.17.0';
+import {matchesText} from './organization.js?v=3.18.0';
 import {receipt} from './feedback.js?v=3.10';
-import { api,withBusy } from './api.js?v=3.17.0';
-import {platformCall} from './web.js?v=3.17.0';
+import { api,withBusy } from './api.js?v=3.18.0';
+import {platformCall} from './web.js?v=3.18.0';
 import {canRemote,attendanceBody} from './attendance-access.js?v=3.10';
 const $ = id => document.getElementById(id);
 const say = t => {const e=$('msg');if(globalThis.GurukulI18n)GurukulI18n.text(e,t);else e.textContent=t;};
@@ -32,9 +32,15 @@ $('load').onsubmit = async e => {
       row.dataset.id = s.id; row.dataset.name=s.name; row.dataset.original=JSON.stringify([s.status,s.remarks]);
       if (s.photo) row.append(el('img', { src: s.photo, alt: '', loading:'lazy', decoding:'async' }));
       const pick = el('select', { required: true });
-      pick.append(...['', 'Present', 'Absent', 'Leave'].map(v => uiOption(v || 'Choose', v)));
+      pick.append(...['', 'Present', 'Absent', 'Leave',...(s.cutoff||s.status==='Half-Day'?['Half-Day']:[])].map(v => uiOption(s.cutoff&&v==='Present'?'Present by '+s.cutoff:s.cutoff&&v==='Half-Day'?'After '+s.cutoff+' · Half-Day':v||'Choose',v)));
       pick.value = s.status;
       const remark=el('input', { placeholder: 'Remarks', value: s.remarks });tr?.attr(remark,'placeholder','Remarks');row.append(el('b', { textContent: `${s.name} (${s.id})` }), pick, remark);
+      if(s.cutoff){
+       const time=el('input',{type:'time',className:'arrival-time'}),label=el('label',{textContent:'Actual arrival after '+s.cutoff});
+       label.append(time);row.append(label);
+       function sync(){label.hidden=pick.value!=='Half-Day'||s.status==='Half-Day';time.disabled=label.hidden;time.required=!label.hidden;}
+       pick.addEventListener('change',sync);sync();
+      }
       return row;
     }));
     $('rollSearch').value='';$('rollFilter').value='';$('roll').hidden = !list.length; updateRoll();
@@ -48,10 +54,10 @@ $('load').elements.cls.onchange = e => {
 };
 $('roll').onsubmit = async e => {
   e.preventDefault();
-  const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value }));
+  const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value,...r.querySelector('.arrival-time:enabled')?{arrival:r.querySelector('.arrival-time').value}:{} }));
   say('');
   if(marks.some(m=>!m.status)){say('Mark all pending students before submitting.');return;}
-  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await withBusy(async()=>{const proof=await attendanceBody(actorRole,actorPerms,$('rollRemote').checked,()=>platformCall('location',[],120000));return api('mark',{cls,marks:changed,...proof});});$('rollRemote').checked=false;receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); } catch (err) { say(err.message); }
+  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await withBusy(async()=>{const proof=await attendanceBody(actorRole,actorPerms,$('rollRemote').checked,()=>platformCall('location',[],120000));return api('mark',{cls,marks:changed,...proof});});$('rollRemote').checked=false;receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); if(changed.some(m=>m.arrival))await $('load').onsubmit({preventDefault(){}}); } catch (err) { say(err.message); }
 };
 
 
