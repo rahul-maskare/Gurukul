@@ -8,7 +8,7 @@ const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Opti
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
 let access={},role='',uid='',active='home',loaded=new Set(),opening=new Set(),recognitionLoaded=false,accessEpoch=0,recognitionTimer=null,recognitionLoader=null,syncReady=false;
-const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true,silent:['pendingCount','findRecords','grantGet','grantBatchPlan','releasePlan'].includes(op)});
+const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true,silent:['pendingCount','guide','findRecords','grantGet','grantBatchPlan','releasePlan'].includes(op)});
 const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status=(k,t,error=false)=>{const e=panel(k).querySelector('.ins-status');e.textContent=t;e.classList.toggle('error',error);};
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
 function field(name,type='text',value='',options=[]){
@@ -280,7 +280,7 @@ async function operations(){
 }
 
 async function studioTools(){
- const {studio319}=await import('./studio.js?v=3.20.0');
+ const {studio319}=await import('./studio.js?v=3.20.3');
  return studio319({N,field,fields,btn,section,table,call,can,allowed,status,host,modal,printDoc,schoolDate,money,access,refresh:developer,uid,platformCall});
 }
 async function studio(){

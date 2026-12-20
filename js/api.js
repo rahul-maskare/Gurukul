@@ -171,7 +171,7 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&body.op==='mailSend')?work():withBusy(work);
+  const callPromise=options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['mailSend','guide'].includes(body.op))?work():withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;

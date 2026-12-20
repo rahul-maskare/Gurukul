@@ -1,0 +1,35 @@
+@media screen {
+#ins-studio .ins-content{grid-template-columns:minmax(0,1fr)}
+#ins-studio .g-shell{min-width:0}
+#ins-studio .g-chat{
+ display:flex;flex-direction:column;position:relative;isolation:isolate;gap:6px;
+ width:100%;height:var(--chat-height,65vh);max-width:900px;margin-inline:auto;
+ padding:10px;box-sizing:border-box;border-radius:22px;
+ background:var(--surface,Canvas);border:1px solid var(--line,#87989050);
+ scroll-margin-block:64px 100px;overflow:hidden
+}
+#ins-studio .g-chat :is(.g-bar,.g-compose,.g-quick){display:flex;align-items:center;gap:6px;min-width:0}
+#ins-studio .g-chat .g-bar{justify-content:space-between}
+#ins-studio .g-chat :is(button,select,summary,textarea){
+ margin:0;min-width:44px;min-height:44px;width:auto;max-width:100%;padding:9px 12px;
+ font-size:inherit;line-height:1.35;box-sizing:border-box;border-radius:22px;cursor:pointer
+}
+#ins-studio .g-chat .g-bar select{flex:1;max-width:68%;padding-right:26px}
+#ins-studio .g-chat details{position:static;margin:0;padding:0;border:0;background:transparent}
+#ins-studio .g-options{position:absolute;inset:60px 6px auto;max-height:calc(100% - 70px);box-sizing:border-box;padding:14px;overflow:auto;background:var(--surface,Canvas);border:1px solid var(--line,#87989050);border-radius:18px;z-index:2;box-shadow:0 5px 18px #0002;display:grid;gap:10px}
+#ins-studio .g-chat .g-thread{min-height:0;flex:1;overflow:auto;padding:10px 6px;overflow-wrap:anywhere;border-radius:14px;background:#809e9112;scrollbar-width:thin}
+#ins-studio .g-chat :is(.g-answer,.g-ask){width:fit-content;max-width:96%;box-sizing:border-box;white-space:pre-wrap;overflow:auto;padding:10px 14px;margin:6px 0;background:var(--surface,Canvas);border-radius:17px 17px 17px 4px;animation:g-arrive .18s ease-out}
+#ins-studio .g-chat .g-ask{margin-left:auto;background:#12634c;color:#fff;border-radius:17px 17px 4px 17px;max-width:85%}
+#ins-studio .g-chat .g-answer :is(table,button){white-space:normal;overflow-wrap:anywhere}
+#ins-studio .g-chat .g-answer small{display:block;font-size:.8rem}
+#ins-studio .g-chat .g-quick{overflow-x:auto;scrollbar-width:thin;flex:none}
+#ins-studio .g-chat .g-quick button{flex:none;font-size:.85rem}
+#ins-studio .g-chat .g-compose textarea{flex:1;width:0;min-width:0;resize:none;font-size:16px;cursor:text}
+#ins-studio .g-chat .g-compose button{padding-inline:9px}
+#ins-studio .g-chat button[aria-pressed=true]{background:#a12830;color:white}
+#ins-studio .g-chat :is(.g-hint,small){max-height:3em;font-size:.85rem;overflow:auto}
+#ins-studio .g-chat :is([hidden],.g-quick:empty,.g-hint:empty,small:empty){display:none!important}
+@keyframes g-arrive{from{opacity:.3;transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){#ins-studio .g-chat *{animation:none!important}}
+@media(max-height:540px){#ins-studio .g-chat .g-quick{display:none}}
+}

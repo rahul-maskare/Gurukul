@@ -1,4 +1,4 @@
-import {request as sendRequest} from './connection.js';import {PROTECTED_URL} from './settings.js';export function hydrate(formPage){
+import {request as sendRequest} from './connection.js';export function hydrate(formPage){
 'use strict'
 const settings=JSON.parse(document.getElementById('settings').textContent),L=settings.labels
 const el=(tag,t='')=>{const e=document.createElement(tag);e.textContent=t;return e}
@@ -13,9 +13,9 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-command],[data-amount]')
  if(!b){if(e.target.matches('article img'))show(e.target.cloneNode());return}
  const {key,command,amount}=b.dataset,root=b.closest('[data-kind]')
- if(amount&&formPage){const a=id(root,'donorAmount');a.value=amount;a.focus();dirty=true}
+ if(amount){const a=id(root,'donorAmount');if(!a)return;a.value=amount;a.focus();dirty=true}
  if(!formPage&&command==='toggleLanguage'&&(!dirty||confirm(L.leave)))location.search='?lang='+(document.documentElement.lang==='hi'?'en':'hi')
- if(command==='openLoginModal')window.open(PROTECTED_URL,'_blank','noopener')
+
  if(command==='copyValue'){const text=id(root,key).textContent;try{await navigator.clipboard.writeText(text);show(el('p','✓ '+text))}catch{show(el('p',text))}}
  if(command?.startsWith('filter')){
   const category=({'Campus & Prayer':'campus','Classrooms & Learning':'classrooms','Computer Lab':'computer','Cultural & Events':'events','Gurukul Life':'gurukul'})[key]||key
@@ -54,7 +54,7 @@ function wire(form,path,read){
   }catch{info.textContent=L.retry}finally{form.inert=false}
  }
 }
-if(formPage)for(const slot of document.querySelectorAll('[data-slot=admissions]')){
+for(const slot of document.querySelectorAll('[data-slot=admissions]')){
  if(!settings.choices.length){slot.textContent=L.closed;continue}
  const form=el('form');slot.replaceChildren(form)
  for(const f of settings.fields.filter(x=>x.enabled)){
@@ -70,7 +70,7 @@ if(formPage)for(const slot of document.querySelectorAll('[data-slot=admissions]'
  form.append(el('p',L.checklist),consent,submit)
  wire(form,'admissions',async()=>{const {cls,photo:file,...student}=Object.fromEntries(new FormData(form));return {cls,student,consent:check.checked,session:settings.session,photo:await photo(file)}})
 }
-if(formPage)for(const form of document.querySelectorAll('[data-id=donateForm]')){
+for(const form of document.querySelectorAll('[data-id=donateForm]')){
  const value=k=>id(form,'donor'+k).value.trim()
  wire(form,'donations',()=>({name:value('Name'),phone:value('Phone'),amount:Number(value('Amount')),utr:value('Utr')}))
 }
@@ -78,11 +78,11 @@ const pop=settings.feed.filter(x=>/popup|both/i.test(x.placement))
 if(!formPage&&pop.length)show(...pop.flatMap(x=>[el('strong',x.title),el('p',x.message)]))
 let checking=false
 async function refresh(){
- if(checking||document.hidden)return
+ if(checking||document.hidden||document.getElementById('staffPortal')?.open)return
  checking=true
  try{const next=await sendRequest('config')
  if(next?.doc.revision!==settings.revision||next.today!==settings.today||JSON.stringify(next.feed)!==JSON.stringify(settings.feed)||JSON.stringify(next.choices)!==JSON.stringify(settings.choices)){
- if(!dirty&&!viewer.open)location.reload()
+ if(!dirty&&!viewer.open&&!document.getElementById('staffPortal')?.open)location.reload()
  else if(!document.querySelector('#refresh320')){const msg=el('p',L.newVersion);msg.id='refresh320';msg.setAttribute('role','alert');document.body.prepend(msg)}
  }}catch{}finally{checking=false}
 }

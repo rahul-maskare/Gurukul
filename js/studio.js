@@ -26,34 +26,139 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   c.append(preview);const advanced=N('details');advanced.append(N('summary','Plan, access pause & AI limits'),c);root.append(advanced);
  }
  function terminal(root){
-  const c=section('Gurukul Intelligence'),text=field('Search or ask · खोजें','search'),month=field('Report month','month',now()),lang=field('Language','select','en',[['en','English'],['hi','हिन्दी']]),out=N('div'),hint=N('p'),context=N('p');
-  out.setAttribute('aria-live','polite');text.e.autocomplete='off';fields(c,[text,month,lang]);c.append(context,hint);
-  let listen,selected='',cls='',timer,ticket=0,recognition=null,speak=false,live=false;
-  const log=N('div'),history=N('details');history.append(N('summary','Earlier questions'),log);c.append(history);
-  function remember(question,answer){log.append(N('strong',question),N('p',answer));while(log.childElementCount>16)log.firstChild.remove();}
-  function listenAgain(){if(live&&!document.hidden&&c.isConnected&&!controller.signal.aborted)setTimeout(()=>{if(live&&!recognition&&c.isConnected)listen();},350);}
-  function say(answer,hi){if(!speak||!globalThis.SpeechSynthesisUtterance){listenAgain();return;}const msg=new SpeechSynthesisUtterance(answer);msg.lang=hi?'hi-IN':'en-IN';msg.onend=listenAgain;msg.onerror=()=>live=false;speechSynthesis.speak(msg);}
-
-  function stop(){live=false;const old=recognition;recognition=null;old?.abort();globalThis.speechSynthesis?.cancel();}
-  function reset(){stop();log.replaceChildren();clearTimeout(timer);ticket++;selected='';cls='';context.textContent='';text.e.value='';out.replaceChildren();hint.textContent='';}
-  const controller=new AbortController();
-  const dispose=()=>{reset();controller.abort();};
-  addEventListener('sectionchange',e=>{if(e.detail!=='studio')dispose();},{signal:controller.signal});
-  addEventListener('pagehide',dispose,{signal:controller.signal});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();},{signal:controller.signal});
-  c.dataset.terminal='';c.addEventListener('dispose',dispose);
-  async function ask(mode='',id='',offset=0,voice=false){
-   clearTimeout(timer);const seq=++ticket,v=text.v().trim();
+  const c=N('div','','g-chat'),log=N('div','','g-thread'),hint=N('div','','g-hint'),context=N('small')
+  const month=field('Report month','month',now()),lang=field('Language','select',document.documentElement.lang==='hi'?'hi':'en',[['en','English'],['hi','हिन्दी']])
+  const top=N('div','','g-bar'),tools=N('details'),optionsBox=N('div','','g-options'),composer=N('div','','g-compose')
+  const input=N('textarea'),text={e:input,v:()=>input.value},thread=[],controller=new AbortController()
+  const native=!!globalThis.GurukulNative, Speech=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition
+  const modes=[['school','School search']]
+  if(allowed('assistant'))modes.push(['chat','AI chat'])
+  const modePicker=field('Conversation','select','school',modes),ai=()=>modePicker.v()==='chat'
+  let selected='',cls='',ticket=0,recognition=null,speak=false,live=false,busy=false,timer,again,speechTimer,epoch=0
+  const scan=field('Non-confidential image','file'),quick=N('div','','g-quick'),read=field('Read replies aloud','checkbox')
+  c.dataset.terminal=''
+  log.setAttribute('role','log');log.setAttribute('aria-label','Conversation')
+  hint.setAttribute('role','status')
+  input.rows=1;input.autocomplete='off';input.setAttribute('aria-label','Message')
+  const mic=btn('Mic',()=>{if(recognition||live){stop();return}begin()},'ghost')
+  mic.setAttribute('aria-label','Microphone')
+  const send=btn('Send',()=>submit()),cancel=btn('Stop',stop,'ghost')
+  function scroll(){log.scrollTop=log.scrollHeight}
+  function bubble(value,user=false){
+   const node=N('div',value,user?'g-ask':'g-answer')
+   log.append(node);while(log.childElementCount>40)log.firstChild.remove()
+   scroll();return node
+  }
+  function state(){
+   send.disabled=busy||!!recognition;input.readOnly=!!recognition
+   mic.disabled=busy;mic.setAttribute('aria-pressed',String(!!recognition))
+   cancel.hidden=!(live||recognition||globalThis.speechSynthesis?.speaking)
+   log.setAttribute('aria-busy',String(busy))
+  }
+  function stop(){
+   epoch++;live=false;clearTimeout(again);clearTimeout(speechTimer)
+   const old=recognition;recognition=null
+   try{old?.abort?.();globalThis.speechSynthesis?.cancel()}catch{}
+   if(old)hint.textContent=''
+   state()
+  }
+  function say(answer,hi){
+   const mark=epoch
+   function next(){
+    if(mark!==epoch)return
+    state()
+    if(live)again=setTimeout(()=>{if(mark===epoch&&!document.hidden&&c.isConnected&&!busy)begin()},500)
+   }
+   if(!speak||!globalThis.SpeechSynthesisUtterance||!globalThis.speechSynthesis){next();return}
+   const msg=new SpeechSynthesisUtterance(answer)
+   msg.lang=hi?'hi-IN':'en-IN';msg.onend=next
+   msg.onerror=()=>{if(mark===epoch){live=false;state()}}
+   speechSynthesis.speak(msg);state()
+  }
+  function begin(){
+   if(busy||recognition)return
+   if(!native&&!isSecureContext){hint.textContent='Open this page over HTTPS for dictation.';return}
+   if(!native&&!Speech){hint.textContent='Use the keyboard microphone or a browser with speech recognition.';return}
+   clearTimeout(timer);globalThis.speechSynthesis?.cancel()
+   const code=lang.v()==='hi'?'hi-IN':'en-IN',mark=++epoch
+   const fail=message=>{if(mark===epoch){stop();hint.textContent=message}}
+   function final(value){
+    if(mark!==epoch||!recognition)return
+    if(!value?.trim())return fail('No speech detected. Tap Mic to try again.')
+    clearTimeout(speechTimer);recognition=null;input.value=value.trim();state()
+    if(ai()){hint.textContent='Review your message before sending to AI.';return}
+    submit(true)
+   }
+   hint.textContent='Listening… · बोलिए'
+   speechTimer=setTimeout(()=>fail('Listening timed out. Tap Mic to retry.'),native?90000:25000)
+   try{
+    if(native){
+     recognition={};state()
+     const localized=typeof globalThis.GurukulNative.chatDictate==='function'
+     platformCall(localized?'chatDictate':'dictate',localized?[code]:[],90000).then(final,()=>fail('Dictation cancelled or unavailable. Check the device speech service.'))
+     return
+    }
+    const r=recognition=new Speech();state()
+    r.lang=code;r.interimResults=true;r.continuous=false
+    r.onresult=e=>{
+     if(recognition!==r)return
+     const value=e.results[e.resultIndex]
+     input.value=value[0].transcript
+     if(value.isFinal)final(input.value)
+    }
+    r.onerror=e=>{if(recognition===r)fail(({
+     'not-allowed':'Allow microphone access in site settings, then retry.',
+     'service-not-allowed':'Speech service blocked. Check browser privacy settings.',
+     'audio-capture':'Check the microphone and close other audio apps.',
+     'network':'Speech service offline. Check your connection and retry.'
+    })[e.error]||'No speech detected. Tap Mic to retry.')}
+    r.onend=()=>{if(recognition===r)fail('Listening ended. Tap Mic to retry.')}
+    r.start()
+   }catch{fail('Unable to start dictation. Check microphone permissions.')}
+  }
+  function reset(){
+   stop();clearTimeout(timer);ticket++;busy=false;selected=cls=context.textContent=input.value=scan.e.value=hint.textContent=''
+   log.replaceChildren();thread.length=0;tools.open=false;state()
+   quick.hidden=month.l.hidden=ai()
+   input.maxLength=ai()?1200:140
+   input.placeholder=ai()?'Ask AI…':'Search school records…'
+   bubble(ai()?'General questions only. Confirm before sending to the external AI. School records stay separate.':'Ask about authorized school records in English or Hindi. Try a class, name or Samagra ID.')
+  }
+  const dispose=()=>{reset();controller.abort()}
+  const listeners={signal:controller.signal}
+  addEventListener('sectionchange',e=>{if(e.detail!=='studio')dispose()},listeners)
+  addEventListener('pagehide',dispose,listeners)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!(native&&recognition))stop()},listeners)
+  c.addEventListener('dispose',dispose,listeners)
+  function resize(){
+   const height=globalThis.visualViewport?.height||innerHeight
+   c.style.setProperty('--chat-height',Math.max(190,Math.min(height-(height<520?68:166),820))+'px')
+   if(document.activeElement===input)c.scrollIntoView({block:'nearest'})
+  }
+  globalThis.visualViewport?.addEventListener('resize',resize,listeners)
+  addEventListener('resize',resize,listeners)
+  input.onfocus=()=>requestAnimationFrame(resize)
+  function submit(voice=false){
+   if(busy||recognition||!text.v().trim())return
+   if(!voice)stop()
+   return ai()?guide(false):ask('','',0,voice)
+  }
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}}
+  input.oninput=()=>{if(live)stop()}
+  async function ask(mode='',id='',offset=0,voice=false,query=input.value){
+   if(busy||ai()||recognition||controller.signal.aborted)return
+   const seq=++ticket,v=query.trim()
    const follow=/^(?:(?:what is|tell me|show|give me|his|her|their|उसका|उसकी) )*(?:samagra|samgra|samagr|roll|details|information|profile|जानकारी|समग्र)(?: id| number| आईडी)?[?.!]?$/i.test(v)||/^(?:generate |show )?(?:their |his |her )?(?:monthly )?(?:report|attendance report|रिपोर्ट)[?.!]?$/i.test(v)||/^(?:(?:show |their |his |her |my )*(?:attendance|photo|report|फोटो|उपस्थिति|हाजिरी)[?.!]?)$/i.test(v)||/their photo|उसकी फोटो/i.test(v);
    const low=/lowest|सबसे कम|sabse kam/i.test(v);
    const request={text:v,lang:lang.v(),month:month.v(),id:id||(follow?selected:''),cls:low?cls:'',offset,mode:mode||(/report|रिपोर्ट/i.test(v)?'attendance':''),voice};
    if(!v&&!id)return reset();
-   hint.textContent='Checking authorized records…';out.replaceChildren();
+   busy=true;state();input.value='';bubble(v,true)
+   const out=bubble('');hint.textContent='Checking authorized records…'
    try{
     const d=await call('findRecords',request);if(seq!==ticket||!c.isConnected)return;
     cls=d.cls||'';selected=d.items.length===1&&!d.more&&(d.items[0].rank===100||d.items[0].percent!=null)?d.items[0].id:'';
     context.textContent=selected?'Selected · '+d.items[0].name+' · '+selected:cls;
-    hint.textContent=d.source+' · '+(d.session||'')+' · '+new Date(d.at).toLocaleString()+' · '+d.month;
+    out.append(N('small',d.source+' · '+(d.session||'')+' · '+new Date(d.at).toLocaleString()+' · '+d.month));
     if(d.pay)out.append(table(['Status','Salary'],[[d.pay[1],money(d.pay[0])]]));
     if(d.tasks)out.append(table(['Task','Due','Status'],d.tasks));
     if(!d.items.length&&!d.tasks&&!d.pay)out.append(N('p',d.hi?'कोई अधिकृत रिकॉर्ड नहीं मिला।':'No matching authorized records.'));
@@ -62,14 +167,14 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     if(d.items.length>1)out.append(N('p',d.hi?'एक रिकॉर्ड चुनें':'Select a record'));
     for(const r of d.items){
      const row=N('div','','ins-actions');
-     const choose=m=>{text.e.value=r.id;return ask(m,r.id);};
+     const choose=m=>{return ask(m,r.id,0,false,r.id);};
      row.append(btn(r.name+' · '+r.id+' · '+(r.cls||r.role)+(r.roll?' · Roll '+r.roll:'')+(r.percent!=null?' · '+r.percent+'%':''),()=>choose('profile'),'ghost'));
      if(r.report&&allowed('attendance')&&allowed('reports'))row.append(btn(d.hi?'उपस्थिति':'Attendance',()=>choose('attendance'),'ghost'));
      if(allowed('portraits'))row.append(btn(d.hi?'फोटो':'Photo',()=>choose('photo'),'ghost'));
      out.append(row);
     }
-    if(d.more)out.append(btn('Next results',()=>ask(mode,id,offset+30)));
-    if(offset)out.append(btn('Previous results',()=>ask(mode,id,offset-30)));
+    if(d.more)out.append(btn('Next results',()=>ask(mode,id,offset+30,false,v)));
+    if(offset)out.append(btn('Previous results',()=>ask(mode,id,offset-30,false,v)));
     if(d.photo){const image=N('img');image.alt=d.items[0].name;image.width=140;image.src=d.photo;out.append(image);}
     if(request.mode==='photo'&&id&&d.items.length===1&&!d.photo)out.append(N('p','No available photograph.'));
     if(d.summary){
@@ -83,30 +188,74 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     }
     if(d.profile)out.prepend(table(['Student','Details'],Object.entries(d.profile).filter(([,v])=>v!=='')));
     const answer=d.items.length===1?[d.items[0].name,d.items[0].cls,d.profile?.roll?(d.hi?'अनुक्रमांक ':'Roll ')+d.profile.roll:'',d.summary?.percent!=null?d.summary.percent+'%':'',d.photo?(d.hi?'फोटो उपलब्ध है':'Photo shown'):''].filter(Boolean).join(' · '):d.tasks?d.tasks.length+' tasks':d.pay?'Salary available on screen':d.hi?d.items.length+' रिकॉर्ड मिले':d.items.length+' matching records';
-    out.prepend(N('p',answer));remember(v,answer);if(!voice||live||speak)say(answer,d.hi);
-   }catch(e){if(seq===ticket){hint.textContent=e.message;live=false;}}
+    out.prepend(N('p',answer));hint.textContent='';scroll()
+    if(!voice||live||speak)say(answer,d.hi)
+   }catch(e){if(seq===ticket){live=false;out.textContent=e.message||'Search unavailable.';hint.textContent='';if(!input.value)input.value=v}}
+   finally{if(seq===ticket){busy=false;state();scroll()}}
   }
-  text.e.oninput=()=>{clearTimeout(timer);ticket++;out.replaceChildren();if(!text.v().trim())return reset();if(text.v().trim().length<2){hint.textContent='';return;}timer=setTimeout(()=>ask(),420);};
-  text.e.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ask();}};
-  c.append(btn('Search',()=>ask()),btn('New search',reset,'ghost'));
-  for(const phrase of ['Class 8 students','कक्षा 8','Who has the lowest attendance?','My tasks','My salary']){
-   if(phrase==='My tasks'&&!allowed('tasks')||phrase==='My salary'&&!allowed('salary')||phrase.includes('lowest')&&!allowed('reports')||phrase.includes('8')&&!allowed('students'))continue;
-   c.append(btn(phrase,()=>{text.e.value=phrase;return ask();},'ghost'));
+  async function guide(imageMode){
+   const prompt=text.v().trim(),file=scan.e.files?.[0]
+   if(busy||recognition||(!imageMode&&!prompt))return
+   if(imageMode&&!file){hint.textContent='Choose a picture first.';return}
+   if(!confirm(imageMode?'Send this image to the external AI for transcription?':'Send this question and recent general chat to the external AI?'))return
+   stop();tools.open=false;busy=true;state()
+   const seq=++ticket,body={mode:imageMode?'ocr':'chat',confirm:true,lang:lang.v()}
+   bubble(imageMode?'Read image':prompt,true);hint.textContent='Working…'
+   if(!imageMode)input.value=''
+   try{
+    if(imageMode){
+     if(file.size>10000000)throw Error('Choose a picture under 10 MB.')
+     const bmp=await createImageBitmap(file),canvas=N('canvas')
+     let scale=Math.min(1,1250/Math.max(bmp.width,bmp.height))
+     try{
+      do{
+       canvas.width=Math.max(1,bmp.width*scale);canvas.height=Math.max(1,bmp.height*scale)
+       canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height)
+       body.image=canvas.toDataURL('image/jpeg',.72);scale*=.75
+      }while(body.image.length>700000&&canvas.width>180)
+     }finally{bmp.close()}
+     if(body.image.length>700000)throw Error('Select a smaller image.')
+    }else body.question=[...thread.slice(-2),prompt].join('\n').slice(-1200)
+    if(seq!==ticket)return
+    const result=await call('guide',body)
+    if(seq!==ticket||!c.isConnected)return
+    const reply=bubble(result.text);hint.textContent=''
+    if(imageMode){
+     scan.e.value=''
+     if(!ai())reply.append(btn('Review for school search',()=>{input.value=result.text.slice(0,140);input.focus()},'ghost'))
+    }else{thread.splice(0,thread.length,prompt,result.text);say(result.text,lang.v()==='hi')}
+   }catch(e){if(seq===ticket){hint.textContent=e.message||'AI unavailable.';if(!imageMode&&!input.value)input.value=prompt}}
+   finally{if(seq===ticket){busy=false;state();scroll()}}
   }
-  const Speech=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
-  if(Speech&&allowed('speech')){
-   c.append(N('p','Optional speech uses the device or browser recognition service. Avoid speaking private identifiers.'));
-   function begin(){const r=recognition=new Speech();r.lang=lang.v()==='hi'?'hi-IN':'en-IN';r.interimResults=true;r.continuous=false;
-    let heard=false;
-    r.onresult=e=>{if(recognition!==r)return;const v=e.results[e.resultIndex];text.e.value=v[0].transcript;if(v.isFinal&&!heard){heard=true;ask('','',0,true);}};
-    r.onerror=()=>{if(recognition===r){live=false;hint.textContent='Speech unavailable. Type instead.';}};
-    r.onend=()=>{if(recognition===r){recognition=null;if(!heard)live=false;}};r.start();hint.textContent='Listening…';
+  modePicker.e.onchange=reset
+  modePicker.e.setAttribute('aria-label','Conversation type')
+  tools.append(N('summary','Options'),optionsBox)
+  fields(optionsBox,[month,lang])
+  if(allowed('speech')){
+   optionsBox.append(N('small','Voice uses your device or browser service. Avoid private identifiers.'))
+   if(globalThis.speechSynthesis){
+    read.e.onchange=()=>{speak=read.v();if(!speak)stop()};optionsBox.append(read.l)
    }
-   listen=begin;
-   c.append(btn('Speak',()=>{stop();begin();}),btn('Live voice',()=>{stop();live=true;speak=true;begin();}),btn('Stop microphone & sound',()=>{stop();speak=false;},'ghost'));
-   if(globalThis.speechSynthesis){const toggle=field('Speak answers','checkbox');toggle.e.onchange=()=>{speak=toggle.v();if(!speak)stop();};c.append(toggle.l);}
+   if(!native&&Speech){
+    const liveButton=btn('Live school voice',()=>{if(!busy&&!ai()){stop();tools.open=false;live=true;speak=read.e.checked=true;begin()}},'ghost')
+    tools.addEventListener('toggle',()=>liveButton.hidden=ai())
+    optionsBox.append(liveButton)
+   }
+   composer.append(mic)
   }
-  c.append(out);root.append(c);text.e.focus();
+  if(allowed('ocr')){
+   scan.e.accept='image/jpeg,image/png,image/webp'
+   optionsBox.append(scan.l,btn('Read image text',()=>guide(true)))
+  }
+  optionsBox.append(btn('Clear conversation',reset,'ghost'))
+  if(modes.length>1)top.append(modePicker.e)
+  else top.append(N('strong','School search'))
+  top.append(tools)
+  for(const [phrase,permission] of [['Class 8 students','students'],['कक्षा 8','students'],['Who has the lowest attendance?','reports'],['My tasks','tasks'],['My salary','salary']]){
+   if(allowed(permission))quick.append(btn(phrase,()=>ask('','',0,false,phrase),'ghost'))
+  }
+  composer.prepend(input);composer.append(send,cancel)
+  c.append(top,context,log,quick,hint,composer);root.append(c);reset();resize()
   if(allowed('sheet_lookup')&&allowed('students')){
    const sheet=N('details','','ins-card'),file=field('CSV or XLSX · up to 25 rows','file'),panel=N('div');
    file.e.accept='.csv,.xlsx';sheet.append(N('summary','Check a student list'),N('p','Only the selected column of IDs is sent after you review it. Files stay on this device.'),file.l,panel);
@@ -132,38 +281,6 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     }catch(e){panel.replaceChildren(N('p',e.message));}
    };
    root.append(sheet);controller.signal.addEventListener('abort',()=>{file.e.value='';panel.replaceChildren();});
-  }
-  if(allowed('assistant')||allowed('ocr')){
-   const box=section('AI chat & image reading'),answer=N('p'),question=field('General question · सामान्य प्रश्न','textarea'),scan=field('Read image','file'),thread=[];
-   box.append(N('p','Use School search above for private records. Only send non-confidential questions or images to the external AI. It cannot access or change school data.'));
-   async function send(mode){
-    stop();const prompt=question.v().trim(),imageMode=mode==='ocr';
-    if(imageMode?!scan.e.files?.length:!prompt)return;
-    if(!confirm(imageMode?'Send this image to the AI provider for transcription?':'Send this question and recent general chat to the AI provider?'))return;
-    const seq=++ticket;answer.textContent='Working…';
-    try{
-     const body={mode,confirm:true,lang:lang.v()};
-     if(imageMode){
-      const f=scan.e.files[0];if(f.size>10000000)throw Error('Choose a smaller picture');
-      const bmp=await createImageBitmap(f),canvas=N('canvas'),scale=Math.min(1,1250/Math.max(bmp.width,bmp.height));canvas.width=bmp.width*scale;canvas.height=bmp.height*scale;canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();body.image=canvas.toDataURL('image/jpeg',.72);
-     }else body.question=[...thread.slice(-2),prompt].join('\n').slice(-1200);
-     const result=await call('guide',body);if(seq!==ticket||!box.isConnected)return;
-     answer.textContent=result.text;
-     if(imageMode){scan.e.value='';text.e.value=result.text.slice(0,140);hint.textContent='Review the text before searching.';}
-     else{thread.push(prompt,result.text);thread.splice(0,Math.max(0,thread.length-4));remember(prompt,result.text);question.e.value='';say(result.text,lang.v()==='hi');}
-    }catch(e){answer.textContent=e.message;}
-   }
-   if(allowed('assistant')){
-    box.append(question.l,btn('Ask AI',()=>send('chat')));
-    if(allowed('speech')&&Speech)box.append(btn('Dictate AI question',()=>{
-     stop();const r=recognition=new Speech();r.lang=lang.v()==='hi'?'hi-IN':'en-IN';
-     r.onresult=e=>{if(recognition===r)question.e.value=e.results[0][0].transcript;};
-     r.onerror=()=>answer.textContent='Speech unavailable. Type instead.';
-     r.onend=()=>{if(recognition===r)recognition=null;};r.start();
-    },'ghost'));
-   }
-   if(allowed('ocr')){scan.e.accept='image/jpeg,image/png,image/webp';box.append(scan.l,btn('Read text',()=>send('ocr')));}
-   box.append(answer,btn('Clear conversation',()=>{reset();thread.length=0;question.e.value=scan.e.value=answer.textContent='';},'ghost'));root.append(box);
   }
   return dispose;
  }
@@ -253,7 +370,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   if(!available.length)return;
   const pick=field('Choose a service','select',available[0][0],available),body=N('div');let dispose;
   root.append(pick.l,body);
-  const draw=async()=>{dispose?.();const m=pick.v(),box=section(labels[m]);body.replaceChildren(box);
+  const draw=async()=>{dispose?.();const m=pick.v(),box=m==='terminal'?N('div','','g-shell'):section(labels[m]);body.replaceChildren(box);
    try{if(m==='terminal')dispose=terminal(box);else if(m==='finance')await finance(box);else if(m==='transfer')transfer(box);else if(m==='automation')await automation(box);else await cases(box,m);}catch(e){box.append(N('p',e.message));}
   };
   pick.e.onchange=draw;await draw();
