@@ -33,7 +33,7 @@ function mailAttachments_(files){
 function mailMasked_(address){const [local,domain]=address.split('@');return local.slice(0,1)+'***@'+domain;}
 function mailLogRecord_(id){
  // Exact lookup avoids scanning an ever-growing delivery history in production.
- const sh=sheet('Email_Delivery_Log',INS_HEAD);
+ const sh=sheet_('Email_Delivery_Log',INS_HEAD);
  if(sh.getLastRow()<2)return null;
  const range=sh.getRange(2,1,sh.getLastRow()-1,1);
  if(typeof range.createTextFinder!=='function')return insGet_('Email_Delivery_Log',id);
@@ -46,7 +46,7 @@ function mailLogRecord_(id){
 function mailHistory_(u,q){
  const campaign=q.campaign?mailId_(q.campaign):null;
  // Bounded most-recent delivery log. Full current batch export also exists in the client.
- const sh=sheet('Email_Delivery_Log',INS_HEAD),n=Math.min(500,Math.max(0,sh.getLastRow()-1));
+ const sh=sheet_('Email_Delivery_Log',INS_HEAD),n=Math.min(500,Math.max(0,sh.getLastRow()-1));
  if(!n)return [];
  return sh.getRange(sh.getLastRow()-n+1,1,n,3).getDisplayValues().map(row=>{const r=JSON.parse(row[2]);return r;}).filter(r=>(insIsDeveloper_(u)||r.actor===u.UserID)&&(!campaign||r.campaign===campaign)).reverse().slice(0,150).map(mailPublic_);
 }
@@ -56,9 +56,9 @@ function mailSend_(u,q){
  if(q.confirm!==true||q.authorizedRecipients!==true)throw Error('Confirm the reviewed message and authorized recipients before sending');
  const id=mailId_(q.id),campaign=mailId_(q.campaign),to=mailAddress_(q.to),cc=mailList_(q.cc),bcc=mailList_(q.bcc),addresses=[to,...cc,...bcc],count=addresses.length;
  if(count>20||new Set(addresses.map(a=>a.toLowerCase())).size!==count)throw Error('Use unique addresses, maximum 20 per message including CC/BCC');
- const subject=mailValue_(q.subject,200,'subject'),body=mailValue_(q.body,12000,'message'),name=mailValue_(q.senderName||config().ORG_TITLE||'School Office',100,'sender name');
+ const subject=mailValue_(q.subject,200,'subject'),body=mailValue_(q.body,12000,'message'),name=mailValue_(q.senderName||config_().ORG_TITLE||'School Office',100,'sender name');
  if(/[\r\n]/.test(subject+name)||/\{\{[^{}]+\}\}/.test(subject+body))throw Error('Check subject, sender and unresolved merge fields');
- const blobs=mailAttachments_(q.attachments),fingerprint=hmac(JSON.stringify([u.UserID,campaign,to,cc,bcc,subject,body,name,q.attachments||[]]));
+ const blobs=mailAttachments_(q.attachments),fingerprint=hmac_(JSON.stringify([u.UserID,campaign,to,cc,bcc,subject,body,name,q.attachments||[]]));
  const old=mailLogRecord_(id);
  if(old){if(old.actor!==u.UserID||old.fingerprint!==fingerprint)throw Error('Delivery identifier is already in use');return mailPublic_(old);}
  if(MailApp.getRemainingDailyQuota()<count)throw Error('Remaining daily recipient quota is insufficient');
@@ -70,15 +70,15 @@ function mailSend_(u,q){
  if(cc.length)options.cc=cc.join(',');if(bcc.length)options.bcc=bcc.join(',');if(blobs.length)options.attachments=blobs;
  let state='SENT';try{MailApp.sendEmail(options);}catch(_){state='UNKNOWN';}
  const saved=mailLogRecord_(id);if(!saved)throw Error('Delivery confirmation unavailable; check Sent Mail before any retry');
- const final=insWrite_('Email_Delivery_Log',{...saved,status:state});SpreadsheetApp.flush();audit(u,'BULK_EMAIL_DELIVERY',id+' '+state+' '+count+' recipients');
+ const final=insWrite_('Email_Delivery_Log',{...saved,status:state});SpreadsheetApp.flush();audit_(u,'BULK_EMAIL_DELIVERY',id+' '+state+' '+count+' recipients');
  return mailPublic_(final);
 }
 function mailDraft_(u,q){
  insRequire_(u,'mail','create');if(!Object.prototype.hasOwnProperty.call(MAIL_DRAFTS_,q.template))throw Error('Select a draft template');
  const draft=MAIL_DRAFTS_[q.template];if(q.useAI!==true)return {...draft,source:'Template'};
  if(q.confirmExternal!==true)throw Error('Confirm external AI drafting');
- const key=props().getProperty('GURUKUL_AI_API_KEY'),model=props().getProperty('GURUKUL_AI_MODEL');if(!key||!model)throw Error('AI drafting is not configured; use the included templates');
- const c=CacheService.getScriptCache(),rate='mail_draft_'+hmac(u.UserID).slice(0,24);if(c.get(rate))throw Error('Wait 30 seconds before requesting another draft');c.put(rate,'1',30);
+ const key=props_().getProperty('GURUKUL_AI_API_KEY'),model=props_().getProperty('GURUKUL_AI_MODEL');if(!key||!model)throw Error('AI drafting is not configured; use the included templates');
+ const c=CacheService.getScriptCache(),rate='mail_draft_'+hmac_(u.UserID).slice(0,24);if(c.get(rate))throw Error('Wait 30 seconds before requesting another draft');c.put(rate,'1',30);
  // Only a fixed category and language go to the external provider. No names,
  // email addresses, attachment content, school records or entered message text.
  const lang=q.language==='hi'?'Hindi':'English';
@@ -92,8 +92,8 @@ function mailDraft_(u,q){
 function mailRoute_(u,q){
  insNeedAdmin_(u);insRequire_(u,'mail');
  switch(q.op){
- case 'mailInfo':return {quota:MailApp.getRemainingDailyQuota(),sender:Session.getEffectiveUser().getEmail()||'Connected Apps Script sender',senderName:config().ORG_TITLE||'School Office',aiConfigured:!!(props().getProperty('GURUKUL_AI_API_KEY')&&props().getProperty('GURUKUL_AI_MODEL')),maxBytes:MAIL_MAX_BYTES_,templates:Object.keys(MAIL_DRAFTS_)};
- case 'mailContacts':{insRequire_(u,'mail','create');const all=users().filter(x=>x.Active==='TRUE'),out=[];for(const p of all){try{out.push({...insPerson_(p),email:mailAddress_(p.Email)});}catch(_){}}return {contacts:out,missing:all.length-out.length};}
+ case 'mailInfo':return {quota:MailApp.getRemainingDailyQuota(),sender:Session.getEffectiveUser().getEmail()||'Connected Apps Script sender',senderName:config_().ORG_TITLE||'School Office',aiConfigured:!!(props_().getProperty('GURUKUL_AI_API_KEY')&&props_().getProperty('GURUKUL_AI_MODEL')),maxBytes:MAIL_MAX_BYTES_,templates:Object.keys(MAIL_DRAFTS_)};
+ case 'mailContacts':{insRequire_(u,'mail','create');const all=users_().filter(x=>x.Active==='TRUE'),out=[];for(const p of all){try{out.push({...insPerson_(p),email:mailAddress_(p.Email)});}catch(_){}}return {contacts:out,missing:all.length-out.length};}
  case 'mailSend':return mailSend_(u,q);
  case 'mailHistory':return mailHistory_(u,q);
  case 'mailDraft':return mailDraft_(u,q);

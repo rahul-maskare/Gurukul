@@ -36,21 +36,21 @@ const EX3_PARSED_REQUESTS=new WeakMap();
 function ex3Read_(n){
  if(!EX3_TABLES.includes(n))ex3Fail_('Invalid table');
  const key=ex3Tab_(n);let cache=null;if(requestRows){cache=EX3_PARSED_REQUESTS.get(requestRows);if(!cache){cache=new Map();EX3_PARSED_REQUESTS.set(requestRows,cache);}if(cache.has(key)&&requestRows.has(key))return cache.get(key).map(r=>({...r}));}
- const data=rows(key,EX3_HEAD).filter(r=>r.ID).map(r=>{
+ const data=rows_(key,EX3_HEAD).filter(r=>r.ID).map(r=>{
   let o;try{o=JSON.parse(r.Record_JSON);}catch(e){ex3Fail_('Academic database record damaged; contact admin');}
   if(!o||o.id!==r.ID)ex3Fail_('Academic database record damaged; contact admin');return {...o,_row:r._row};
  });if(cache)cache.set(key,data);return data.map(r=>({...r}));
 }
 function ex3Line_(o){const clean={...o};delete clean._row;const j=JSON.stringify(clean);if(j.length>45000)ex3Fail_('Academic record too large');return [o.id,o.sessionId||'',o.examId||'',o.classId||'',o.subjectId||'',o.studentId||'',o.updatedAt||ex3Now_(),j].map((v,i)=>i===7?v:String(v).replace(/^([=+\-@])/, "'$1"));}
 function ex3Write_(n,o){
- const key=ex3Tab_(n),s=sheet(key,EX3_HEAD),row=o._row||s.getLastRow()+1;
+ const key=ex3Tab_(n),s=sheet_(key,EX3_HEAD),row=o._row||s.getLastRow()+1;
  if(row>s.getMaxRows())s.insertRowsAfter(s.getMaxRows(),100);
  s.getRange(row,1,1,EX3_HEAD.length).setNumberFormat('@').setValues([ex3Line_(o)]);
  if(requestRows){requestRows.delete(key);EX3_PARSED_REQUESTS.get(requestRows)?.delete(key);}return {...o,_row:row};
 }
 function ex3Append_(n,batch){
  if(!batch.length)return;
- const key=ex3Tab_(n),matrix=batch.map(ex3Line_),s=sheet(key,EX3_HEAD),row=s.getLastRow()+1,end=row+matrix.length-1;
+ const key=ex3Tab_(n),matrix=batch.map(ex3Line_),s=sheet_(key,EX3_HEAD),row=s.getLastRow()+1,end=row+matrix.length-1;
  if(end>s.getMaxRows())s.insertRowsAfter(s.getMaxRows(),end-s.getMaxRows()+100);
  s.getRange(row,1,matrix.length,EX3_HEAD.length).setNumberFormat('@').setValues(matrix);
  if(requestRows){requestRows.delete(key);EX3_PARSED_REQUESTS.get(requestRows)?.delete(key);}
@@ -59,13 +59,13 @@ function ex3Get_(n,id){const r=ex3Read_(n).find(x=>x.id===id);if(!r)ex3Fail_('Re
 function ex3Public_(r){const d={...r};delete d._row;return d;}
 function ex3Audit_(u,action,target,reason='',previous=null,updated=null){
  const id=ex3Id_(),at=ex3Now_(),record={id,at,actor:u.UserID,role:insActualRole_(u),action,target:String(target),reason,previous,updated,updatedAt:at};
- ex3Write_('History',record);audit(u,'EXAM_'+action,id+' '+target);return id;
+ ex3Write_('History',record);audit_(u,'EXAM_'+action,id+' '+target);return id;
 }
 function ex3Admin_(u){if(u.Role!=='ADMIN')ex3Fail_('Administrator only');}
 function ex3Grant_(u){
  if(u.Role==='ADMIN')return {actions:EX3_ACTIONS.filter(a=>insExamAllowed_(u,a)),scope:{}};
  if(!['TEACHER','EMPLOYEE'].includes(u.Role))return {actions:[],scope:{}};
- const p=perms(u),g=p.examGrant;
+ const p=perms_(u),g=p.examGrant;
  if(p.deny_exam===true||!g||g.enabled!==true||typeof g!=='object'||!Array.isArray(g.actions)||!g.scope||typeof g.scope!=='object')return {actions:[],scope:{}};
  const now=Date.now();
  if((g.from&&(!Number.isFinite(Date.parse(g.from))||now<Date.parse(g.from)))||(g.until&&(!Number.isFinite(Date.parse(g.until))||now>Date.parse(g.until))))return {actions:[],scope:{}};
@@ -89,7 +89,7 @@ function ex3Need_(u,action,ctx={}){if(!ex3Can_(u,action,ctx))ex3Fail_('Exam perm
 function ex3Any_(u,actions,ctx={}){if(!actions.some(a=>ex3Can_(u,a,ctx)))ex3Fail_('Exam permission denied');}
 function ex3Ctx_(r){return Object.fromEntries(EX3_SCOPES.filter(k=>r[k]!==undefined).map(k=>[k,r[k]]));}
 function ex3OpenSession_(id,write=true){const s=ex3Get_('Sessions',id);if(write&&s.status!=='ACTIVE')ex3Fail_('Academic session is not active');return s;}
-function ex3Class_(id){const c=classRecords().find(x=>x.ClassID===id);if(!c)ex3Fail_('Unknown class');return c;}
+function ex3Class_(id){const c=classRecords_().find(x=>x.ClassID===id);if(!c)ex3Fail_('Unknown class');return c;}
 function ex3Exam_(id,write=false){const e=ex3Get_('Exams',id);ex3OpenSession_(e.sessionId,write);if(write&&['CANCELLED','ARCHIVED'].includes(e.status))ex3Fail_('Examination is closed');return e;}
 function ex3Components_(examId,classId,section){
  const exact=ex3Read_('Components').filter(x=>x.examId===examId&&x.classId===classId);
@@ -98,7 +98,7 @@ function ex3Components_(examId,classId,section){
  const map=new Map();for(const c of candidates.sort((a,b)=>Number(!!a.section)-Number(!!b.section)))map.set(c.subjectId+'|'+c.name,c);
  return [...map.values()];
 }
-function ex3St_(id){const s=users().find(x=>x.UserID===id&&x.Role==='STUDENT');if(!s)ex3Fail_('Student record not found');return s;}
+function ex3St_(id){const s=users_().find(x=>x.UserID===id&&x.Role==='STUDENT');if(!s)ex3Fail_('Student record not found');return s;}
 function ex3Enrollments_(sessionId,classId,section){return ex3Read_('Enrollments').filter(x=>x.sessionId===sessionId&&x.classId===classId&&(section===undefined||x.section===section));}
 function ex3Meta_(u){
  const g=ex3Grant_(u);if(!g.actions.length)return {actions:[],tabs:[],sessions:[],classes:[],subjects:[],exams:[],components:[],sectionOptions:[]};
@@ -109,7 +109,7 @@ function ex3Meta_(u){
  for(const e of enroll){const k=JSON.stringify([e.sessionId,e.classId]);if(!byClass.has(k))byClass.set(k,new Set());byClass.get(k).add(e.section);}
  const allowed=r=>inScope(ex3Ctx_(r))||(r.section===''&&r.classId&&r.sessionId&&[...(byClass.get(JSON.stringify([r.sessionId,r.classId]))||[])].some(section=>inScope({...ex3Ctx_(r),section})));
  const sessions=ex3Read_('Sessions').filter(s=>inScope({sessionId:s.id})).map(ex3Public_);
- const classesList=classRecords().filter(c=>inScope({classId:c.ClassID})).map(c=>({id:c.ClassID,name:c.Name,active:c.Active==='TRUE'}));
+ const classesList=classRecords_().filter(c=>inScope({classId:c.ClassID})).map(c=>({id:c.ClassID,name:c.Name,active:c.Active==='TRUE'}));
  const subjects=ex3Read_('Subjects').filter(s=>inScope({subjectId:s.id})).map(ex3Public_);
  const exams=ex3Read_('Exams').filter(e=>inScope({sessionId:e.sessionId,examId:e.id})&&e.classIds.some(classId=>inScope({classId}))).map(e=>({...ex3Public_(e),classIds:e.classIds.filter(classId=>inScope({classId}))}));
  const examIds=new Set(exams.map(e=>e.id)),components=ex3Read_('Components').filter(c=>examIds.has(c.examId)&&allowed(c)).map(ex3Public_),classSubjects=ex3Read_('Class_Subjects').filter(allowed).map(ex3Public_);
@@ -123,13 +123,13 @@ function ex3Meta_(u){
  const needsGrades=u.Role==='ADMIN'||g.actions.includes('exam.create')||g.actions.includes('assessment.enter')||g.actions.includes('assessment.view');
  const grades=needsGrades?ex3Read_('Grades').filter(allowed):[];
  const assessmentGrades={};if(g.actions.includes('assessment.enter')||g.actions.includes('assessment.view')){const byId=new Map(grades.map(r=>[r.id,r]));for(const e of exams){const rubric=byId.get(e.gradeId);if(rubric)assessmentGrades[e.id]=rubric.bands.map(b=>({grade:b.grade,description:b.description||''}));}}
- const configData=config();
+ const configData=config_();
  return {actions:g.actions,tabs:Object.keys(EX3_TABS).filter(k=>insAllowed_(u,'exam_'+k,'view')&&EX3_TABS[k].some(a=>g.actions.includes(a))),sessions,classes:classesList,subjects,exams,components,classSubjects,
   grades:(u.Role==='ADMIN'||g.actions.includes('exam.create'))?grades.map(ex3Public_):[],assessmentGrades,sectionOptions,sections:[...new Set(sectionOptions.map(x=>x.section))],
   permissionActions:u.Role==='ADMIN'?{TEACHER:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&insExamAllowed_(u,a)),EMPLOYEE:EX3_ACTIONS.filter(a=>!EX3_ADMIN_ONLY.includes(a)&&!EX3_TEACHER_ONLY.includes(a)&&insExamAllowed_(u,a))}:undefined,
   rooms:(g.actions.some(a=>a.startsWith('timetable.')||a.startsWith('seating.'))?ex3Read_('Rooms').map(ex3Public_):[]),
-  staff:(u.Role==='ADMIN'||g.actions.includes('timetable.manage')||g.actions.includes('seating.manage'))?users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE'&&inScope({department:x.Class_Or_Dept||''})).map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept})):[],
-  school:schoolInfo_(configData),currentSession:currentSession()};
+  staff:(u.Role==='ADMIN'||g.actions.includes('timetable.manage')||g.actions.includes('seating.manage'))?users_().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE'&&inScope({department:x.Class_Or_Dept||''})).map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept})):[],
+  school:schoolInfo_(configData),currentSession:currentSession_()};
 }
 function ex3Reason_(q){if(q.confirm!==true)ex3Fail_('Confirmation required');return ex3Text_(q.reason,'reason',500);}
 function ex3SessionSave_(u,q){
@@ -142,14 +142,14 @@ function ex3SessionSave_(u,q){
 }
 function ex3Enroll_(u,q){
  ex3Admin_(u);const s=ex3OpenSession_(q.sessionId),classId=ex3Text_(q.classId,'class ID',100),c=ex3Class_(classId);
- if(c.Active!=='TRUE')ex3Fail_('Class inactive');if(s.name!==currentSession())ex3Fail_('Only the current school academic session can be imported from the current roster');
+ if(c.Active!=='TRUE')ex3Fail_('Class inactive');if(s.name!==currentSession_())ex3Fail_('Only the current school academic session can be imported from the current roster');
  const section=ex3Text_(q.section??'','section',40,false),old=ex3Read_('Enrollments').filter(x=>x.sessionId===s.id),existing=new Set(old.map(x=>x.studentId));
- const list=users().filter(x=>x.Role==='STUDENT'&&x.Active==='TRUE'&&x.Class_Or_Dept===c.Name);
+ const list=users_().filter(x=>x.Role==='STUDENT'&&x.Active==='TRUE'&&x.Class_Or_Dept===c.Name);
  const wanted=Array.isArray(q.studentIds)?ex3List_(q.studentIds,'student IDs',300):null;
  if(wanted&&wanted.some(id=>!list.some(x=>x.UserID===id)))ex3Fail_('Student is not in current class');
  const chosen=list.filter(x=>(!wanted||wanted.includes(x.UserID))&&!existing.has(x.UserID));
  if(chosen.length>500)ex3Fail_('Use smaller enrollment batches');
- const admissions=new Map(rows('Directory|Student_Admission',ADMISSION_FIELDS).map(x=>[admissionStudentId(x),x]));
+ const admissions=new Map(rows_('Directory|Student_Admission',ADMISSION_FIELDS).map(x=>[admissionStudentId_(x),x]));
  const added=chosen.map(x=>({id:JSON.stringify([s.id,x.UserID]),sessionId:s.id,classId,section,studentId:x.UserID,roll:String(admissions.get(x.UserID)?.Roll||''),classLabel:c.Name,updatedAt:ex3Now_()}));
  ex3Append_('Enrollments',added);ex3Audit_(u,'ENROLL_SNAPSHOT',s.id,'',null,{classId,section,count:added.length});return {added:added.length,existing:list.length-chosen.length,total:list.length};
 }
@@ -185,7 +185,7 @@ function ex3ExamSave_(u,q){
  if(!old&&u.Role!=='ADMIN'&&!ex3Grant_(u).scope.examId?.includes('*'))ex3Fail_('Creating a new exam requires explicit all-exams scope');
  const scopeClasses=[...new Set([...(old?.classIds||[]),...classIds])];scopeClasses.forEach(classId=>ex3Need_(u,action,{sessionId,classId,...(old?{examId:old.id}:{})}));
  if(u.Role!=='ADMIN'){
-  if(old){if(old.status!=='ACTIVE'||old.start<fmt('yyyy-MM-dd')||ex3Read_('Marks').some(m=>m.examId===old.id))ex3Fail_('Conducted or marked examination cannot be updated by staff');
+  if(old){if(old.status!=='ACTIVE'||old.start<fmt_('yyyy-MM-dd')||ex3Read_('Marks').some(m=>m.examId===old.id))ex3Fail_('Conducted or marked examination cannot be updated by staff');
    if(JSON.stringify([...old.classIds].sort())!==JSON.stringify([...classIds].sort()))ex3Fail_('Only admin may change participating classes on an existing exam');
    const reason=ex3Reason_(q);q={...q,gradeId:old.gradeId,overallPass:old.overallPass,absentPolicy:old.absentPolicy,allowExempt:old.allowExempt,open:old.open,close:old.close,type:old.type,templateSlot:old.templateSlot,status:old.status,reason};
   }else{
@@ -238,7 +238,7 @@ function ex3MarkValue_(e,c,m){
 }
 function ex3Roster_(u,q){
  let context;try{context=ex3MarkContext_(u,q,'marks.view');}catch(e){context=ex3MarkContext_(u,q,'marks.enter');}
- const {c,e,section}=context,marks=new Map(ex3Read_('Marks').filter(m=>m.componentId===c.id).map(m=>[m.studentId,m])),people=new Map(users().filter(s=>s.Role==='STUDENT').map(s=>[s.UserID,s]));
+ const {c,e,section}=context,marks=new Map(ex3Read_('Marks').filter(m=>m.componentId===c.id).map(m=>[m.studentId,m])),people=new Map(users_().filter(s=>s.Role==='STUDENT').map(s=>[s.UserID,s]));
  const list=ex3Enrollments_(c.sessionId,c.classId,section).map(x=>{const m=marks.get(x.studentId),s=people.get(x.studentId);return {id:x.studentId,name:s?.FullName||'Unknown student',roll:x.roll,locked:!!m,mark:m&&!m.deleted&&ex3Can_(u,'marks.view',{...ex3Ctx_(c),section})?{obtained:m.obtained,status:m.status,version:m.version}:null,deleted:!!m?.deleted};});
  return {component:ex3Public_(c),exam:{id:e.id,name:e.name,open:e.open,close:e.close,allowExempt:e.allowExempt,status:e.status},grades:ex3Get_('Grades',e.gradeId).bands,canEnter:ex3Can_(u,'marks.enter',{...ex3Ctx_(c),section})&&e.status==='ACTIVE'&&ex3OpenSession_(e.sessionId,false).status==='ACTIVE'&&Date.now()>=Date.parse(e.open)&&Date.now()<=Date.parse(e.close),students:list};
 }
@@ -303,7 +303,7 @@ function ex3Results_(u,q,action='result.view'){
  const ctx={sessionId:e.sessionId,examId:e.id,classId,section};ex3Need_(u,action,ctx);
  const components=ex3Components_(e.id,classId,section);components.forEach(c=>ex3Need_(u,action,{...ctx,subjectId:c.subjectId}));
  const roster=ex3Enrollments_(e.sessionId,classId,section),marks=ex3Read_('Marks').filter(m=>m.examId===e.id&&m.classId===classId&&m.section===section),bands=ex3Get_('Grades',e.gradeId).bands;
- const people=new Map(users().filter(x=>x.Role==='STUDENT').map(x=>[x.UserID,x.FullName])),subjectNames=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
+ const people=new Map(users_().filter(x=>x.Role==='STUDENT').map(x=>[x.UserID,x.FullName])),subjectNames=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
  const marksByStudent=new Map();for(const mark of marks){if(!marksByStudent.has(mark.studentId))marksByStudent.set(mark.studentId,[]);marksByStudent.get(mark.studentId).push(mark);}
  const results=roster.map(r=>({...ex3Calc_(e,bands,components,marksByStudent.get(r.studentId)||[],r.studentId),name:people.get(r.studentId)||'Unknown student',roll:r.roll}));
  if(results.length&&results.every(x=>x.complete)){
@@ -340,7 +340,7 @@ function ex3AnnualSave_(u,q){ex3Admin_(u);ex3OpenSession_(q.sessionId);ex3Class_
  const r={id:ex3Id_(),sessionId:q.sessionId,classId:q.classId,mode,exams,best,gradeId:grade.id,name:ex3Text_(q.name,'annual rule name',100),overallPass:ex3Num_(q.overallPass??0,'overall pass',0,100),updatedAt:ex3Now_()};ex3Write_('Annual_Rules',r);ex3Audit_(u,'ANNUAL_RULE',r.id);return ex3Public_(r);}
 function ex3Annual_(u,q){
  const rule=ex3Get_('Annual_Rules',q.ruleId),section=ex3Text_(q.section??'','section',40,false);ex3Need_(u,'annual.view',{sessionId:rule.sessionId,classId:rule.classId,section});
- const data=rule.exams.map(x=>ex3Results_(u,{examId:x.id,classId:rule.classId,section},'annual.view')),bands=ex3Get_('Grades',rule.gradeId).bands,maps=data.map(d=>new Map(d.results.map(r=>[r.studentId,r]))),roster=ex3Enrollments_(rule.sessionId,rule.classId,section),names=new Map(users().map(x=>[x.UserID,x.FullName]));
+ const data=rule.exams.map(x=>ex3Results_(u,{examId:x.id,classId:rule.classId,section},'annual.view')),bands=ex3Get_('Grades',rule.gradeId).bands,maps=data.map(d=>new Map(d.results.map(r=>[r.studentId,r]))),roster=ex3Enrollments_(rule.sessionId,rule.classId,section),names=new Map(users_().map(x=>[x.UserID,x.FullName]));
  const results=roster.map(r=>{let terms=maps.map(m=>m.get(r.studentId));if(terms.some(t=>!t||!t.complete))return {studentId:r.studentId,name:names.get(r.studentId),roll:r.roll,status:'PENDING',complete:false,percentage:null,rank:null};
   if(rule.mode==='BEST')terms=terms.sort((a,b)=>b.percentage-a.percentage).slice(0,rule.best);
   const obtained=terms.reduce((n,t)=>n+t.obtained,0),max=terms.reduce((n,t)=>n+t.max,0),pct=rule.mode==='WEIGHTED'?terms.reduce((n,t,i)=>n+t.percentage*rule.exams[i].weight/100,0):obtained/max*100,b=ex3Grade_(bands,pct);
@@ -362,19 +362,19 @@ function ex3TTRow_(u,q,old=null){
  if(kind==='EXAM'&&(!cls||!subjectId))ex3Fail_('Exam schedule requires class and subject');
  if(kind==='SUBSTITUTE'&&!q.originalId)ex3Fail_('Select original schedule for temporary substitution');
  if(examId){const e=ex3Exam_(examId,true);if(e.sessionId!==sessionId||date<e.start||date>e.end||(cls&&!e.classIds.includes(cls)))ex3Fail_('Schedule exceeds exam scope');
-  if(u.Role!=='ADMIN'&&(date<fmt('yyyy-MM-dd')||ex3Read_('Marks').some(m=>m.examId===examId)))ex3Fail_('Conducted examination cannot be rescheduled by staff');
+  if(u.Role!=='ADMIN'&&(date<fmt_('yyyy-MM-dd')||ex3Read_('Marks').some(m=>m.examId===examId)))ex3Fail_('Conducted examination cannot be rescheduled by staff');
   if(old&&ex3Read_('Marks').some(m=>m.examId===examId))ex3Fail_('Schedule locked after marks entry');
   if(kind==='EXAM'&&!ex3Components_(examId,cls,section).some(c=>c.subjectId===subjectId))ex3Fail_('Subject not configured for exam');}
- if(date<fmt('yyyy-MM-dd'))ex3Fail_('Historical schedules cannot be changed here');
- const staff=staffId?users().find(x=>x.UserID===staffId&&x.Active==='TRUE'&&['TEACHER','EMPLOYEE'].includes(x.Role)):null;
+ if(date<fmt_('yyyy-MM-dd'))ex3Fail_('Historical schedules cannot be changed here');
+ const staff=staffId?users_().find(x=>x.UserID===staffId&&x.Active==='TRUE'&&['TEACHER','EMPLOYEE'].includes(x.Role)):null;
  if(staffId&&!staff)ex3Fail_('Staff unavailable');if(roomId&&!ex3Get_('Rooms',roomId).active)ex3Fail_('Room inactive');
  if(!cls&&!staffId&&!roomId)ex3Fail_('Select a class, staff member or room');
  const ctx={sessionId,timetableType:kind,section,...(cls?{classId:cls}:{}),...(subjectId?{subjectId}:{}),...(examId?{examId}:{}),...(staff?{department:staff.Class_Or_Dept||''}:{})};
  ex3Need_(u,'timetable.manage',ctx);
- if(old){ex3Need_(u,'timetable.manage',ex3Ctx_(old));if(old.staffId){const former=users().find(x=>x.UserID===old.staffId);ex3Need_(u,'timetable.manage',{department:former?.Class_Or_Dept||''});}
-  if(old.sessionId!==sessionId||old.date<fmt('yyyy-MM-dd')||old.examId&&ex3Read_('Marks').some(m=>m.examId===old.examId))ex3Fail_('Conducted schedule is locked');ex3Reason_(q);}
- const holidays=rows('Holidays',HEAD.Holidays);if(holidays.some(h=>h.Date===date))ex3Fail_('School holiday conflicts with timetable');
- const cfg=config(),startSchool=cfg.SCHOOL_START||cfg.SHIFT_START||'00:00',endSchool=cfg.SCHOOL_END||cfg.SHIFT_END||'23:59';
+ if(old){ex3Need_(u,'timetable.manage',ex3Ctx_(old));if(old.staffId){const former=users_().find(x=>x.UserID===old.staffId);ex3Need_(u,'timetable.manage',{department:former?.Class_Or_Dept||''});}
+  if(old.sessionId!==sessionId||old.date<fmt_('yyyy-MM-dd')||old.examId&&ex3Read_('Marks').some(m=>m.examId===old.examId))ex3Fail_('Conducted schedule is locked');ex3Reason_(q);}
+ const holidays=rows_('Holidays',HEAD.Holidays);if(holidays.some(h=>h.Date===date))ex3Fail_('School holiday conflicts with timetable');
+ const cfg=config_(),startSchool=cfg.SCHOOL_START||cfg.SHIFT_START||'00:00',endSchool=cfg.SCHOOL_END||cfg.SHIFT_END||'23:59';
  if(ex3Clock_(start)<ex3Clock_(startSchool)||ex3Clock_(end)>ex3Clock_(endSchool))ex3Fail_('Outside configured school hours');
  if(staffId){const d=new Date(date+'T12:00:00+05:30'),leave=ex3AttendanceRows_('Staff',d,STAFF).find(r=>r.Date===date&&r.UserID===staffId);
   if(leave&&['Absent','Comp-off','Leave','Half-Day'].includes(leave.Mode))ex3Fail_('Staff is on leave; choose a substitute');}
@@ -395,11 +395,11 @@ function ex3Conflicts_(r,list){
 function ex3TTSave_(u,q){const old=q.id?ex3Get_('Schedules',q.id):null,r=ex3TTRow_(u,q,old),conflicts=ex3Conflicts_(r,ex3Read_('Schedules'));if(conflicts.length)ex3Fail_(conflicts.join('; '));ex3Write_('Schedules',r);ex3Audit_(u,old?'TIMETABLE_REVISE':'TIMETABLE_CREATE',r.id,q.reason||'',old&&ex3Public_(old),ex3Public_(r));return ex3Public_(r);}
 function ex3TTList_(u,q,action='timetable.view'){ex3Need_(u,action,{sessionId:q.sessionId});return ex3Read_('Schedules').filter(r=>r.sessionId===q.sessionId&&(!q.examId||r.examId===q.examId)&&(!q.classId||r.classId===q.classId)&&(!q.timetableType||r.timetableType===q.timetableType)&&ex3Can_(u,action,ex3Ctx_(r))).map(ex3Public_);}
 function ex3TTPublish_(u,q){if(q.confirm!==true)ex3Fail_('Confirm publication');const r=ex3Get_('Schedules',q.id);ex3Need_(u,'timetable.publish',ex3Ctx_(r));ex3OpenSession_(r.sessionId);if(r.status==='PUBLISHED')return {published:true};if(r.status!=='DRAFT')ex3Fail_('Schedule not publishable');
- if(r.date<fmt('yyyy-MM-dd')||rows('Holidays',HEAD.Holidays).some(h=>h.Date===r.date))ex3Fail_('Schedule is past or conflicts with a holiday');
+ if(r.date<fmt_('yyyy-MM-dd')||rows_('Holidays',HEAD.Holidays).some(h=>h.Date===r.date))ex3Fail_('Schedule is past or conflicts with a holiday');
  if(r.examId){ex3Exam_(r.examId,true);if(ex3Read_('Marks').some(m=>m.examId===r.examId))ex3Fail_('Schedule locked after marks entry');}
  if(r.roomId&&!ex3Get_('Rooms',r.roomId).active)ex3Fail_('Room inactive');
- if(r.staffId){const staff=users().find(x=>x.UserID===r.staffId&&x.Active==='TRUE');if(!staff)ex3Fail_('Staff unavailable');ex3Need_(u,'timetable.publish',{department:staff.Class_Or_Dept||''});const leave=ex3AttendanceRows_('Staff',new Date(r.date+'T12:00:00+05:30'),STAFF).find(x=>x.Date===r.date&&x.UserID===r.staffId);if(leave&&['Absent','Comp-off','Leave','Half-Day'].includes(leave.Mode))ex3Fail_('Staff is on leave');}
- const cfg=config();if(ex3Clock_(r.start)<ex3Clock_(cfg.SCHOOL_START||cfg.SHIFT_START||'00:00')||ex3Clock_(r.end)>ex3Clock_(cfg.SCHOOL_END||cfg.SHIFT_END||'23:59'))ex3Fail_('Outside configured school hours');
+ if(r.staffId){const staff=users_().find(x=>x.UserID===r.staffId&&x.Active==='TRUE');if(!staff)ex3Fail_('Staff unavailable');ex3Need_(u,'timetable.publish',{department:staff.Class_Or_Dept||''});const leave=ex3AttendanceRows_('Staff',new Date(r.date+'T12:00:00+05:30'),STAFF).find(x=>x.Date===r.date&&x.UserID===r.staffId);if(leave&&['Absent','Comp-off','Leave','Half-Day'].includes(leave.Mode))ex3Fail_('Staff is on leave');}
+ const cfg=config_();if(ex3Clock_(r.start)<ex3Clock_(cfg.SCHOOL_START||cfg.SHIFT_START||'00:00')||ex3Clock_(r.end)>ex3Clock_(cfg.SCHOOL_END||cfg.SHIFT_END||'23:59'))ex3Fail_('Outside configured school hours');
  const conflicts=ex3Conflicts_(r,ex3Read_('Schedules'));if(conflicts.length)ex3Fail_(conflicts.join('; '));ex3Write_('Schedules',{...r,status:'PUBLISHED',publishedAt:ex3Now_(),updatedAt:ex3Now_()});ex3Audit_(u,'TIMETABLE_PUBLISH',r.id);return {published:true};}
 function ex3TTGenerate_(u,q){
  const e=ex3Exam_(q.examId,true),cls=ex3Text_(q.classId,'class ID',100),section=ex3Text_(q.section??'','section',40,false);
@@ -409,7 +409,7 @@ function ex3TTGenerate_(u,q){
  const allowedDays=Array.isArray(q.days)?q.days.map(Number):[1,2,3,4,5,6];if(!allowedDays.length||allowedDays.some(x=>!Number.isInteger(x)||x<0||x>6))ex3Fail_('Invalid working days');
  const existing=ex3Read_('Schedules'),subjects=[...new Set(ex3Components_(e.id,cls,section).map(x=>x.subjectId))],names=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
  if(!subjects.length)ex3Fail_('Configure examination subjects first');const tasks=subjects.filter(id=>!existing.some(r=>r.status!=='CANCELLED'&&r.examId===e.id&&r.classId===cls&&r.section===section&&r.subjectId===id&&r.timetableType==='EXAM'));
- const planned=[],unresolved=[],counts={};for(const r of existing)if(r.status!=='CANCELLED'&&r.examId===e.id&&r.classId===cls&&r.section===section&&r.timetableType==='EXAM')counts[r.date]=(counts[r.date]||0)+1;const from=Math.max(Date.parse(e.start+'T00:00:00Z'),Date.parse(fmt('yyyy-MM-dd')+'T00:00:00Z')),to=Date.parse(e.end+'T00:00:00Z');
+ const planned=[],unresolved=[],counts={};for(const r of existing)if(r.status!=='CANCELLED'&&r.examId===e.id&&r.classId===cls&&r.section===section&&r.timetableType==='EXAM')counts[r.date]=(counts[r.date]||0)+1;const from=Math.max(Date.parse(e.start+'T00:00:00Z'),Date.parse(fmt_('yyyy-MM-dd')+'T00:00:00Z')),to=Date.parse(e.end+'T00:00:00Z');
  if((to-from)/86400000>90)ex3Fail_('Limit automatic scheduling to 90 days');
  for(const subjectId of tasks){
   let placed=false;const problems=new Set();
@@ -425,15 +425,15 @@ function ex3TTGenerate_(u,q){
  return {planned:planned.map(ex3Public_),unresolved,saved:q.confirm===true&&!unresolved.length?planned.length:0};
 }
 function ex3GrantSave_(u,q){
- ex3Admin_(u);const reason=ex3Reason_(q),ids=ex3List_(q.userIds,'staff users',100);if(!ids.length)ex3Fail_('Select staff');const targets=users().filter(x=>ids.includes(x.UserID)&&['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE');if(targets.length!==ids.length)ex3Fail_('Invalid staff selection');
+ ex3Admin_(u);const reason=ex3Reason_(q),ids=ex3List_(q.userIds,'staff users',100);if(!ids.length)ex3Fail_('Select staff');const targets=users_().filter(x=>ids.includes(x.UserID)&&['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE');if(targets.length!==ids.length)ex3Fail_('Invalid staff selection');
  const actions=ex3List_(q.actions,'permissions',100);if(actions.some(x=>!EX3_ACTIONS.includes(x)||EX3_ADMIN_ONLY.includes(x)||!insExamAllowed_(u,x)))ex3Fail_('Administrator privileges cannot be granted');if(targets.some(t=>t.Role==='EMPLOYEE')&&actions.some(a=>EX3_TEACHER_ONLY.includes(a)))ex3Fail_('Employees cannot receive academic marks or private results permissions');
  const scope={};for(const key of EX3_SCOPES){const v=q.scope?.[key];scope[key]=Array.isArray(v)?[...new Set(v.map(x=>ex3Text_(x,key,100,false)))]:[];}
  const from=q.from?ex3Timestamp_(q.from,'permission start'):'',until=q.until?ex3Timestamp_(q.until,'permission end'):'';if(from&&until&&from>=until)ex3Fail_('Invalid permission validity');
  const g={enabled:q.enabled===true,actions,scope,from,until};
  if(JSON.stringify(g).length>18000)ex3Fail_('Permission scope too large');
- targets.forEach(t=>{const p=perms(t),previous=p.examGrant||null;const preserved=(previous?.actions||[]).filter(action=>!insExamAllowed_(u,action));p.examGrant={...g,actions:[...new Set([...g.actions,...preserved])]};t.Permissions_JSON=JSON.stringify(p);save(USERS,HEAD[USERS],t);ex3Audit_(u,'PERMISSION_CHANGE',t.UserID,reason,previous,g);});return {updated:targets.length};
+ targets.forEach(t=>{const p=perms_(t),previous=p.examGrant||null;const preserved=(previous?.actions||[]).filter(action=>!insExamAllowed_(u,action));p.examGrant={...g,actions:[...new Set([...g.actions,...preserved])]};t.Permissions_JSON=JSON.stringify(p);save_(USERS,HEAD[USERS],t);ex3Audit_(u,'PERMISSION_CHANGE',t.UserID,reason,previous,g);});return {updated:targets.length};
 }
-function ex3GrantList_(u){ex3Admin_(u);return users().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE').map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept,grant:perms(x).examGrant?{...perms(x).examGrant,actions:(perms(x).examGrant.actions||[]).filter(a=>insExamAllowed_(u,a))}:null}));}
+function ex3GrantList_(u){ex3Admin_(u);return users_().filter(x=>['TEACHER','EMPLOYEE'].includes(x.Role)&&x.Active==='TRUE').map(x=>({id:x.UserID,name:x.FullName,role:x.Role,department:x.Class_Or_Dept,grant:perms_(x).examGrant?{...perms_(x).examGrant,actions:(perms_(x).examGrant.actions||[]).filter(a=>insExamAllowed_(u,a))}:null}));}
 function ex3Syllabus_(u,q,write=false){
  const e=ex3Exam_(q.examId,write),ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,subjectId:q.subjectId,section:q.section||''};if(!e.classIds.includes(ctx.classId)||!ex3Components_(e.id,ctx.classId,ctx.section).some(c=>c.subjectId===ctx.subjectId))ex3Fail_('Subject outside examination');
  ex3Need_(u,write?'syllabus.manage':'syllabus.view',ctx);
@@ -442,7 +442,7 @@ function ex3Syllabus_(u,q,write=false){
 }
 function ex3Attendance_(u,q,write=false){
  const e=ex3Exam_(q.examId,write),section=ex3Text_(q.section??'','section',40,false),ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,section,subjectId:q.subjectId};if(!e.classIds.includes(q.classId)||!ex3Components_(e.id,q.classId,section).some(c=>c.subjectId===q.subjectId))ex3Fail_('Subject outside exam');if(write)ex3Need_(u,'examAttendance.enter',ctx);else ex3Any_(u,['examAttendance.enter','examAttendance.view'],ctx);
- const list=ex3Enrollments_(e.sessionId,q.classId,section),existing=ex3Read_('Attendance').filter(x=>x.examId===e.id&&x.classId===q.classId&&x.section===section&&x.subjectId===q.subjectId),map=new Map(existing.map(x=>[x.studentId,x])),names=new Map(users().map(x=>[x.UserID,x.FullName]));
+ const list=ex3Enrollments_(e.sessionId,q.classId,section),existing=ex3Read_('Attendance').filter(x=>x.examId===e.id&&x.classId===q.classId&&x.section===section&&x.subjectId===q.subjectId),map=new Map(existing.map(x=>[x.studentId,x])),names=new Map(users_().map(x=>[x.UserID,x.FullName]));
  if(!write)return list.map(x=>({id:x.studentId,name:names.get(x.studentId),roll:x.roll,status:map.get(x.studentId)?.status||''}));
  if(q.confirm!==true||!Array.isArray(q.entries)||!q.entries.length||q.entries.length>300)ex3Fail_('Confirm examination attendance batch');
  if(new Set(q.entries.map(x=>x.id)).size!==q.entries.length||q.entries.some(x=>!list.some(r=>r.studentId===x.id)||!['PRESENT','ABSENT','EXEMPT'].includes(x.status)||x.status==='EXEMPT'&&!e.allowExempt||map.has(x.id)))ex3Fail_('Invalid, duplicate or already recorded attendance');
@@ -452,7 +452,7 @@ function ex3Assessment_(u,q,write=false){
  const e=ex3Exam_(q.examId,write),section=ex3Text_(q.section??'','section',40,false),category=ex3Text_(q.category,'assessment category',80),ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,section};
  if(!e.classIds.includes(ctx.classId))ex3Fail_('Class outside exam');if(write)ex3Need_(u,'assessment.enter',ctx);else ex3Any_(u,['assessment.enter','assessment.view'],ctx);
  const set=ex3Read_('Settings').find(x=>x.id==='assessment:'+e.sessionId),categories=set?.categories||[];if(!categories.includes(category))ex3Fail_('Assessment category not configured');
- const roster=ex3Enrollments_(e.sessionId,q.classId,section),names=new Map(users().map(x=>[x.UserID,x.FullName])),records=ex3Read_('Assessments').filter(x=>x.examId===e.id&&x.classId===q.classId&&x.section===section&&x.category===category),old=new Map(records.map(x=>[x.studentId,x]));
+ const roster=ex3Enrollments_(e.sessionId,q.classId,section),names=new Map(users_().map(x=>[x.UserID,x.FullName])),records=ex3Read_('Assessments').filter(x=>x.examId===e.id&&x.classId===q.classId&&x.section===section&&x.category===category),old=new Map(records.map(x=>[x.studentId,x]));
  if(!write)return roster.map(x=>({id:x.studentId,name:names.get(x.studentId),roll:x.roll,value:ex3Can_(u,'assessment.view',ctx)?old.get(x.studentId)?.value||'':'',remarks:ex3Can_(u,'assessment.view',ctx)?old.get(x.studentId)?.remarks||'':'',locked:old.has(x.studentId)}));
  if(!['ADMIN','TEACHER'].includes(u.Role)||q.confirm!==true||!Array.isArray(q.entries)||!q.entries.length||q.entries.length>300)ex3Fail_('Confirm assessment submission');
  const bands=ex3Get_('Grades',e.gradeId).bands,seen=new Set();const batch=q.entries.map(x=>{if(seen.has(x.id)||old.has(x.id)||!roster.some(r=>r.studentId===x.id))ex3Fail_('Invalid or already finalized assessment');seen.add(x.id);
@@ -465,7 +465,7 @@ function ex3Categories_(u,q,write=false){ex3OpenSession_(q.sessionId,write);cons
 function ex3Seating_(u,q,write=false){
  const e=ex3Exam_(q.examId,write),section=ex3Text_(q.section??'','section',40,false),ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,section,subjectId:q.subjectId};
  if(!e.classIds.includes(q.classId)||!ex3Components_(e.id,q.classId,section).some(c=>c.subjectId===q.subjectId))ex3Fail_('Invalid seating context');
- ex3Need_(u,write?'seating.manage':'seating.view',ctx);const roster=ex3Enrollments_(e.sessionId,q.classId,section),names=new Map(users().map(x=>[x.UserID,x.FullName]));
+ ex3Need_(u,write?'seating.manage':'seating.view',ctx);const roster=ex3Enrollments_(e.sessionId,q.classId,section),names=new Map(users_().map(x=>[x.UserID,x.FullName]));
  const existing=ex3Read_('Seating').filter(x=>x.examId===e.id&&x.subjectId===q.subjectId);
  if(!write)return existing.filter(r=>r.classId===q.classId&&r.section===section).map(r=>({...ex3Public_(r),name:names.get(r.studentId)}));
  const room=ex3Get_('Rooms',q.roomId);if(!room.active||q.confirm!==true||!roster.length)ex3Fail_('Select active room, roster and confirm');if(existing.some(r=>r.classId===q.classId&&r.section===section))ex3Fail_('Seating arrangement already exists');
@@ -474,18 +474,18 @@ function ex3Seating_(u,q,write=false){
  ex3Append_('Seating',batch);ex3Audit_(u,'SEATING_ASSIGN',e.id,'',null,{roomId:room.id,count:batch.length});return {saved:batch.length};
 }
 function ex3AttendanceRows_(kind,d,head){
- const year=fmt('yyyy',d),tab=fmt('MMMM',d);
- if(!props().getProperty('DB_'+kind+'_'+year))return [];
- if(!openDb(kind,year).getSheetByName(tab))return [];
- return rows(monthTab(kind,d),head);
+ const year=fmt_('yyyy',d),tab=fmt_('MMMM',d);
+ if(!props_().getProperty('DB_'+kind+'_'+year))return [];
+ if(!openDb_(kind,year).getSheetByName(tab))return [];
+ return rows_(monthTab_(kind,d),head);
 }
 function ex3StudentPrint_(u,q,kind){
  const e=ex3Exam_(q.examId),section=ex3Text_(q.section??'','section',40,false),ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,section};
  if(!e.classIds.includes(q.classId))ex3Fail_('Class outside exam');ex3Need_(u,kind,ctx);ex3Components_(e.id,q.classId,section).forEach(c=>ex3Need_(u,kind,{...ctx,subjectId:c.subjectId}));
  const en=ex3Enrollments_(e.sessionId,q.classId,section).find(x=>x.studentId===q.studentId);if(!en)ex3Fail_('Student outside class');
- const stu=ex3St_(en.studentId),a=studentAdmission(stu.UserID,e.sessionId),session=ex3Get_('Sessions',e.sessionId),subjects=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
+ const stu=ex3St_(en.studentId),a=studentAdmission_(stu.UserID,e.sessionId),session=ex3Get_('Sessions',e.sessionId),subjects=new Map(ex3Read_('Subjects').map(x=>[x.id,x.name]));
  const profile={id:stu.UserID,name:stu.FullName,roll:en.roll,admissionNo:a.Enrollment||stu.UserID,mother:a.Mother||'',father:a.Father||'',dob:a.DOB||'',className:en.classLabel||ex3Class_(en.classId).Name,section,session:session.name};
- if(kind==='marksheet.print')try{profile.photo=centralStudentPhoto(stu,a)||'';}catch(_){profile.photo='';}
+ if(kind==='marksheet.print')try{profile.photo=centralStudentPhoto_(stu,a)||'';}catch(_){profile.photo='';}
  const out={student:profile,school:schoolInfo_(),exam:{id:e.id,name:e.name,type:e.type,start:e.start,end:e.end,instructions:e.instructions}};
  if(kind==='admit.print'){out.schedule=ex3Read_('Schedules').filter(x=>x.examId===e.id&&x.classId===en.classId&&(x.section===''||x.section===section)&&x.status==='PUBLISHED'&&x.timetableType==='EXAM').map(x=>({date:x.date,start:x.start,end:x.end,subject:subjects.get(x.subjectId)||'Subject'}));return out;}
  const all=ex3Read_('Publications').filter(p=>p.examId===e.id&&p.studentId===en.studentId&&p.classId===en.classId&&p.section===section),p=q.publicationId?all.find(x=>x.id===q.publicationId&&(u.Role==='ADMIN'||x.status==='PUBLISHED')):all.find(x=>x.status==='PUBLISHED');
@@ -493,7 +493,7 @@ function ex3StudentPrint_(u,q,kind){
  out.assessments=out.result.assessments||[];
  // Attendance derives from recorded daily attendance, not a duplicated profile or invented school days.
  const counts={marked:0,present:0};let d=new Date(session.start+'T12:00:00+05:30'),last=new Date(Math.min(Date.parse(session.end+'T12:00:00+05:30'),Date.now()));
- if((last-d)/86400000<=370&&last>=d){d.setUTCDate(1);for(let guard=0;d<=last&&guard<14;guard++){const list=ex3AttendanceRows_('Students',d,STUDENT).filter(r=>r.StudentID===stu.UserID&&r.Date>=session.start&&r.Date<=session.end&&r.Date<=fmt('yyyy-MM-dd'));counts.marked+=list.length;counts.present+=list.reduce((sum,r)=>sum+(r.Status==='Present'?1:r.Status==='Half-Day'?0.5:0),0);d.setUTCMonth(d.getUTCMonth()+1);}}
+ if((last-d)/86400000<=370&&last>=d){d.setUTCDate(1);for(let guard=0;d<=last&&guard<14;guard++){const list=ex3AttendanceRows_('Students',d,STUDENT).filter(r=>r.StudentID===stu.UserID&&r.Date>=session.start&&r.Date<=session.end&&r.Date<=fmt_('yyyy-MM-dd'));counts.marked+=list.length;counts.present+=list.reduce((sum,r)=>sum+(r.Status==='Present'?1:r.Status==='Half-Day'?0.5:0),0);d.setUTCMonth(d.getUTCMonth()+1);}}
  out.attendance=counts;return out;
 }
 function ex3Dashboard_(u,q){
@@ -504,14 +504,14 @@ function ex3Dashboard_(u,q){
  for(const r of enroll){const key=JSON.stringify([r.classId,r.section]);const g=groups.get(key)||{classId:r.classId,section:r.section,count:0};g.count++;groups.set(key,g);}
  function effectiveComponents(examId,classId,section){const key=JSON.stringify([examId,classId,section]);if(!effective.has(key))effective.set(key,ex3Components_(examId,classId,section));return effective.get(key);}
  let total=0;for(const exam of e)for(const group of groups.values()){if(!exam.classIds.includes(group.classId))continue;const ctx={sessionId:exam.sessionId,examId:exam.id,classId:group.classId,section:group.section};if(!ex3Scope_(u,ctx))continue;total+=group.count*effectiveComponents(exam.id,group.classId,group.section).filter(c=>ex3Scope_(u,{...ctx,subjectId:c.subjectId})).length;}
- const today=fmt('yyyy-MM-dd');
+ const today=fmt_('yyyy-MM-dd');
  // Publication counts require all subject permissions because the snapshot covers the whole result.
  const scopedPubs=pubs.filter(p=>effectiveComponents(p.examId,p.classId,p.section).every(c=>ex3Scope_(u,{subjectId:c.subjectId})));
  return {exams:e.length,upcoming:e.filter(x=>x.start>today&&x.status==='ACTIVE').length,conducted:e.filter(x=>x.end<today&&x.status==='ACTIVE').length,students:enroll.length,expected:total,saved:marks.length,pending:Math.max(0,total-marks.length),absent:marks.filter(m=>m.status==='ABSENT').length,published:scopedPubs.length,passPercentage:scopedPubs.length?scopedPubs.filter(p=>p.snapshot.status==='PASS').length/scopedPubs.length*100:null};
 }
 function ex3Settings_(u,q,write=false){ex3Admin_(u);const id='automation:'+q.sessionId;ex3OpenSession_(q.sessionId,write);const old=ex3Read_('Settings').find(x=>x.id===id);if(!write)return old?ex3Public_(old):{autoPublish:false,deadlineAlerts:false,deadlineHours:48};
  const reason=ex3Reason_(q),r={...old,id,sessionId:q.sessionId,autoPublish:q.autoPublish===true,deadlineAlerts:q.deadlineAlerts===true,deadlineHours:ex3Num_(q.deadlineHours??48,'deadline hours',1,168),updatedAt:ex3Now_()};ex3Write_('Settings',r);ex3Audit_(u,'AUTOMATION_SETTINGS',id,reason);return ex3Public_(r);}
-function academicExamAutomationJob(){
+function academicExamAutomationJob_(){
  const lock=LockService.getScriptLock();lock.waitLock(30000);requestRows=new Map();
  try{
   if(planReadOnly319_()||!insRelease_().exam_automation||!insRelease_().marks||!insRelease_().exam_results)return;
@@ -521,7 +521,7 @@ function academicExamAutomationJob(){
    for(const e of exams){const now=Date.now(),since=Date.parse(e.close)-now;
     if(cfg.deadlineAlerts&&since>0&&since<=cfg.deadlineHours*3600000){const alertId='deadline:'+e.id+':'+e.close,history=ex3Read_('History');if(!history.some(x=>x.id===alertId)){
       // Store the deterministic event before append; repeat runs do not duplicate notifications.
-      ex3Write_('History',{id:alertId,action:'DEADLINE_ALERT',actor:'SYSTEM',target:e.id,at:ex3Now_(),updatedAt:ex3Now_()});sheet('Intelligence_Alerts',HEAD.Intelligence_Alerts).appendRow([new Date(),'ADMIN','EXAM_DEADLINE','INFO',safe(e.name+' marks deadline approaching'),'FALSE']);}}
+      ex3Write_('History',{id:alertId,action:'DEADLINE_ALERT',actor:'SYSTEM',target:e.id,at:ex3Now_(),updatedAt:ex3Now_()});sheet_('Intelligence_Alerts',HEAD.Intelligence_Alerts).appendRow([new Date(),'ADMIN','EXAM_DEADLINE','INFO',safe_(e.name+' marks deadline approaching'),'FALSE']);}}
     if(cfg.autoPublish&&now>Date.parse(e.close)){
      for(const classId of e.classIds){const sections=[...new Set(ex3Enrollments_(e.sessionId,classId).map(x=>x.section))];
       for(const section of sections){const result=ex3Results_(sys,{examId:e.id,classId,section},'result.publish');if(result.results.length&&result.results.every(r=>r.complete)&&!result.results.every(r=>r.publication)){
@@ -534,11 +534,11 @@ function academicExamAutomationJob(){
   }
  }finally{requestRows=null;lock.releaseLock();}
 }
-function installAcademicExamAutomation(){const found=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='academicExamAutomationJob');if(!found)ScriptApp.newTrigger('academicExamAutomationJob').timeBased().everyHours(1).create();return 'Academic automation trigger ready';}
+function installAcademicExamAutomation_(){const found=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='academicExamAutomationJob_');if(!found)ScriptApp.newTrigger('academicExamAutomationJob_').timeBased().everyHours(1).create();return 'Academic automation trigger ready';}
 // Deliberate migration: initialize additive structures and verify headers. No sample
 // subjects, fake student data, passwords or fixed exam configuration are inserted.
-function initializeAcademicExamV3(){
- const lock=LockService.getScriptLock();lock.waitLock(30000);try{EX3_TABLES.forEach(n=>{const s=sheet(ex3Tab_(n),EX3_HEAD);const actual=s.getRange(1,1,1,EX3_HEAD.length).getDisplayValues()[0];if(actual.join('|')!==EX3_HEAD.join('|'))ex3Fail_('Academic table header conflict: '+n);});return 'Academic exam data structures ready; legacy records untouched';}finally{lock.releaseLock();}
+function initializeAcademicExamV3_(){
+ const lock=LockService.getScriptLock();lock.waitLock(30000);try{EX3_TABLES.forEach(n=>{const s=sheet_(ex3Tab_(n),EX3_HEAD);const actual=s.getRange(1,1,1,EX3_HEAD.length).getDisplayValues()[0];if(actual.join('|')!==EX3_HEAD.join('|'))ex3Fail_('Academic table header conflict: '+n);});return 'Academic exam data structures ready; legacy records untouched';}finally{lock.releaseLock();}
 }
 function ex3Route_(u,q){
  if(!['ADMIN','TEACHER','EMPLOYEE'].includes(u.Role))ex3Fail_('Staff examination access only');
@@ -555,7 +555,7 @@ function ex3Route_(u,q){
   case 'sessionSave':return ex3SessionSave_(u,q);
   case 'sessionCopy':return ex3SessionCopy_(u,q);
   case 'enroll':return ex3Enroll_(u,q);
-  case 'currentRoster':ex3Admin_(u);{const c=ex3Class_(q.classId);return users().filter(x=>x.Role==='STUDENT'&&x.Active==='TRUE'&&x.Class_Or_Dept===c.Name).map(x=>({id:x.UserID,name:x.FullName}));}
+  case 'currentRoster':ex3Admin_(u);{const c=ex3Class_(q.classId);return users_().filter(x=>x.Role==='STUDENT'&&x.Active==='TRUE'&&x.Class_Or_Dept===c.Name).map(x=>({id:x.UserID,name:x.FullName}));}
   case 'subjectSave':return ex3SubjectSave_(u,q);
   case 'assignSubject':return ex3Assign_(u,q);
   case 'gradeSave':return ex3GradeSave_(u,q);
@@ -618,8 +618,8 @@ function ex3TemplatePrint_(u,q){
  const requiredLegend=[[0,'E'],[33,'D'],[45,'C'],[60,'B'],[75,'A']];
  const compatible=id=>JSON.stringify(ex3Get_('Grades',id).bands.map(b=>[b.min,b.grade.toUpperCase()]))===JSON.stringify(requiredLegend);
  if(!compatible(rule.gradeId)||exams.some(e=>!compatible(e.gradeId)))ex3Fail_('The original artwork requires the printed A–E grade boundaries; use the dynamic marksheet');
- if(config().BRAND_PROFILE.custom)ex3Fail_('Original artwork is reserved for the original Gurukul branding; use the dynamic marksheet');
- if(config().DISE_CODE&&String(config().DISE_CODE)!=='23450120615')ex3Fail_('DISE differs from original artwork; use the dynamic marksheet');
+ if(config_().BRAND_PROFILE.custom)ex3Fail_('Original artwork is reserved for the original Gurukul branding; use the dynamic marksheet');
+ if(config_().DISE_CODE&&String(config_().DISE_CODE)!=='23450120615')ex3Fail_('DISE differs from original artwork; use the dynamic marksheet');
 
  if(!['quarterly','halfYearly','annual'].every(t=>termMap.has(t)))ex3Fail_('Map the three examinations to quarterly, half-yearly and annual template slots');
  const sets=['quarterly','halfYearly','annual'].map(term=>ex3StudentPrint_(u,{examId:termMap.get(term).id,classId:rule.classId,section,studentId:q.studentId},'marksheet.print'));
@@ -655,7 +655,7 @@ function ex3Paper_(u,q,write=false){
 }
 function ex3PrintRoster_(u,q){const e=ex3Exam_(q.examId),section=ex3Text_(q.section??'','section',40,false),action=q.kind==='admit'?'admit.print':'marksheet.print';
  const ctx={sessionId:e.sessionId,examId:e.id,classId:q.classId,section};if(!e.classIds.includes(q.classId))ex3Fail_('Class outside exam');ex3Need_(u,action,ctx);ex3Components_(e.id,q.classId,section).forEach(c=>ex3Need_(u,action,{...ctx,subjectId:c.subjectId}));
- const names=new Map(users().map(x=>[x.UserID,x.FullName])),pubs=new Set(ex3Read_('Publications').filter(x=>x.examId===e.id&&x.classId===q.classId&&x.section===section&&x.status==='PUBLISHED').map(x=>x.studentId));
+ const names=new Map(users_().map(x=>[x.UserID,x.FullName])),pubs=new Set(ex3Read_('Publications').filter(x=>x.examId===e.id&&x.classId===q.classId&&x.section===section&&x.status==='PUBLISHED').map(x=>x.studentId));
  return ex3Enrollments_(e.sessionId,q.classId,section).filter(r=>action==='admit.print'||pubs.has(r.studentId)).map(r=>({id:r.studentId,name:names.get(r.studentId)||'Student',roll:r.roll}));
 }
 
