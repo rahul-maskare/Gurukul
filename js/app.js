@@ -1,17 +1,17 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
-import {createReportView,reportPhoto} from './report-view.js?v=3.18.0';
-import {recordChoices,matchesText} from './organization.js?v=3.18.0';
+import {createReportView,reportPhoto} from './report-view.js?v=3.19.0';
+import {recordChoices,matchesText} from './organization.js?v=3.19.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.18.0';
+import './student-id-print.js?v=3.19.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.18.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.18.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.18.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.19.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.19.0';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.19.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.18.0';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.19.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.18.0';
+import './promotion.js?v=3.19.0';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -141,11 +141,11 @@ function applyAccess(){
   }
   for(const fieldset of $('perms').querySelectorAll('fieldset'))fieldset.hidden=![...fieldset.querySelectorAll('[type=checkbox]')].some(b=>!b.disabled);
   // Do not advertise another administrator's management actions.
-  const privileged=signedInUser.perms.institution.developer===true;
+  const privileged=signedInUser.perms.institution.developer===true||signedInUser.perms.institution.superAdmin===true;
   const registrationRole=$('user').elements.role;
   if(registrationRole)for(const o of registrationRole.options)if(o.value==='ADMIN'){o.hidden=!privileged;o.disabled=!privileged;}
   const manageSelect=$('manageSelect');
-  if(manageSelect&&manageSelect.options)for(const o of manageSelect.options){const u=directoryUsers.find(u=>u.id===o.value);if(u?.role==='ADMIN'&&u.id!==signedInUser.userId&&!signedInUser.perms.institution.developer)o.disabled=true;}
+  if(manageSelect&&manageSelect.options)for(const o of manageSelect.options){const u=directoryUsers.find(u=>u.id===o.value);if(u?.role==='ADMIN'&&u.id!==signedInUser.userId&&!privileged)o.disabled=true;}
 
  }
  dispatchEvent(new CustomEvent('navigationaccess',{detail:access}));
@@ -342,7 +342,7 @@ function updatePermUI(){
  $('permDenials').textContent=boxes().filter(b=>!b.checked).length;
  $('permChanges').textContent=changed; $('permSave').disabled=!changed; $('permReset').disabled=!changed;
  const notes=[];
- if(p.can_admit_students&&(!p.allow_admitStudent||!p.allow_admissionClasses))notes.push('Student registration is granted but blocked by a restriction.');
+ if(p.can_admit_students&&(!p.allow_admitStudent||!p.allow_admissionClasses))notes.push('Student admission is granted but blocked by a restriction.');
  if(p.can_mark_student_attendance&&(!p.allow_roster||!p.allow_mark))notes.push('Class roll call is granted but blocked by a restriction.');
  if(p.MANUAL_REMOTE&&!p.allow_checkin&&!p.allow_checkout&&(!p.can_mark_student_attendance||!p.allow_mark))notes.push('Remote attendance is granted but all attendance writes are restricted.');
  if(p.can_edit_student_profiles&&u.role!=='TEACHER')notes.push('Profile editing requires teacher role and assigned classes.');
@@ -465,22 +465,36 @@ async function prepareAdmissionChoices(){
  catch(e){$('registrationMessage').textContent=e.message;$('registrationRetry').hidden=false;}
 }
 $('registrationRetry').onclick=prepareAdmissionChoices;
+$('admissionTile').addEventListener('click',async e=>{
+ if(!signedInUser?.perms?.institution?.modules?.admission_call)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const b=$('admissionTile');if(b.disabled)return;b.disabled=true;
+ try{
+  const [ui,o]=await Promise.all([import('./admission-form.js?v=3.19.0'),api('institution',{op:'staffOptions'},{fresh:true})]);
+  if(!o.choices.length)throw Error('No eligible class. Check the class assignment.');
+  const d=ui.sheet('Student Admission Form');
+  ui.application(d,{id:'staff'},o,async(_,data)=>{
+   const response=await api('admitStudent',{sssm:data.samagra,classes:data.cls,form319:data});
+   dispatchEvent(new CustomEvent('applicationreceived'));return response;
+  });
+ }catch(err){$('msg').textContent=err.message;}finally{b.disabled=false;}
+},true);
 $('admissionTile').addEventListener('click',async()=>{
  const f=$('pupil');f.reset();f.elements.sssm.readOnly=false;delete f.dataset.editId;
- $('registrationTitle').textContent='Student Registration';$('registerStudentButton').textContent='Register student';$('registrationMessage').textContent='';
+ $('registrationTitle').textContent='Student Admission Form';$('registerStudentButton').textContent='Submit admission';$('registrationMessage').textContent='';
  $('admissionSession').textContent=signedInUser?.academicSession||'';
  f.elements.enrollmentDate.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); updateAdmissionProgress();
  await prepareAdmissionChoices();
 });
 $('pupil').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget,b=$('registerStudentButton'),m=$('registrationMessage');if(b.disabled)return;b.disabled=true;m.textContent='';clearReceipt(f);
- try{const data=await withPhoto(f);data.userId=data.sssm;data.edit=!!f.dataset.editId;const clean=normalizeAdmission(data),issues=admissionAdvice(clean);if(issues.length)throw Error(issues[0]);const result=await api('admitStudent',clean);f.reset();delete f.dataset.editId;f.elements.sssm.readOnly=false;$('registrationTitle').textContent='Student Registration';b.textContent='Register student';f.elements.enrollmentDate.value=schoolDate();updateAdmissionProgress();$('roll').hidden=true;let message=clean.edit?'Student information updated successfully':'Student registered successfully';try{await pickers();}catch(err){message+=' — refresh attendance list manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}
+ try{const data=await withPhoto(f);data.userId=data.sssm;data.edit=!!f.dataset.editId;const clean=normalizeAdmission(data),issues=admissionAdvice(clean);if(issues.length)throw Error(issues[0]);const result=await api('admitStudent',clean);f.reset();delete f.dataset.editId;f.elements.sssm.readOnly=false;$('registrationTitle').textContent='Student Admission Form';b.textContent='Submit admission';f.elements.enrollmentDate.value=schoolDate();updateAdmissionProgress();$('roll').hidden=true;let message=result?.applicationNo?'Application sent for review · '+result.applicationNo:clean.edit?'Student information updated successfully':'Student registered successfully';try{await pickers();}catch(err){message+=' — refresh attendance list manually.';}receipt(f,message);}catch(err){m.textContent='';receipt(f,err.message,'error');}finally{b.disabled=false;}
 };
 
 let managedTask='';
 function renderManagedUsers(preferred){
  const sel=$('manageSelect'),keep=preferred??sel.value,roleSel=$('manageRole'),oldRole=roleSel.value;
- const staff=directoryUsers.filter(u=>u.role!=='STUDENT'&&(u.role!=='ADMIN'||u.id===signedInUser?.userId||signedInUser?.perms?.institution?.developer===true)),roles=[...new Set(staff.map(u=>u.role))].sort();
+ const staff=directoryUsers.filter(u=>u.role!=='STUDENT'&&(u.role!=='ADMIN'||u.id===signedInUser?.userId||signedInUser?.perms?.institution?.developer===true||signedInUser?.perms?.institution?.superAdmin===true)),roles=[...new Set(staff.map(u=>u.role))].sort();
  roleSel.replaceChildren(new Option('All staff roles',''),...roles.map(x=>new Option(x.replaceAll('_',' '),x)));roleSel.value=roles.includes(oldRole)?oldRole:'';
  const list=recordChoices(staff,{role:roleSel.value,status:$('manageStatus').value,query:$('manageSearch').value});
  sel.replaceChildren(new Option('Select user',''),...list.map(u=>new Option(u.name+' ('+u.id+') — '+u.role,u.id)));sel.value=list.some(u=>u.id===keep)?keep:'';showManagedUser();
@@ -512,10 +526,27 @@ async function loadStudentChoices(id=studentPreferred){
  }catch(e){$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading students';$('studentManageRetry').hidden=false;}
 }
 async function openStudentManager(id){$('m-student-manage').showModal();if(id)$('studentManageClass').value='';clearStudentSelection();$('studentManageSelect').value='';$('studentManageSearch').value='';$('studentManageMessage').textContent='';studentPreferred=id||'';await loadStudentChoices();}
+addEventListener('schoolreport',async e=>{
+ const {id,month}=e.detail||{};
+ if(!signedInUser||!allowedTabs(role,signedInUser.perms).reports||!id||!month)return;
+ try{
+  await pickers({fresh:true});
+  const own=id===signedInUser.userId;
+  if(!own&&!reportUsers.some(p=>p.id===id))throw Error('Report unavailable for this account.');
+  dispatchEvent(new CustomEvent('portalnavigate',{detail:'reports'}));
+  if($('report').closest('[data-panel]').hidden)return;
+  $('reportType').value='monthly';$('reportType').onchange();$('report').elements.month.value=month;
+  $('reportCategory').value='';$('reportClass').value='';$('reportSearch').value='';renderReportUsers();
+  $('reportUser').value=id;
+  if(!own&&$('reportUser').value!==id)throw Error('Select the report user again.');
+  $('report').requestSubmit();
+ }catch(err){say(err.message);}
+});
 // UI search only opens records already supplied in the current authorized snapshot.
 addEventListener('liquidrecordopen',async e=>{
  const v=e.detail||{},data=currentSnapshot();
- if(!signedInUser||!data||!v.id)return;
+ if(!signedInUser||!v.id)return;if(!data){say('Refresh school data before opening a profile.');return;}if(v.kind==='student'&&!data.studentList?.some(x=>x.id===v.id)){say('Refresh the student list or check your permission.');return;}
+ if(v.kind==='student'&&$('studentManageTile').hidden){say('Student profile access is unavailable.');return;}
  if(v.kind==='student'&&!$('studentManageTile').hidden&&(canEditProfiles()||canPrintCards())&&data.studentList?.some(x=>x.id===v.id)){openStudentManager(v.id).catch(err=>say(err.message));return;}
  const manage=document.querySelector('#admin [data-open="m-manage-users"]');
  if(v.kind==='staff'&&role==='ADMIN'&&allowedTabs(role,signedInUser.perms||{}).office&&manage&&!manage.hidden&&data.directory?.users?.some(x=>x.id===v.id&&x.role!=='STUDENT')){
@@ -565,11 +596,14 @@ addEventListener('syncstate',e=>{
  }
 });
 // Refresh permission scope and attendance without resetting active forms.
+function stableAccess319(value){
+ return JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+}
 addEventListener('snapshotrefresh',e=>{
  if(!signedInUser)return;
  const v=e.detail;
  const firstDirectory=!signedInUser.snapshot?.directory;
- if(v.role!==role||JSON.stringify(v.permissions)!==JSON.stringify(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
+ if(v.role!==role||stableAccess319(v.permissions)!==stableAccess319(signedInUser.perms)||(role!=='ADMIN'&&!firstDirectory&&JSON.stringify(v.directory?.classes||[])!==JSON.stringify(signedInUser.snapshot?.directory?.classes||[]))){location.reload();return;}
  signedInUser.config=v.config;applyBrand(v.config?.BRAND_PROFILE);signedInUser.academicSession=v.academicSession;signedInUser.snapshot=v;
  if(v.attendance)renderAttendance(v.attendance);else renderNextAction();
  if(v.permissions?.institution?.displayOnly===true)return;

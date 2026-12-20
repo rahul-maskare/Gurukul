@@ -1,14 +1,14 @@
-import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.18.0';
+import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.19.0';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=3.13.0';
-import {api} from './api.js?v=3.18.0';
-import {platformCall} from './web.js?v=3.18.0';
+import {api} from './api.js?v=3.19.0';
+import {platformCall} from './web.js?v=3.19.0';
 import {schoolDate} from './intelligence.js?v=3.10';
-import {matchesText} from './organization.js?v=3.18.0';
+import {matchesText} from './organization.js?v=3.19.0';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
 let access={},role='',uid='',active='home',loaded=new Set(),opening=new Set(),recognitionLoaded=false,accessEpoch=0,recognitionTimer=null,recognitionLoader=null,syncReady=false;
-const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true,silent:['grantGet','grantBatchPlan','releasePlan'].includes(op)});
+const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true,silent:['pendingCount','findRecords','grantGet','grantBatchPlan','releasePlan'].includes(op)});
 const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status=(k,t,error=false)=>{const e=panel(k).querySelector('.ins-status');e.textContent=t;e.classList.toggle('error',error);};
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
 function field(name,type='text',value='',options=[]){
@@ -160,12 +160,12 @@ function planList(title,items,format,highlight=false){const box=N('div','','work
 const moduleLevel=r=>r.level||(r.id.startsWith('exam_')||['marks','timetable'].includes(r.id)?'sub':'main');
 function publicationPanel(list){
  const card=section('Publish modules together'),note=N('p','','ins-note'),review=N('div'),controls=N('div','','ins-actions'),message=N('p','','ins-status'),level=field('Manage release','select','main',[['main','Main modules'],['sub','Submodules / examination features'],['all','All modules']]),preset=field('Selection preset','select','',[['','Choose optional preset'],['core','Essential school operations'],['exam','Complete examination workflow'],['staff','Staff and payroll services'],['analytics','Analytics and recognition'],['communication','Communication & email'],['all','All available modules']]);let busy=false,reviewVersion=0;
- let picker,publish,unpublish;const visible=()=>list.filter(r=>level.v()==='all'||moduleLevel(r)===level.v());picker=workflowPicker(visible(),{filterPublication:true,describe:r=>r.enabled?'Published':r.stored?'Saved, awaiting required main module':'Unpublished',onChange:()=>{reviewVersion++;review.replaceChildren();syncButtons();}});
+ let picker,publish,unpublish;const visible=()=>list.filter(r=>level.v()==='all'||moduleLevel(r)===level.v());picker=workflowPicker(visible(),{filterPublication:true,describe:r=>r.enabled&&r.schoolEnabled===false?'Registry on · limited by school policy':r.enabled?'Published':r.stored?'Saved, awaiting required main module':'Unpublished',onChange:()=>{reviewVersion++;review.replaceChildren();syncButtons();}});
  function syncButtons(){const n=picker?.ids().length||0;for(const b of [publish,unpublish])if(b)b.disabled=busy||!n;}
  function summary(){note.textContent=visible().filter(r=>r.enabled).length+' of '+visible().length+' released. Choose main modules or submodules, then use the Publication filter to see released or unreleased items. Dependencies are reviewed before saving.';}
  async function preview(enabled){const ids=picker.ids();if(!ids.length)return;busy=true;syncButtons();const version=++reviewVersion;review.replaceChildren(N('p','Checking module dependencies…'));try{
   const plan=await call('releasePlan',{ids,enabled});if(version!==reviewVersion)return;
-  const box=N('div','','workflow-review');box.append(N('h3',enabled?'Review publication':'Review removal'),N('p',enabled?'Administrators will see these modules. Staff still need individual permissions.':'These modules and their affected submodules will become unavailable. Records and user grants remain saved.'));
+  const box=N('div','','workflow-review');box.append(N('h3',enabled?'Review publication':'Review removal'),N('p',enabled?'School policy and testing stages still apply. Staff need individual permissions.':'These modules and their affected submodules will become unavailable. Records and user grants remain saved.'));
   box.append(planList('Selected modules',plan.selected,r=>r.name),planList(enabled?'Required main modules (included automatically)':'Dependent modules also disabled',plan.related,r=>r.name+(enabled&&r.before?' · already published':''),true),planList('Effective changes',plan.changes,r=>r.name+' · '+(r.after?'Published':'Unpublished')));
   const apply=btn(enabled?'Confirm and publish':'Confirm and unpublish',async()=>{if(busy||version!==reviewVersion)return;busy=true;syncButtons();try{const result=await call('releaseApply',{ids,enabled,revision:plan.revision,confirm:true});list=result.catalog;picker.clear();picker.setItems(visible());summary();message.textContent=result.changed+' module states updated.';}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;syncButtons();}},enabled?'':'danger');box.append(apply);review.replaceChildren(box);
  }finally{busy=false;syncButtons();}}
@@ -276,15 +276,24 @@ async function operations(){
  status('operations','Checks calculated from existing records. No records changed.');
 }
 
+async function studioTools(){
+ const {studio319}=await import('./studio.js?v=3.19.0');
+ return studio319({N,field,fields,btn,section,table,call,can,allowed,status,host,modal,printDoc,schoolDate,money,access,refresh:developer,uid,platformCall});
+}
+async function studio(){
+ const root=host('studio'),epoch=accessEpoch;root.querySelector('[data-terminal]')?.dispatchEvent(new Event('dispose'));root.replaceChildren();
+ const ui=await studioTools();if(epoch!==accessEpoch)return;
+ await ui.mount(root);status('studio','');
+}
 async function developer(){
- const root=host('developer');root.replaceChildren(N('p','Developer has full administrative powers. Only published modules are visible to ordinary users; the Developer can configure and preview unpublished modules.'));
+ const root=host('developer');root.replaceChildren(N('p','Publish modules here. School policy and individual permissions also apply.'));
  securityControls(root);
  const setup=N('details','','ins-card'),summaryBrand=N('summary','Institution branding & delivery'),identityHost=N('div');setup.append(summaryBrand,identityHost);root.append(setup);
  let identityLoaded=false,identityLoading=false;
  setup.addEventListener('toggle',async()=>{if(!setup.open||identityLoaded||identityLoading)return;identityLoading=true;identityHost.replaceChildren(N('p','Loading institution settings…'));try{identityHost.replaceChildren(...await brandingPanel());identityLoaded=true;}catch(e){identityHost.replaceChildren(N('p',e.message),btn('Retry loading branding',()=>{setup.open=false;setTimeout(()=>{setup.open=true;},0);},'ghost'));}finally{identityLoading=false;}});
  
- const list=await call('releaseList');if(!list.some(m=>m.id==='mail')||!list.some(m=>m.id==='operations'))root.append(N('p','Backend version mismatch: Bulk Email Studio or Operations & Setup is missing. Replace the Apps Script files and deploy a new version using the same /exec URL.','ins-note'));root.append(publicationPanel(list));
- const tools=section('Administrative controls');tools.append(btn('Manage administrator & staff permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'),btn('Manage school administration',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'office'})),'ghost'));root.append(tools);status('developer','Publication registry loaded'+(access.apiVersion?' · Backend '+access.apiVersion:''));
+ const list=await call('releaseList');if(!list.some(m=>m.id==='mail')||!list.some(m=>m.id==='operations'))root.append(N('p','Backend version mismatch: Bulk Email Studio or Operations & Setup is missing. Replace the Apps Script files and deploy a new version using the same /exec URL.','ins-note'));root.append(publicationPanel(list));await (await studioTools()).controls(root,list);
+ const tools=section('Administrative controls');tools.append(btn('Manage administrator & staff permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'),btn('Manage school administration',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'office'})),'ghost'));if(allowed('users'))root.append(tools);status('developer','Publication registry loaded'+(access.apiVersion?' · Backend '+access.apiVersion:''));
 }
 async function permissions(){
  const root=host('permissions');root.replaceChildren(N('p','Loading available accounts and modules…','ins-note'));const data=await call('grantUsers'),c=section('Individual User ID permissions');root.replaceChildren();
@@ -391,7 +400,7 @@ async function employee(){
 }
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
-async function mail(){const mod=await import('./email.js?v=3.18.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
+async function mail(){const mod=await import('./email.js?v=3.19.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
 function live(){
  if(!allowed('live'))throw Error('Live stream permission required');
  status('live','Opens an external website.');
@@ -420,7 +429,7 @@ document.addEventListener('keydown',e=>{
  if(access.security?.inspect&&(e.key==='F12'||(e.ctrlKey||e.metaKey)&&((e.shiftKey||e.altKey)&&['i','c','j'].includes(e.key.toLowerCase())||e.key.toLowerCase()==='u')))e.preventDefault();});
 async function desk(){
  const d=await call('desk'),root=host('desk');root.replaceChildren();
- const titles={admission_call:'Admission call & student registration',public_results:'Published results',notices:'Announcement'};
+ const titles={admission_call:'Admission call & student admission',public_results:'Published results',notices:'Announcement'};
  if(d.publish.length){
   const c=section('Publish on the login screen'),kind=field('Type','select',d.publish[0],d.publish.map(k=>[k,titles[k]])),title=field('Title'),message=field('Message','textarea'),placement=field('Show as','select','banner',[['banner','Banner'],['popup','Popup'],['both','Both']]),from=field('From','date',schoolDate()),until=field('Through','date',schoolDate()),list=N('div');
   fields(c,[kind,title,message,placement,from,until]);let choices=[];
@@ -440,19 +449,53 @@ async function desk(){
   if(d.notices.length)root.append(table(['Notice','From','Through','Action'],d.notices.map(n=>[n.title,n.start,n.end,btn('Close notice',async()=>{if(confirm('Remove this public notice?')){await call('closeNotice',{id:n.id});await desk();}},'ghost')])));
  }
  if(allowed('admission_call')){
-  const c=section('Admission call & student registration');
-  const reg=$('admissionTile');if(reg&&!reg.hidden&&allowed('admission'))c.append(btn('Register student',()=>reg.click(),'ghost'));
+  const c=section('Admission call & student admission');
+  const reg=$('admissionTile');if(reg&&!reg.hidden&&allowed('admission'))c.append(btn('Submit admission',()=>reg.click(),'ghost'));
   if(!d.requests.length)c.append(N('p','No applications assigned to you.'));
-  for(const r of d.requests)c.append(btn(r.cls+' · '+r.name+' · '+r.number,async()=>{
-   const detail=await call('applicationDetail',{id:r.id}),area=N('div'),feedback=N('p');
+  const filter=field('Search by application, name or class','search'),choices=[];
+  if(d.requests.length)c.append(filter.l);
+  filter.e.oninput=()=>{for(const b of choices)b.hidden=!matchesText(filter.v(),b.textContent);};
+  for(const r of d.requests){const choice=btn(r.cls+' · '+r.name+' · '+r.number,async()=>{
+   const {revision,...detail}=await call('applicationDetail',{id:r.id}),area=N('div'),feedback=N('p');
    area.append(table(['Application','Details'],Object.entries(detail)),feedback,btn('Approve & enroll',async()=>{
     if(!confirm('Enroll this student now and assign roll and enrollment numbers?'))return;
-    let result;try{result=await call('approveApplication',{id:r.id,confirm:true});}catch(e){feedback.textContent=e.message;return;}
+    let result;try{result=await call('approveApplication',{id:r.id,revision,confirm:true});}catch(e){feedback.textContent=e.message;return;}
     const {school,...record}=result,rows=Object.entries(record);
     area.replaceChildren(N('h3','Enrolled · Admission card'),table(['Field','Details'],rows),btn('Print admission card',()=>printDoc('Admission card',school,rows)));
     window.dispatchEvent(new CustomEvent('admissionapproved'));await desk();
-   }));modal('Review admission',area);
-  },'ghost'));root.append(c);
+   }));
+   if(can('admission','update')){
+    const edit=N('details');edit.append(N('summary','Correct applicant details'));
+    const values=Object.entries({name:'Student',father:'Father',mother:'Mother',dob:'Date of birth',phone:'Contact'}).map(([k,label])=>[k,field(label,k==='dob'?'date':'text',detail[k])]);
+    fields(edit,values.map(x=>x[1]));
+    edit.append(btn('Save corrections',async()=>{
+     if(!confirm('Save these details and reopen for verification?'))return;
+     try{await call('applicationCorrect',{id:r.id,revision,confirm:true,changes:Object.fromEntries(values.map(([k,f])=>[k,f.v()]))});area.closest('dialog')?.close();await desk();}catch(e){feedback.textContent=e.message;}
+    }));area.append(edit);
+   }
+   if(can('admission','print')&&(admin()||access.sensitiveAdmission))area.append(btn('Preview application',async()=>{
+    try{
+     const data=await call('applicationPrint',{id:r.id,revision}),form=await import('./admission-form.js?v=3.19.0'),print=await import('./admission-print.js?v=3.19.0');
+     form.preview(form.sheet('Admission form'),print.admissionHTML({...data.school,logoUrl:data.school.logoUrl||logoFor()},data.meta,data.student,''));
+    }catch(e){feedback.textContent=e.message;}
+   },'ghost'));
+   const reason=field('Reason if returning or closing this application');area.append(reason.l);
+   for(const decision of ['INCOMPLETE','REJECTED','WITHDRAWN'])area.append(btn(decision,async()=>{
+    if(!confirm('Mark '+r.number+' '+decision+'?'))return;
+    try{await call('applicationDecision',{id:r.id,revision,reason:reason.v(),decision,confirm:true});area.closest('dialog')?.close();await desk();}catch(e){feedback.textContent=e.message;}
+   },'ghost'));
+   modal('Review admission',area);
+  },'ghost');choices.push(choice);c.append(choice);}root.append(c);
+ }
+ badge319();
+ for(const item of d.routing||[]){
+  const box=section(item.number+' · '+item.cls+' · '+item.status);
+  box.append(N('p',item.reason||''));
+  if(item.status==='PENDING'){
+   const owner=field('Reviewer','select',item.owner,[['','Administrator'],...item.teachers]),end=field('Assignment through','date',schoolDate());
+   fields(box,[owner,end]);box.append(btn('Assign reviewer',async()=>{if(confirm('Change reviewer for '+item.number+'?')){await call('routeOwner',{number:item.number,owner:owner.v(),end:end.v(),confirm:true});await desk();}}));
+  }else box.append(btn('Reopen for review',async()=>{if(confirm('Reopen '+item.number+'?')){await call('reopenRequest',{number:item.number,confirm:true});await desk();}}));
+  root.append(box);
  }
  status('desk','Only active notices appear publicly.');
 }
@@ -470,10 +513,17 @@ function slipPicker(){
  }).catch(e=>body.textContent=e.message);
 }
 
-const routes={desk,live,analytics,developer,permissions,employee,mail,operations};
+let badgeRequest=0;
+async function badge319(){
+ const b=$('pending319'),seq=++badgeRequest;if(!b)return;b.hidden=true;
+ if(!can('admission_call','finalize')||!can('admission','create'))return;
+ try{const n=await call('pendingCount');if(seq!==badgeRequest||!n)return;b.hidden=false;b.textContent=n+' admissions awaiting review';b.onclick=()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'desk'}));}catch{}
+}
+addEventListener('snapshotrefresh',badge319);addEventListener('applicationreceived',()=>{badge319();if(active==='desk')desk().catch(e=>status('desk',e.message,true));});
+const routes={studio,desk,live,analytics,developer,permissions,employee,mail,operations};
 async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;status(tab,'Loading…');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
- const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
+ const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;badge319();if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
  const report=$('insReportLinks');report.replaceChildren();
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
@@ -486,5 +536,5 @@ addEventListener('institutionaccess',e=>{
 });
 function scheduleRecognition(){clearTimeout(recognitionTimer);if(syncReady&&recognitionLoader&&active==='home'&&!document.hidden)recognitionTimer=setTimeout(()=>{if(syncReady&&active==='home')recognitionLoader?.();},2500);}
 addEventListener('syncstate',e=>{syncReady=e.detail.state==='ready';scheduleRecognition();});
-addEventListener('sectionchange',e=>{active=e.detail;scheduleRecognition();open(active);});
+addEventListener('sectionchange',e=>{const changed=active!==e.detail;active=e.detail;scheduleRecognition();open(active,changed&&['studio','desk'].includes(active));});
 document.querySelectorAll('[data-ins-refresh]').forEach(b=>b.onclick=()=>open(b.dataset.insRefresh,true));

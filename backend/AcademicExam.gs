@@ -514,7 +514,7 @@ function ex3Settings_(u,q,write=false){ex3Admin_(u);const id='automation:'+q.ses
 function academicExamAutomationJob(){
  const lock=LockService.getScriptLock();lock.waitLock(30000);requestRows=new Map();
  try{
-  if(!insRelease_().exam_automation||!insRelease_().marks||!insRelease_().exam_results)return;
+  if(planReadOnly319_()||!insRelease_().exam_automation||!insRelease_().marks||!insRelease_().exam_results)return;
   const sys={UserID:'SYSTEM',Role:'ADMIN',Permissions_JSON:'{}'},settings=ex3Read_('Settings').filter(x=>x.id.startsWith('automation:'));
   for(const cfg of settings){const session=ex3OpenSession_(cfg.sessionId,false);if(session.status!=='ACTIVE')continue;
    const exams=ex3Read_('Exams').filter(x=>x.sessionId===cfg.sessionId&&x.status==='ACTIVE');

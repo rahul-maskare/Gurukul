@@ -9,7 +9,7 @@ const ok=r=>{assert.equal(r.ok,true,r.error);return r.data;},no=r=>assert.equal(
 const save=(scope,extra={},target='T1',actions=['view','print'])=>ok(ins(admin,'grantSave',{userId:target,module:'reports',enabled:true,scope,actions,selected:[],...extra}));
 const report=(u,id,extra={})=>api(u,'report',{month:'2026-12',userId:id,skipPhoto:true,...extra});
 const ids=u=>ok(api(u,'people')).reportUserIds.sort();
-assert.equal(ok(ins(admin,'access')).apiVersion,'3.18.0');
+assert.equal(ok(ins(admin,'access')).apiVersion,'3.19.0');
 assert.deepEqual(ids(t1),['S001','S002','T1']);
 run("var actualT=users().find(x=>x.UserID==='T1');actualT.Permissions_JSON=JSON.stringify({...perms(actualT),can_print_all_reports:true});save(USERS,HEAD[USERS],actualT)");
 no(report(t1,'S003'));no(report(t1,'E1'));ok(report(t1,'S001')); // legacy broad flag cannot bypass assigned scope

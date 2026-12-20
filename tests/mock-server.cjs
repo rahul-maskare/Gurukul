@@ -33,7 +33,8 @@ fmt=(p,d)=>{const date=d||new Date('2026-12-16T10:30:00Z');const m=date.getUTCMo
  'yyyy-MM-dd':d?date.toISOString().slice(0,10):fixture.now,'yyyy-MM':y+'-'+String(m).padStart(2,'0'),'yyyy':String(y),'M':String(m),'MMMM':['January','February','March','April','May','June','July','August','September','October','November','December'][m-1],
  'dd-MM-yyyy':String(n).padStart(2,'0')+'-'+String(m).padStart(2,'0')+'-'+y,'EEEE':['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][date.getUTCDay()],
  'H':'11','m':'20','hh:mm a':'11:20 AM','yyyy-MM-dd HH:mm:ss':fixture.now+' 11:20:00'})[p]||fixture.now;};
-const testProperties=new Map([['TOKEN_SECRET','local_test_secret']]);
+// Legacy regression scenarios run in a fully entitled staging school under temporary support approval.
+const testProperties=new Map([['TOKEN_SECRET','local_test_secret'],['GURUKUL_SCHOOL_POLICY',JSON.stringify({core:false})],['GURUKUL_SUPPORT_UNTIL',new Date(Date.now()+3600000).toISOString()],['GURUKUL_SUPPORT_REASON','Synthetic test suite'],['GURUKUL_SUPPORT_MODULES',Object.keys(INS_MODULES).join(',')]]);
 props=()=>({getProperty:k=>testProperties.get(k)||null,setProperty:(k,v)=>testProperties.set(k,v),deleteProperty:k=>testProperties.delete(k)});
 audit=(u,act,detail)=>fixture.audits.push({actor:u.UserID,role:insActualRole_(u),action:act,detail});
 logError=()=>{};logLogin=()=>{};savePhoto=()=>fixture.photo;privateStudentPhoto=()=> 'TEST_PRIVATE_PHOTO';centralStudentPhoto=(u,p)=>p.PrivatePhotoID?fixture.photo:u.PhotoUrl||'';

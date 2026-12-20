@@ -252,6 +252,9 @@ function doPost(e) {
       requestRows=null;
       lock.releaseLock();locked=false;
     }
+    if(response.ok&&q.action==='institution'&&q.op==='guide'&&typeof response.data==='function'){
+      try{response={ok:true,data:response.data()};}catch(_){response={ok:false,error:'Guidance unavailable. Use school search instead.'};}
+    }
     ok=response.ok===true;
     if(secured){const seal=secured.seal;secured=null;return json(seal(response));}
     return json(response);
@@ -273,10 +276,11 @@ function route(q) {
   const [exp, id, sig, version, extra] = String(q.token || '').split('.');
   if(!id||!sig||!Number.isFinite(Number(exp))||Number(exp)<Date.now()||extra!==undefined||(version!==undefined&&version!=='v2'))throw Error('Session expired. Log in again.');
   let u = id==='DEVELOPER'?insDeveloper_():users().find(x => encodeURIComponent(x.UserID).replace(/\./g, '%2E') === id && x.Active === 'TRUE');
-  if (!u || u.Role === 'STUDENT' || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || extra!==undefined || (version!==undefined&&version!=='v2') || sig !== sign(exp + '.' + id+(version==='v2'?'.v2':''), u)) throw Error('Session expired. Log in again.');
+  if (!u || !staff319_(u) || !u.PasswordHash || !Number.isFinite(Number(exp)) || Number(exp) < Date.now() || extra!==undefined || (version!==undefined&&version!=='v2') || sig !== sign(exp + '.' + id+(version==='v2'?'.v2':''), u)) throw Error('Session expired. Log in again.');
   if((version==='v2'||q.deviceBound===true)&&['TEACHER','EMPLOYEE'].includes(u.Role)&&(!u.DeviceID||String(q.deviceId||'')!==String(u.DeviceID)))throw Error('Session expired. Registered device does not match.');
   u=insEffectiveActor_(u);
   const admin = () => { if (u.Role !== 'ADMIN') throw Error('Admin only'); };
+  guard319_(u,q);
   if(q.action==='admitStudent'&&q.edit!==true){requireAdmission(u);q={...q,userId:admissionIdentity_(q)};}
   insGateRoute_(u,q);
   enforceAction(u,q);
@@ -308,7 +312,7 @@ function route(q) {
     case 'studentBulk': admin(); return studentBulk(u,q);
     case 'admissionGet': admin(); return admissionGet(u,q);
     case 'admissionClasses': requireAdmission(u); return activeClasses();
-    case 'admitStudent': requireAdmission(u); return admitStudent(u,q);
+    case 'admitStudent': requireAdmission(u); if(q.edit!==true&&insRelease_().admission_call)return staffAdmission319_(u,q);return admitStudent(u,q);
     case 'saveUser': admin(); return saveUser(u, q);
     case 'perms': admin(); return permissions(u, q);
     case 'resetDevice': admin(); return resetDevice(u, q);
@@ -322,7 +326,7 @@ function login(q) {
   const key = 'fail_' + q.userId, cache = CacheService.getScriptCache(), fails = Number(cache.get(key) || 0);
   if (fails >= 5) throw Error('Too many attempts. Wait 15 minutes.');
   let u = q.userId==='DEVELOPER'?insDeveloper_():users().find(x => x.UserID === q.userId && x.Active === 'TRUE');
-  if (!u || u.Role === 'STUDENT' || !u.PasswordHash || hash(String(q.password), u.PasswordHash.split(':')[0]) !== u.PasswordHash) {
+  if (!u || !staff319_(u) || !u.PasswordHash || hash(String(q.password), u.PasswordHash.split(':')[0]) !== u.PasswordHash) {
     cache.put(key, String(fails + 1), 900);
     logLogin(q.userId, 'FAIL', 'wrong id or password');
     throw Error('Wrong ID or password');
@@ -554,18 +558,19 @@ function admitStudent(a,q,approved=null) {
 function saveUser(a, q) {
   const id=String(q.userId||'').trim(), mode=q.mode, existing=users().find(x=>x.UserID===id);
   if(!id||id.toUpperCase()==='DEVELOPER'||safe(id)!==id) throw Error('Invalid or reserved user ID');
-  if(existing&&existing.Role==='STUDENT') throw Error('Use Student Registration');
+  if(existing&&existing.Role==='SUPER_ADMIN')throw Error('Use the school owner console');
+  if(existing&&existing.Role==='STUDENT') throw Error('Use Student Admission Form');
   if(mode==='create') {
     if(existing) throw Error('User ID already registered');
-    if(!String(q.name||'').trim()||!ROLES.includes(q.role)||q.role==='STUDENT') throw Error('Name and valid staff role required');
+    if(!String(q.name||'').trim()||!['ADMIN','TEACHER','EMPLOYEE'].includes(q.role)) throw Error('Name and valid staff role required');
     if(String(q.password||'').length<8) throw Error('Password needs 8+ characters');
   } else if(mode!=='update'||!existing) throw Error('Select an existing user or register a new one');
-  if(!insIsDeveloper_(a)&&((existing?.Role==='ADMIN'&&id!==a.UserID)||q.role==='ADMIN'&&id!==a.UserID))throw Error('Only Developer can manage other administrator accounts');
+  if(!insIsDeveloper_(a)&&!super319_(a)&&((existing?.Role==='ADMIN'&&id!==a.UserID)||q.role==='ADMIN'&&id!==a.UserID))throw Error('Only Developer can manage other administrator accounts');
   const u=existing||{UserID:id,Permissions_JSON:'{}',Active:'TRUE'};
   const task=mode==='create'?'create':q.task;
   if(!['create','details','password','photo','assignment','active'].includes(task)) throw Error('Invalid update option');
   if(task==='create'||task==='details') {if(!String(q.name||'').trim())throw Error('Name required');u.FullName=String(q.name).trim();u.Email=String(q.email||'');u.Phone=String(q.phone||'');}
-  if(task==='create'||task==='assignment') {if(!ROLES.includes(q.role)||q.role==='STUDENT')throw Error('Invalid role');if(id===a.UserID&&q.role!=='ADMIN')throw Error('Cannot remove your own admin role');const cl=String(q.classes||'').split(',').map(x=>x.trim()).filter(Boolean);if(cl.some(c=>!activeClasses().includes(c)))throw Error('Choose configured classes');u.Role=q.role;u.Class_Or_Dept=cl.join(',');}
+  if(task==='create'||task==='assignment') {if(!['ADMIN','TEACHER','EMPLOYEE'].includes(q.role))throw Error('Invalid role');if(id===a.UserID&&q.role!=='ADMIN')throw Error('Cannot remove your own admin role');const cl=String(q.classes||'').split(',').map(x=>x.trim()).filter(Boolean);if(cl.some(c=>!activeClasses().includes(c)))throw Error('Choose configured classes');u.Role=q.role;u.Class_Or_Dept=cl.join(',');}
   if(task==='create'||task==='password'){if(String(q.password||'').length<8)throw Error('Password needs 8+ characters');u.PasswordHash=hash(q.password);}
   if(task==='photo'&&!q.photoData)throw Error('Choose a photograph');
   if((task==='create'||task==='photo')&&q.photoData)u.PhotoUrl=savePhoto(id,q.photoData);
@@ -575,7 +580,7 @@ function saveUser(a, q) {
 function resetDevice(a, q) {
   const u = users().find(x => x.UserID === q.userId);
   if (!u) throw Error('User not found');
-  if(u.Role==='ADMIN'&&!insIsDeveloper_(a))throw Error('Only Developer can reset administrators');
+  if(['ADMIN','SUPER_ADMIN'].includes(u.Role)&&!insIsDeveloper_(a))throw Error('Only Developer can reset administrators');
   u.DeviceID = '';
   save('Users_&_Roles', HEAD['Users_&_Roles'], u);
   audit(a, 'RESET_DEVICE', q.userId);
@@ -674,7 +679,7 @@ function importUsers(a, q) {
     const id = String(s.userid || s.studentid || s.id || '').trim(), role = String(s.role || 'EMPLOYEE').trim().toUpperCase();
     const staffDept = !['STUDENT', 'TEACHER'].includes(role), cl = String(s.classes || s.class || '').split(',').map(x => staffDept ? x.trim() : cls(x)).filter(Boolean);
     const old = all.find(x => x.UserID === id), pass = String(s.password || '');
-    if (!id || id.toUpperCase()==='DEVELOPER' || safe(id) !== id || !s.fullname || !ROLES.includes(role) || ['ADMIN','STUDENT'].includes(role) || (old && old.Role !== role) ||
+    if (!id || id.toUpperCase()==='DEVELOPER' || safe(id) !== id || !s.fullname || !['TEACHER','EMPLOYEE'].includes(role) || (old && old.Role !== role) ||
         (!staffDept && cl.some(c => !activeClasses().includes(c))) || (role === 'STUDENT' && cl.length !== 1) || (pass && pass.length < 8)) return skipped.push(id || '(no ID)');
     const u = old || { UserID: id, Role: role, Permissions_JSON: '{}' };
     Object.assign(u, { FullName: s.fullname, Class_Or_Dept: cl.join(',') || u.Class_Or_Dept, Email: s.email || s.parentemail || u.Email, Phone: s.phone || s.parentphone || u.Phone, PhotoUrl: u.PhotoUrl||'', Active: 'TRUE' });
@@ -812,14 +817,15 @@ function migrate() {
   return out.join('\n') || 'Nothing to move';
 }
 function installTriggers() {
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t=>['dailyJob','prepareYear'].includes(t.getHandlerFunction())).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailyJob').timeBased().everyDays(1).atHour(6).create();
   ScriptApp.newTrigger('prepareYear').timeBased().onMonthDay(25).atHour(2).create();
 }
 function syncLeavesJob() {
+  if(!insRelease_().attendance)return;
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
-  try { if (config().LEAVE_CALENDAR_ID) syncLeaves(); } finally { lock.releaseLock(); }
+  try { if (!planReadOnly319_()&&config().LEAVE_CALENDAR_ID) syncLeaves(); } finally { lock.releaseLock(); }
 }
 function prepareYear() {
   if (fmt('M') === '12') ['Staff', 'Students'].forEach(k => openDb(k, Number(fmt('yyyy')) + 1));
@@ -876,7 +882,7 @@ function dailyJob() {
   const lock = LockService.getScriptLock(), log = [], sys = { UserID: 'SYSTEM', Role: 'ADMIN', Permissions_JSON: '{}' };
   lock.waitLock(30000);
   try {
-    if (config().LEAVE_CALENDAR_ID) log.push(syncLeaves());
+    if (!planReadOnly319_()&&insRelease_().attendance&&config().LEAVE_CALENDAR_ID) log.push(syncLeaves());
     log.push('daily ' + backup('Daily'));
     if (fmt('u') === '7') log.push('weekly ' + backup('Weekly'));
     if (fmt('d') === '1') log.push('monthly ' + backup('Monthly'));

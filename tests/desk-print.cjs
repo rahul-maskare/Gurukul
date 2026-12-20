@@ -1,6 +1,6 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(name,'utf8');
-const source=read('js/school-public.js');
+const source=read('js/admission-form.js');
 const defs=source.slice(source.indexOf('export const family'),source.indexOf('function dobWords'));
 const print=read('js/admission-print.js').replace(/^import .*$/m,'');
 const html=vm.runInNewContext((defs+print).replace(/export /g,'')+

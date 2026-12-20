@@ -1,7 +1,7 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL,INSTALLATION_BRAND} from './config.js?v=3.13.0';
 import {applyBrand,getBrand} from './branding.js?v=3.13.0';
-import {secureRequest,warmSecureTransport} from './secure-transport.js?v=3.18.0';
+import {secureRequest,warmSecureTransport} from './secure-transport.js?v=3.19.0';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
@@ -24,7 +24,7 @@ export function hasSession(){return !!token&&!closed;}
 export function isSessionValidated(){return hasSession()&&validated;}
 export function consumeInitial(){return null;}
 export function rememberedId(){return read('gurukulUserId');}
-function clear(){validated=false;closed=true;epoch++;token='';write('token','');writeTab('gurukulTabToken','');for(const controller of active)controller.abort();}
+function clear(){validated=false;closed=true;epoch++;if(token===read('token'))write('token','');token='';writeTab('gurukulTabToken','');for(const controller of active)controller.abort();}
 export function logout(){if(closed)return;clear();location.reload();}
 const identity=t=>String(t||'').split('.')[1];
 addEventListener('storage',e=>{
