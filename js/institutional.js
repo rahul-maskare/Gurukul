@@ -1,9 +1,9 @@
-import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.19.0';
+import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.20.0';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=3.13.0';
-import {api} from './api.js?v=3.19.0';
-import {platformCall} from './web.js?v=3.19.0';
+import {api} from './api.js?v=3.20.0';
+import {platformCall} from './web.js?v=3.20.0';
 import {schoolDate} from './intelligence.js?v=3.10';
-import {matchesText} from './organization.js?v=3.19.0';
+import {matchesText} from './organization.js?v=3.20.0';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const $=id=>document.getElementById(id),N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text!==''&&text!=null){if(tr&&['h1','h2','h3','h4','button','label','th','small'].includes(tag))tr.text(e,text);else e.textContent=String(text);}if(cls)e.className=cls;return e;};
 const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(x),val=x=>x==null?'Not available':String(x);
@@ -146,7 +146,7 @@ async function brandingPanel(){
 }
 function workflowPicker(items,{describe=()=>'',onChange=()=>{},filterPublication=false}={}){
  const wrap=N('div','','workflow-picker'),search=field('Find module','search'),category=field('Category','select','',[['','All categories']]),publication=field('Publication','select','',[['','All statuses'],['published','Published'],['unpublished','Unpublished / waiting']]),groups=N('div','','workflow-groups'),count=N('p','','ins-note'),chosen=new Set(),controls=N('div','','ins-actions');let rows=items,locked=false,timer,rowRefs=new Map();
- const filtered=()=>rows.filter(r=>(!category.v()||category.v()===(r.category||'Modules'))&&(!filterPublication||!publication.v()||(publication.v()==='published')===!!r.enabled)&&matchesText(search.v(),r.name,r.category,r.id,...(r.parents||[]).map(p=>p.name)));
+ const filtered=()=>rows.filter(r=>(!category.v()||category.v()===(r.category||'Modules'))&&(!filterPublication||!publication.v()||(publication.v()==='published')===!!(r.schoolEnabled??r.enabled))&&matchesText(search.v(),r.name,r.category,r.id,...(r.parents||[]).map(p=>p.name)));
  function updateCount(){const parents=new Set(),byId=new Map(rows.map(r=>[r.id,r]));function visit(id){for(const p of byId.get(id)?.parents||[]){if(parents.has(p.id))continue;parents.add(p.id);visit(p.id);}}for(const id of chosen)visit(id);for(const [id,ref] of rowRefs){const required=parents.has(id);ref.label.classList.toggle('workflow-required',required);ref.badge.hidden=!required;}count.textContent=chosen.size+' selected · '+rows.length+' available';onChange([...chosen]);}
  function render(){const map=new Map();for(const r of filtered()){const k=r.category||'Modules';if(!map.has(k))map.set(k,[]);map.get(k).push(r);}groups.replaceChildren();rowRefs=new Map();
  for(const [name,list] of map){const d=N('details','','workflow-group');d.open=true;d.append(N('summary',name+' · '+list.length));for(const r of list){const label=N('label','','workflow-choice'),box=N('input');box.type='checkbox';box.checked=chosen.has(r.id);box.disabled=locked;box.onchange=()=>{if(box.checked)chosen.add(r.id);else chosen.delete(r.id);updateCount();};const copy=N('span');copy.append(N('b',r.name));const text=describe(r);if(text)copy.append(N('small',text));if(r.parents?.length){const missing=r.parents.filter(p=>p.enabled===false);copy.append(N('small','Main module'+(r.parents.length>1?'s':'')+': '+r.parents.map(p=>p.name).join(' → '),missing.length?'workflow-parent':''));if(missing.length)copy.append(N('small','Required before publication: '+missing.map(p=>p.name).join(', '),'workflow-parent'));}const badge=N('small','Main module required by selection','workflow-parent');badge.hidden=true;copy.append(badge);rowRefs.set(r.id,{label,badge});label.append(box,copy);d.append(label);}groups.append(d);}
@@ -159,18 +159,21 @@ function workflowPicker(items,{describe=()=>'',onChange=()=>{},filterPublication
 function planList(title,items,format,highlight=false){const box=N('div','','workflow-review');box.append(N('h4',title));if(!items.length){box.append(N('p','None'));return box;}const list=N('ul');for(const r of items)list.append(N('li',format(r),highlight?'workflow-parent':''));box.append(list);return box;}
 const moduleLevel=r=>r.level||(r.id.startsWith('exam_')||['marks','timetable'].includes(r.id)?'sub':'main');
 function publicationPanel(list){
- const card=section('Publish modules together'),note=N('p','','ins-note'),review=N('div'),controls=N('div','','ins-actions'),message=N('p','','ins-status'),level=field('Manage release','select','main',[['main','Main modules'],['sub','Submodules / examination features'],['all','All modules']]),preset=field('Selection preset','select','',[['','Choose optional preset'],['core','Essential school operations'],['exam','Complete examination workflow'],['staff','Staff and payroll services'],['analytics','Analytics and recognition'],['communication','Communication & email'],['all','All available modules']]);let busy=false,reviewVersion=0;
- let picker,publish,unpublish;const visible=()=>list.filter(r=>level.v()==='all'||moduleLevel(r)===level.v());picker=workflowPicker(visible(),{filterPublication:true,describe:r=>r.enabled&&r.schoolEnabled===false?'Registry on · limited by school policy':r.enabled?'Published':r.stored?'Saved, awaiting required main module':'Unpublished',onChange:()=>{reviewVersion++;review.replaceChildren();syncButtons();}});
+ const card=section('Publish modules together'),note=N('p','','ins-note'),review=N('div'),controls=N('div','','ins-actions'),message=N('p','','ins-status'),level=field('Manage release','select','',[['','Choose a main module'],['*','All modules'],...list.filter(x=>!x.parents.length||list.some(m=>m.parents.some(p=>p.id===x.id))).map(x=>[x.id,x.name])]);let busy=false,reviewVersion=0;
+ const visible=()=>{const id=level.v();if(!id)return [];if(id==='*')return list;
+ const family=new Set([id]);for(let n=0;n<list.length;n++){const count=family.size;for(const r of list)if(r.parents.some(x=>family.has(x.id)))family.add(r.id);if(count===family.size)break;}
+ return list.filter(x=>family.has(x.id));};
+ let picker,publish,unpublish;picker=workflowPicker(visible(),{filterPublication:true,describe:r=>r.schoolEnabled===false&&r.stored?'Restricted':r.enabled?'Published':'Unpublished',onChange:()=>{reviewVersion++;review.replaceChildren();syncButtons();}});
  function syncButtons(){const n=picker?.ids().length||0;for(const b of [publish,unpublish])if(b)b.disabled=busy||!n;}
- function summary(){note.textContent=visible().filter(r=>r.enabled).length+' of '+visible().length+' released. Choose main modules or submodules, then use the Publication filter to see released or unreleased items. Dependencies are reviewed before saving.';}
+ function summary(){note.textContent=visible().filter(r=>r.schoolEnabled??r.enabled).length+' of '+visible().length+' released. Select the items you want. Required parents are included automatically.';}
  async function preview(enabled){const ids=picker.ids();if(!ids.length)return;busy=true;syncButtons();const version=++reviewVersion;review.replaceChildren(N('p','Checking module dependencies…'));try{
   const plan=await call('releasePlan',{ids,enabled});if(version!==reviewVersion)return;
-  const box=N('div','','workflow-review');box.append(N('h3',enabled?'Review publication':'Review removal'),N('p',enabled?'School policy and testing stages still apply. Staff need individual permissions.':'These modules and their affected submodules will become unavailable. Records and user grants remain saved.'));
+  const box=N('div','','workflow-review');box.append(N('h3',enabled?'Review publication':'Review removal'),N('p',enabled?'Applies across all domains on this school database. Staff still need permission.':'These modules and their affected submodules will become unavailable. Records and user grants remain saved.'));
   box.append(planList('Selected modules',plan.selected,r=>r.name),planList(enabled?'Required main modules (included automatically)':'Dependent modules also disabled',plan.related,r=>r.name+(enabled&&r.before?' · already published':''),true),planList('Effective changes',plan.changes,r=>r.name+' · '+(r.after?'Published':'Unpublished')));
-  const apply=btn(enabled?'Confirm and publish':'Confirm and unpublish',async()=>{if(busy||version!==reviewVersion)return;busy=true;syncButtons();try{const result=await call('releaseApply',{ids,enabled,revision:plan.revision,confirm:true});list=result.catalog;picker.clear();picker.setItems(visible());summary();message.textContent=result.changed+' module states updated.';}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;syncButtons();}},enabled?'':'danger');box.append(apply);review.replaceChildren(box);
+  const apply=btn(enabled?'Confirm and publish':'Confirm and unpublish',async()=>{if(busy||version!==reviewVersion)return;busy=true;syncButtons();try{const result=await call('publishChoice',{ids,enabled,revision:plan.revision,confirm:true});list=result;picker.clear();picker.setItems(visible());summary();message.textContent='Updated for all connected domains.';}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;syncButtons();}},enabled?'':'danger');box.append(apply);review.replaceChildren(box);
  }finally{busy=false;syncButtons();}}
  // Initialized before picker callbacks are used by a human.
- publish=btn('Review publish',()=>preview(true));unpublish=btn('Review unpublish',()=>preview(false),'danger');controls.append(publish,unpublish);level.e.onchange=()=>{picker.clear();picker.setItems(visible());summary();};preset.e.onchange=()=>{const key=preset.v();if(!key)return;const ids=key==='core'?['attendance','students','admission','classes','cards','users','reports','permissions','settings','operations']:key==='exam'?list.filter(x=>x.id==='exam'||x.id.startsWith('exam_')||['marks','timetable'].includes(x.id)).map(x=>x.id):key==='staff'?['payroll','salary','resignation','performance','tasks']:key==='analytics'?['analytics','tv_display','performance']:key==='communication'?['mail']:list.map(x=>x.id);level.e.value='all';picker.setItems(visible());picker.choose(ids);preset.e.value='';summary();};card.append(note,level.l,preset.l,picker.root,controls,review,message);summary();syncButtons();return card;
+ publish=btn('Review publish',()=>preview(true));unpublish=btn('Review unpublish',()=>preview(false),'danger');controls.append(publish,unpublish);level.e.onchange=()=>{picker.clear();picker.setItems(visible());summary();};picker.root.hidden=true;level.e.addEventListener('change',()=>picker.root.hidden=!level.v());card.append(level.l,note,picker.root,controls,review,message);summary();syncButtons();return card;
 }
 function groupedOptions(select,items,empty='Choose module'){
  // Native option labels remain searchable on desktop, and readable in native mobile pickers.
@@ -277,7 +280,7 @@ async function operations(){
 }
 
 async function studioTools(){
- const {studio319}=await import('./studio.js?v=3.19.0');
+ const {studio319}=await import('./studio.js?v=3.20.0');
  return studio319({N,field,fields,btn,section,table,call,can,allowed,status,host,modal,printDoc,schoolDate,money,access,refresh:developer,uid,platformCall});
 }
 async function studio(){
@@ -292,8 +295,8 @@ async function developer(){
  let identityLoaded=false,identityLoading=false;
  setup.addEventListener('toggle',async()=>{if(!setup.open||identityLoaded||identityLoading)return;identityLoading=true;identityHost.replaceChildren(N('p','Loading institution settings…'));try{identityHost.replaceChildren(...await brandingPanel());identityLoaded=true;}catch(e){identityHost.replaceChildren(N('p',e.message),btn('Retry loading branding',()=>{setup.open=false;setTimeout(()=>{setup.open=true;},0);},'ghost'));}finally{identityLoading=false;}});
  
- const list=await call('releaseList');if(!list.some(m=>m.id==='mail')||!list.some(m=>m.id==='operations'))root.append(N('p','Backend version mismatch: Bulk Email Studio or Operations & Setup is missing. Replace the Apps Script files and deploy a new version using the same /exec URL.','ins-note'));root.append(publicationPanel(list));await (await studioTools()).controls(root,list);
- const tools=section('Administrative controls');tools.append(btn('Manage administrator & staff permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'),btn('Manage school administration',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'office'})),'ghost'));if(allowed('users'))root.append(tools);status('developer','Publication registry loaded'+(access.apiVersion?' · Backend '+access.apiVersion:''));
+ const list=await call('releaseList');if(!list.some(m=>m.id==='mail')||!list.some(m=>m.id==='operations'))root.append(N('p','Backend version mismatch: Bulk Email Studio or Operations & Setup is missing. Replace the Apps Script files and deploy a new version using the same /exec URL.','ins-note'));root.prepend(publicationPanel(list));await (await studioTools()).controls(root,list);
+ const tools=section('Administrative controls');tools.append(btn('Manage administrator & staff permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'),btn('Manage school administration',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'office'})),'ghost'));if(allowed('users'))root.append(tools);status('developer','Modules loaded'+(access.apiVersion?' · Backend '+access.apiVersion:''));
 }
 async function permissions(){
  const root=host('permissions');root.replaceChildren(N('p','Loading available accounts and modules…','ins-note'));const data=await call('grantUsers'),c=section('Individual User ID permissions');root.replaceChildren();
@@ -400,7 +403,7 @@ async function employee(){
 }
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
-async function mail(){const mod=await import('./email.js?v=3.19.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
+async function mail(){const mod=await import('./email.js?v=3.20.0');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
 function live(){
  if(!allowed('live'))throw Error('Live stream permission required');
  status('live','Opens an external website.');
@@ -457,7 +460,12 @@ async function desk(){
   filter.e.oninput=()=>{for(const b of choices)b.hidden=!matchesText(filter.v(),b.textContent);};
   for(const r of d.requests){const choice=btn(r.cls+' · '+r.name+' · '+r.number,async()=>{
    const {revision,...detail}=await call('applicationDetail',{id:r.id}),area=N('div'),feedback=N('p');
-   area.append(table(['Application','Details'],Object.entries(detail)),feedback,btn('Approve & enroll',async()=>{
+   area.append(table(['Application','Details'],Object.entries(detail)),feedback);
+   if(detail.physical&&!detail.verified)area.append(btn('Verify original documents',async()=>{
+    if(!confirm('Have you checked the original documents in person?'))return;
+    try{await call('verifyPhysical',{id:r.id,revision,confirm:true});area.closest('dialog')?.close();await desk();}catch(e){feedback.textContent=e.message;}
+   }));
+   else area.append(btn('Approve & enroll',async()=>{
     if(!confirm('Enroll this student now and assign roll and enrollment numbers?'))return;
     let result;try{result=await call('approveApplication',{id:r.id,revision,confirm:true});}catch(e){feedback.textContent=e.message;return;}
     const {school,...record}=result,rows=Object.entries(record);
@@ -475,7 +483,7 @@ async function desk(){
    }
    if(can('admission','print')&&(admin()||access.sensitiveAdmission))area.append(btn('Preview application',async()=>{
     try{
-     const data=await call('applicationPrint',{id:r.id,revision}),form=await import('./admission-form.js?v=3.19.0'),print=await import('./admission-print.js?v=3.19.0');
+     const data=await call('applicationPrint',{id:r.id,revision}),form=await import('./admission-form.js?v=3.20.0'),print=await import('./admission-print.js?v=3.20.0');
      form.preview(form.sheet('Admission form'),print.admissionHTML({...data.school,logoUrl:data.school.logoUrl||logoFor()},data.meta,data.student,''));
     }catch(e){feedback.textContent=e.message;}
    },'ghost'));
@@ -524,6 +532,10 @@ const routes={studio,desk,live,analytics,developer,permissions,employee,mail,ope
 async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;status(tab,'Loading…');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
  const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;badge319();if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
+ if(typeof location!=='undefined'&&document.body.hasAttribute('data-staff321')){
+  document.getElementById('websiteManager320')?.remove();
+  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';document.getElementById('pending319')?.after(link);}
+ }
  const report=$('insReportLinks');report.replaceChildren();
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));

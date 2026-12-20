@@ -72,7 +72,7 @@ function application(d,n,o,request){
    data.photo=await photoData(photo.files[0]);
    const receipt=await request('apply',data);
    delete d.dataset.dirty;f.remove();d.append(node('h3','Application received · '+receipt.applicationNo),node('p','Awaiting school review. Print a copy before closing this window.'));
-   const show=async()=>{const mod=await import('./admission-print.js?v=3.19.0');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
+   const show=async()=>{const mod=await import('./admission-print.js?v=3.20.0');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
    const open=button('Prepare admission form',async()=>{await show();open.remove();});d.append(open);open.click();
   }finally{f.inert=false;delete d.dataset.saving;}
  });f.onsubmit=e=>{e.preventDefault();save.click();};f.append(save);d.append(f);

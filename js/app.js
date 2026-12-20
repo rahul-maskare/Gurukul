@@ -1,17 +1,17 @@
 import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
-import {createReportView,reportPhoto} from './report-view.js?v=3.19.0';
-import {recordChoices,matchesText} from './organization.js?v=3.19.0';
+import {createReportView,reportPhoto} from './report-view.js?v=3.20.0';
+import {recordChoices,matchesText} from './organization.js?v=3.20.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.19.0';
+import './student-id-print.js?v=3.20.0';
 import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.19.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.19.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.19.0';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.20.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.20.0';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.20.0';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.19.0';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.20.0';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.19.0';
+import './promotion.js?v=3.20.0';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -470,7 +470,7 @@ $('admissionTile').addEventListener('click',async e=>{
  e.preventDefault();e.stopImmediatePropagation();
  const b=$('admissionTile');if(b.disabled)return;b.disabled=true;
  try{
-  const [ui,o]=await Promise.all([import('./admission-form.js?v=3.19.0'),api('institution',{op:'staffOptions'},{fresh:true})]);
+  const [ui,o]=await Promise.all([import('./admission-form.js?v=3.20.0'),api('institution',{op:'staffOptions'},{fresh:true})]);
   if(!o.choices.length)throw Error('No eligible class. Check the class assignment.');
   const d=ui.sheet('Student Admission Form');
   ui.application(d,{id:'staff'},o,async(_,data)=>{

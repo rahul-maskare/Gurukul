@@ -1,8 +1,8 @@
-import {secureRequest} from './secure-transport.js?v=3.19.0';
+import {secureRequest} from './secure-transport.js?v=3.20.0';
 import {API_URL} from './config.js?v=3.13.0';
 import {logoFor} from './branding.js?v=3.13.0';
 const landing=document.getElementById('landing'),board=document.getElementById('bulletins');
-import {node,button,sheet,input,preview,application} from './admission-form.js?v=3.19.0';
+import {node,button,sheet,input,preview,application} from './admission-form.js?v=3.20.0';
 async function request(op,data={}){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),45000);
  try{
@@ -21,7 +21,7 @@ function result(d,n,o){
   if(!f.reportValidity())return;
   view.replaceChildren();const key=exam.value,identity=sid.value,birth=dob.value;
   const r=await request('result',{id:n.id,key,samagra:identity,dob:birth});
-  const print=await import('./academic-exam-print.js?v=3.19.0');
+  const print=await import('./academic-exam-print.js?v=3.20.0');
   const html=r.templateRows?await print.templateHTML(r):print.marksheetHTML(r);
   if(key===exam.value&&identity===sid.value&&birth===dob.value)preview(view,html);
  });f.append(go);d.append(f,view);

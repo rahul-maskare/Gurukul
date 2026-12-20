@@ -12,10 +12,6 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   c.append(N('p',d.school+' · '+d.version+' · Policy '+p.version+' · '+d.effective.length+' effective releases'),N('p',d.support?'Time-limited school support active':'Student records closed to Developer'),N('p',d.metrics.samples?'Recent server search · median '+d.metrics.median+' ms · p95 '+d.metrics.p95+' ms':'No recent search samples'));
   const core=field('Limit school to attendance, students and essential administration','checkbox',p.core),pause=field('Pause school access','checkbox',p.pause),plan=field('Plan','select',p.plan,options(['Lifetime','Trial','Monthly','Annual','Custom'])),expiry=field('Last writable day','date',p.expires),supervisor=field('Super administrator','select',p.supervisor,[['','None'],...d.accounts.filter(x=>x.role==='ADMIN').map(x=>[x.id,x.name+' · '+x.id])]),limit=field('AI guidance calls per day','number',p.limit);
   fields(c,[core,pause,plan,expiry,supervisor,limit]);plan.e.onchange=()=>expiry.l.hidden=plan.v()==='Lifetime';plan.e.onchange();
-  const module=field('Module stage override','select','',[['','Keep existing stages'],...list.map(x=>[x.id,x.name+' · '+(p.stages[x.id]?.state||'Registry')])]),state=field('Stage','select','Draft',options(['Draft','Testing','Beta','Published','Maintenance','Suspended','Unpublished'])),testers=field('Named testers','select','',d.accounts.map(x=>[x.id,x.name+' · '+x.id]));
-  testers.e.multiple=true;fields(c,[module,state,testers]);c.append(N('p','Stage filters can narrow registry publication. Beta and testing also require a user grant. Review the registry before opening the wider school.'));
-  state.e.onchange=()=>{testers.l.hidden=!module.v()||!['Beta','Testing'].includes(state.v());};
-  module.e.onchange=()=>{const stage=p.stages[module.v()];state.l.hidden=!module.v();state.e.value=stage?.state||'Draft';for(const o of testers.e.options)o.selected=!!stage?.users.includes(o.value);state.e.onchange();};module.e.onchange();
   const preview=N('div');
   async function planChange(body){
    const result=await call('policyPlan',body);
@@ -25,16 +21,21 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
    }));
   }
   c.oninput=()=>preview.replaceChildren();
-  c.append(btn('Preview policy',()=>planChange({core:core.v(),pause:pause.v(),plan:plan.v(),supervisor:supervisor.v(),limit:limit.v(),expires:expiry.v(),module:module.v(),state:state.v(),testers:[...testers.e.selectedOptions].map(o=>o.value)})));
+  c.append(btn('Preview policy',()=>planChange({core:core.v(),pause:pause.v(),plan:plan.v(),supervisor:supervisor.v(),limit:limit.v(),expires:expiry.v(),module:'',state:'Draft',testers:[]})));
   if(d.history.length){const previous=field('Restore saved policy','select',d.history[0].id,d.history.map(x=>[x.id,'Version '+x.version+' · '+x.date]));c.append(previous.l,btn('Preview restore',()=>planChange({rollback:previous.v()}),'ghost'));}
-  c.append(preview);root.prepend(c);
+  c.append(preview);const advanced=N('details');advanced.append(N('summary','Plan, access pause & AI limits'),c);root.append(advanced);
  }
  function terminal(root){
   const c=section('Gurukul Intelligence'),text=field('Search or ask · खोजें','search'),month=field('Report month','month',now()),lang=field('Language','select','en',[['en','English'],['hi','हिन्दी']]),out=N('div'),hint=N('p'),context=N('p');
   out.setAttribute('aria-live','polite');text.e.autocomplete='off';fields(c,[text,month,lang]);c.append(context,hint);
-  let selected='',cls='',timer,ticket=0,recognition=null,speak=false;
-  function stop(){recognition?.abort();recognition=null;globalThis.speechSynthesis?.cancel();}
-  function reset(){stop();clearTimeout(timer);ticket++;selected='';cls='';context.textContent='';text.e.value='';out.replaceChildren();hint.textContent='';}
+  let listen,selected='',cls='',timer,ticket=0,recognition=null,speak=false,live=false;
+  const log=N('div'),history=N('details');history.append(N('summary','Earlier questions'),log);c.append(history);
+  function remember(question,answer){log.append(N('strong',question),N('p',answer));while(log.childElementCount>16)log.firstChild.remove();}
+  function listenAgain(){if(live&&!document.hidden&&c.isConnected&&!controller.signal.aborted)setTimeout(()=>{if(live&&!recognition&&c.isConnected)listen();},350);}
+  function say(answer,hi){if(!speak||!globalThis.SpeechSynthesisUtterance){listenAgain();return;}const msg=new SpeechSynthesisUtterance(answer);msg.lang=hi?'hi-IN':'en-IN';msg.onend=listenAgain;msg.onerror=()=>live=false;speechSynthesis.speak(msg);}
+
+  function stop(){live=false;const old=recognition;recognition=null;old?.abort();globalThis.speechSynthesis?.cancel();}
+  function reset(){stop();log.replaceChildren();clearTimeout(timer);ticket++;selected='';cls='';context.textContent='';text.e.value='';out.replaceChildren();hint.textContent='';}
   const controller=new AbortController();
   const dispose=()=>{reset();controller.abort();};
   addEventListener('sectionchange',e=>{if(e.detail!=='studio')dispose();},{signal:controller.signal});
@@ -43,7 +44,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   c.dataset.terminal='';c.addEventListener('dispose',dispose);
   async function ask(mode='',id='',offset=0,voice=false){
    clearTimeout(timer);const seq=++ticket,v=text.v().trim();
-   const follow=/^(?:generate |show )?(?:their |his |her )?(?:monthly )?(?:report|attendance report|रिपोर्ट)[?.!]?$/i.test(v)||/^(?:(?:show |their |his |her |my )*(?:attendance|photo|report|फोटो|उपस्थिति|हाजिरी)[?.!]?)$/i.test(v)||/their photo|उसकी फोटो/i.test(v);
+   const follow=/^(?:(?:what is|tell me|show|give me|his|her|their|उसका|उसकी) )*(?:samagra|samgra|samagr|roll|details|information|profile|जानकारी|समग्र)(?: id| number| आईडी)?[?.!]?$/i.test(v)||/^(?:generate |show )?(?:their |his |her )?(?:monthly )?(?:report|attendance report|रिपोर्ट)[?.!]?$/i.test(v)||/^(?:(?:show |their |his |her |my )*(?:attendance|photo|report|फोटो|उपस्थिति|हाजिरी)[?.!]?)$/i.test(v)||/their photo|उसकी फोटो/i.test(v);
    const low=/lowest|सबसे कम|sabse kam/i.test(v);
    const request={text:v,lang:lang.v(),month:month.v(),id:id||(follow?selected:''),cls:low?cls:'',offset,mode:mode||(/report|रिपोर्ट/i.test(v)?'attendance':''),voice};
    if(!v&&!id)return reset();
@@ -64,24 +65,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
      const choose=m=>{text.e.value=r.id;return ask(m,r.id);};
      row.append(btn(r.name+' · '+r.id+' · '+(r.cls||r.role)+(r.roll?' · Roll '+r.roll:'')+(r.percent!=null?' · '+r.percent+'%':''),()=>choose('profile'),'ghost'));
      if(r.report&&allowed('attendance')&&allowed('reports'))row.append(btn(d.hi?'उपस्थिति':'Attendance',()=>choose('attendance'),'ghost'));
-     if(r.role==='STUDENT'&&allowed('students'))row.append(btn('Student record',()=>dispatchEvent(new CustomEvent('liquidrecordopen',{detail:{kind:'student',id:r.id}})),'ghost'));
      if(allowed('portraits'))row.append(btn(d.hi?'फोटो':'Photo',()=>choose('photo'),'ghost'));
-     if(r.role==='STUDENT'&&can('terminal','create')&&can('services','create')){
-      row.append(btn('Plan follow-up',()=>{
-       const area=section('Support plan · '+r.name),title=field('Action to take'),due=field('Due date','date',schoolDate()),review=N('div'),ref=crypto.randomUUID();
-       fields(area,[title,due]);area.oninput=()=>review.replaceChildren();
-       area.append(btn('Preview',async()=>{
-        const data={student:r.id,title:title.v(),due:due.v(),ref};
-        try{
-         const p=await call('followPlan',data);
-         if(title.v()!==data.title||due.v()!==data.due)return;
-         review.replaceChildren(N('p',[p.name,p.cls,p.student,p.title,p.due,'Assigned to '+p.owner].join(' · ')),btn('Confirm support plan',async()=>{
-          try{const receipt=await call('followConfirm',{...data,expires:p.expires,ticket:p.ticket,confirm:true});area.replaceChildren(N('p',receipt.status+' · '+receipt.ref));}catch(e){review.replaceChildren(N('p',e.message));}
-         }));
-        }catch(e){review.replaceChildren(N('p',e.message));}
-       }),review);modal('Review follow-up',area);
-      },'ghost'));
-     }
      out.append(row);
     }
     if(d.more)out.append(btn('Next results',()=>ask(mode,id,offset+30)));
@@ -97,8 +81,10 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
      if(d.summary.percent!==null){bar.value=d.summary.percent;out.append(bar,N('strong',d.summary.percent+'%'));}
      out.append(table(['Day','Status','In','Out'],d.summary.days.map(x=>[x.date,x.status||'Unmarked',x.in,x.out])));
     }
-    if(speak&&globalThis.SpeechSynthesisUtterance){const msg=new SpeechSynthesisUtterance(d.hi?d.items.length+' रिकॉर्ड मिले':d.items.length+' matching records');msg.lang=d.hi?'hi-IN':'en-IN';speechSynthesis.speak(msg);}
-   }catch(e){if(seq===ticket)hint.textContent=e.message;}
+    if(d.profile)out.prepend(table(['Student','Details'],Object.entries(d.profile).filter(([,v])=>v!=='')));
+    const answer=d.items.length===1?[d.items[0].name,d.items[0].cls,d.profile?.roll?(d.hi?'अनुक्रमांक ':'Roll ')+d.profile.roll:'',d.summary?.percent!=null?d.summary.percent+'%':'',d.photo?(d.hi?'फोटो उपलब्ध है':'Photo shown'):''].filter(Boolean).join(' · '):d.tasks?d.tasks.length+' tasks':d.pay?'Salary available on screen':d.hi?d.items.length+' रिकॉर्ड मिले':d.items.length+' matching records';
+    out.prepend(N('p',answer));remember(v,answer);if(!voice||live||speak)say(answer,d.hi);
+   }catch(e){if(seq===ticket){hint.textContent=e.message;live=false;}}
   }
   text.e.oninput=()=>{clearTimeout(timer);ticket++;out.replaceChildren();if(!text.v().trim())return reset();if(text.v().trim().length<2){hint.textContent='';return;}timer=setTimeout(()=>ask(),420);};
   text.e.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ask();}};
@@ -110,12 +96,15 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   const Speech=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
   if(Speech&&allowed('speech')){
    c.append(N('p','Optional speech uses the device or browser recognition service. Avoid speaking private identifiers.'));
-   c.append(btn('Speak',()=>{
-    stop();const r=recognition=new Speech();r.lang=lang.v()==='hi'?'hi-IN':'en-IN';r.interimResults=true;r.continuous=false;
-    r.onresult=e=>{if(recognition!==r)return;const v=e.results[e.resultIndex];text.e.value=v[0].transcript;if(v.isFinal)ask('','',0,true);};
-    r.onerror=()=>{if(recognition===r)hint.textContent='Speech unavailable. Type instead.';};r.onend=()=>{if(recognition===r)recognition=null;};r.start();hint.textContent='Listening…';
-   }),btn('Stop microphone & sound',stop,'ghost'));
-   if(globalThis.speechSynthesis){const toggle=field('Speak result count','checkbox');toggle.e.onchange=()=>{speak=toggle.v();if(!speak)stop();};c.append(toggle.l);}
+   function begin(){const r=recognition=new Speech();r.lang=lang.v()==='hi'?'hi-IN':'en-IN';r.interimResults=true;r.continuous=false;
+    let heard=false;
+    r.onresult=e=>{if(recognition!==r)return;const v=e.results[e.resultIndex];text.e.value=v[0].transcript;if(v.isFinal&&!heard){heard=true;ask('','',0,true);}};
+    r.onerror=()=>{if(recognition===r){live=false;hint.textContent='Speech unavailable. Type instead.';}};
+    r.onend=()=>{if(recognition===r){recognition=null;if(!heard)live=false;}};r.start();hint.textContent='Listening…';
+   }
+   listen=begin;
+   c.append(btn('Speak',()=>{stop();begin();}),btn('Live voice',()=>{stop();live=true;speak=true;begin();}),btn('Stop microphone & sound',()=>{stop();speak=false;},'ghost'));
+   if(globalThis.speechSynthesis){const toggle=field('Speak answers','checkbox');toggle.e.onchange=()=>{speak=toggle.v();if(!speak)stop();};c.append(toggle.l);}
   }
   c.append(out);root.append(c);text.e.focus();
   if(allowed('sheet_lookup')&&allowed('students')){
@@ -144,9 +133,37 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
    };
    root.append(sheet);controller.signal.addEventListener('abort',()=>{file.e.value='';panel.replaceChildren();});
   }
-  if(can('assistant','create')){
-   const box=section('Optional AI checklist'),topic=field('Generic topic','select','Attendance',options(['Attendance','Admissions','Fees','Student records','Teaching plans'])),answer=N('p');
-   box.append(topic.l,btn('Prepare checklist',async()=>{if(!confirm('Send only this fixed topic and language to the configured AI service?'))return;answer.textContent='Preparing…';try{answer.textContent=(await call('guide',{topic:topic.v(),lang:lang.v(),confirm:true})).text;}catch(e){answer.textContent=e.message;}}),N('p','General guidance. Verify with school policy.'),answer);root.append(box);
+  if(allowed('assistant')||allowed('ocr')){
+   const box=section('AI chat & image reading'),answer=N('p'),question=field('General question · सामान्य प्रश्न','textarea'),scan=field('Read image','file'),thread=[];
+   box.append(N('p','Use School search above for private records. Only send non-confidential questions or images to the external AI. It cannot access or change school data.'));
+   async function send(mode){
+    stop();const prompt=question.v().trim(),imageMode=mode==='ocr';
+    if(imageMode?!scan.e.files?.length:!prompt)return;
+    if(!confirm(imageMode?'Send this image to the AI provider for transcription?':'Send this question and recent general chat to the AI provider?'))return;
+    const seq=++ticket;answer.textContent='Working…';
+    try{
+     const body={mode,confirm:true,lang:lang.v()};
+     if(imageMode){
+      const f=scan.e.files[0];if(f.size>10000000)throw Error('Choose a smaller picture');
+      const bmp=await createImageBitmap(f),canvas=N('canvas'),scale=Math.min(1,1250/Math.max(bmp.width,bmp.height));canvas.width=bmp.width*scale;canvas.height=bmp.height*scale;canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();body.image=canvas.toDataURL('image/jpeg',.72);
+     }else body.question=[...thread.slice(-2),prompt].join('\n').slice(-1200);
+     const result=await call('guide',body);if(seq!==ticket||!box.isConnected)return;
+     answer.textContent=result.text;
+     if(imageMode){scan.e.value='';text.e.value=result.text.slice(0,140);hint.textContent='Review the text before searching.';}
+     else{thread.push(prompt,result.text);thread.splice(0,Math.max(0,thread.length-4));remember(prompt,result.text);question.e.value='';say(result.text,lang.v()==='hi');}
+    }catch(e){answer.textContent=e.message;}
+   }
+   if(allowed('assistant')){
+    box.append(question.l,btn('Ask AI',()=>send('chat')));
+    if(allowed('speech')&&Speech)box.append(btn('Dictate AI question',()=>{
+     stop();const r=recognition=new Speech();r.lang=lang.v()==='hi'?'hi-IN':'en-IN';
+     r.onresult=e=>{if(recognition===r)question.e.value=e.results[0][0].transcript;};
+     r.onerror=()=>answer.textContent='Speech unavailable. Type instead.';
+     r.onend=()=>{if(recognition===r)recognition=null;};r.start();
+    },'ghost'));
+   }
+   if(allowed('ocr')){scan.e.accept='image/jpeg,image/png,image/webp';box.append(scan.l,btn('Read text',()=>send('ocr')));}
+   box.append(answer,btn('Clear conversation',()=>{reset();thread.length=0;question.e.value=scan.e.value=answer.textContent='';},'ghost'));root.append(box);
   }
   return dispose;
  }
@@ -232,7 +249,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   }
  }
  async function mount(root){
-  const available=Object.entries(labels).filter(([id])=>allowed(id)&&!['assistant','speech','portraits','sheet_lookup'].includes(id));
+  const available=Object.entries(labels).sort(([a],[b])=>Number(b==='terminal')-Number(a==='terminal')).filter(([id])=>allowed(id)&&!['ocr','assistant','speech','portraits','sheet_lookup'].includes(id));
   if(!available.length)return;
   const pick=field('Choose a service','select',available[0][0],available),body=N('div');let dispose;
   root.append(pick.l,body);

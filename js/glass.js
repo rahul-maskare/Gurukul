@@ -1,4 +1,4 @@
-import {requestHealth,isBusy} from './api.js?v=3.19.0';
+import {requestHealth,isBusy} from './api.js?v=3.20.0';
 import {installNavigationGesture} from './navigation-gesture.js?v=3.11.3';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
