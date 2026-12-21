@@ -490,6 +490,7 @@ async function desk(){
    else area.append(btn('Approve & enroll',async()=>{
     if(!confirm('Enroll this student now and assign roll and enrollment numbers?'))return;
     let result;try{result=await call('approveApplication',{id:r.id,revision,confirm:true});}catch(e){feedback.textContent=e.message;return;}
+    if(result.recommended){area.textContent="Recommended · awaiting administrator approval";await desk();return;}
     const {school,...record}=result,rows=Object.entries(record);
     area.replaceChildren(N('h3','Enrolled · Admission card'),table(['Field','Details'],rows),btn('Print admission card',()=>printDoc('Admission card',school,rows)));
     window.dispatchEvent(new CustomEvent('admissionapproved'));await desk();
@@ -556,9 +557,15 @@ addEventListener('institutionaccess',e=>{
  const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;badge319();if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
  if(typeof location!=='undefined'&&document.body.hasAttribute('data-staff321')){
   document.getElementById('websiteManager320')?.remove();
-  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';document.getElementById('pending319')?.after(link);}
+  document.getElementById('waCenter')?.remove()
+  if(allowed('communication')){
+   const link=btn('Communication Center',()=>import('./communication.js?v=3.21').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
+   link.id='waCenter';document.getElementById('pending319')?.after(link)
+  }
+  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=3.21').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';document.getElementById('pending319')?.after(link);}
  }
  const report=$('insReportLinks');report.replaceChildren();
+ if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=3.21').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));

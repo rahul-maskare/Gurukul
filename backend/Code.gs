@@ -225,6 +225,7 @@ function doPost(e) {
     if(typeof raw!=='string'||raw.length>2800000)throw Error('Invalid request');
     const envelope=JSON.parse(raw);
     if(!envelope||typeof envelope!=='object'||Array.isArray(envelope)||typeof envelope.action!=='string')throw Error('Invalid request');
+    if(envelope.action==='waGateway')return waEndpoint_(envelope);
     if(envelope.action==='secureKey')return json_(gurukulPublicKey_());
     // Authenticate/decrypt outside the database lock. Do NOT seal a response before
     // winning the replay reservation: two responses under the same GCM nonce are unsafe.
@@ -681,6 +682,7 @@ function mark_(u, q) {
     const alert = m.status === 'Absent' && old.Status !== 'Absent' && s.Email;
     save_(tab, STUDENT, { _row: old._row, Date: date, Day: fmt_('EEEE'), Class: old.Class || q.cls, StudentID: m.id, StudentName: '', Status: m.status, MarkedBy_Teacher: u.UserID, Remarks: m.remarks });
     saved++;
+    if(m.status==='Absent'&&old.Status!=='Absent')waSafe_(()=>waAttendance_(s,date));
     if (alert) try { MailApp.sendEmail(s.Email, 'Absence: ' + s.FullName, s.FullName + ' was marked absent on ' + fmt_('dd-MM-yyyy') + '.'); } catch (e) { failed++; }
   });
   audit_(u, 'ROLL_CALL', q.cls + ' ' + saved+' '+attendanceAudit_(proof));

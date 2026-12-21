@@ -1,0 +1,12 @@
+dialog.wa{width:min(960px,96vw);max-width:100vw;height:92dvh;max-height:96dvh;padding:0 16px 32px;border:0;border-radius:24px;margin:auto;overflow:auto;background:var(--bg,#f3f6f5);color:var(--text,#163b32);overscroll-behavior:contain}
+.wa *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.wa header{display:flex;align-items:center;flex-wrap:wrap;gap:6px;position:sticky;top:0;z-index:3;padding:12px 0;background:inherit}
+.wa header select{flex:1 1 180px;width:auto}
+.wa article{border:1px solid #839b943b;border-radius:18px;padding:14px;margin:10px 0;background:color-mix(in srgb,currentColor 4%,transparent)}
+.wa .bubble,.wa .incoming{white-space:pre-wrap;padding:14px;border-radius:18px;background:#22aa701e;margin-left:6%}
+.wa .incoming{margin:8px 6% 8px 0;background:#8881}
+.wa label{display:block;margin:10px 0}.wa :is(input:not([type=checkbox]),textarea,select){display:block;max-width:100%;width:100%;padding:10px;min-height:44px;font:inherit}
+.wa textarea{min-height:180px}.wa button{min-height:44px;margin:3px;padding:8px 14px;max-width:100%;white-space:normal}
+.wa progress{width:100%;accent-color:#168957}.wa [role=status]{font-weight:bold}.wa article p{white-space:pre-wrap}
+@media(min-width:740px){.wa .split{display:grid;grid-template-columns:32% 1fr;gap:16px}.wa .split>div{overflow:auto;max-height:72dvh}}
+@media(max-width:580px){dialog.wa{margin:auto 0 0;width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}.wa header strong{width:100%}}

@@ -46,13 +46,13 @@ for(const slot of document.querySelectorAll('[data-slot=admissions]')){
   if(apply.disabled)return
   apply.disabled=true
   try{
-   const {sheet,application}=await import('./admission-form.js?v=3.20.4')
+   const {sheet,application}=await import('./admission-form.js?v=3.21')
    const d=sheet(L.apply)
    d.classList.add('apply324')
    d.append(el('p',L.checklist))
-   application(d,{id:'website'},{choices:settings.choices,session:settings.session,date:site.today,schoolInfo:site.schoolInfo,fields:settings.fields,consent:L.consent,locale:document.documentElement.lang},async(_,payload)=>{
+   application(d,{id:'website'},{wa:site.wa,waNumber:site.waNumber,choices:settings.choices,session:settings.session,date:site.today,schoolInfo:site.schoolInfo,fields:settings.fields,consent:L.consent,locale:document.documentElement.lang},async(_,payload)=>{
     const s=payload.student
-    return sendRequest('apply',{details:s,data:{revision:settings.revision,request:payload.request,cls:payload.cls,session:payload.session,consent:payload.consent,photo:payload.photo,student:{name:s.name,fatherName:s.fatherName,motherName:s.motherName,dob:s.dob,mobile:s.mobile,childId:s.childId,villageCity:s.currentAddress.villageCity,schoolName:s.previousExam.schoolName}}})
+    return sendRequest('apply',{waConsent:payload.waConsent,waLang:document.documentElement.lang,details:s,data:{revision:settings.revision,request:payload.request,cls:payload.cls,session:payload.session,consent:payload.consent,photo:payload.photo,student:{name:s.name,fatherName:s.fatherName,motherName:s.motherName,dob:s.dob,mobile:s.mobile,childId:s.childId,villageCity:s.currentAddress.villageCity,schoolName:s.previousExam.schoolName}}})
    })
   }catch{show(el('p',L.retry))}finally{apply.disabled=false}
  }

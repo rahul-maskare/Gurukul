@@ -4,15 +4,25 @@ const site=document.getElementById('publicSite')
 const retry=document.getElementById('retrySite')
 const lang=new URLSearchParams(location.search).get('lang')==='hi'?'hi':'en'
 let loaded=false, loading=false, lastFocus
-const schoolDefault=document.getElementById('welcomeName').textContent
 const identityKey='school.home.'+location.pathname+'.'+lang
-function badge(name,logo,motto='',tagline=''){
- document.getElementById('welcomeMotto').textContent=motto
- document.getElementById('welcomeTagline').textContent=tagline
- if(name)document.getElementById('welcomeName').textContent=name
- if(logo&&/^data:image\/png;base64,/.test(logo))document.getElementById('welcomeLogo').src=logo
+const icon=document.getElementById('schoolIcon')
+const pngSrc=s=>typeof s==='string'&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(s)?s:''
+const opening=document.getElementById('home325')
+document.documentElement.lang=lang
+if(lang==='hi')for(const el of opening.querySelectorAll('[data-hi325]'))el.textContent=el.dataset.hi325
+opening.querySelector('[data-command=toggleLanguage]').onclick=()=>{
+ location.search='?lang='+(lang==='en'?'hi':'en')
 }
-try{const cached=JSON.parse(localStorage.getItem(identityKey));if(cached)badge(cached.name,cached.logo,cached.motto,cached.tagline)}catch{}
+try{
+ const cached=JSON.parse(localStorage.getItem(identityKey))
+ if(cached?.name)for(const el of opening.querySelectorAll('[data-id=headerSchoolName],[data-id=heroTitle]'))el.textContent=cached.name
+ if(pngSrc(cached?.logo)){
+  icon.href=cached.logo
+  for(const el of opening.querySelectorAll('img'))el.src=cached.logo
+ }
+ if(cached?.tagline)opening.querySelector('[data-i18n=headerSub]').textContent=cached.tagline
+ if(cached?.motto)opening.querySelector('#hero [data-field=f0]').textContent=cached.motto
+}catch{}
 function fitStaff(){
  if(!portal.open||!window.visualViewport)return
  portal.style.height=visualViewport.height+'px'
@@ -68,13 +78,13 @@ async function start(){
  const msg=document.getElementById('message')
  msg.textContent=''
  try{
-  const [{render},{hydrate},data]=await Promise.all([
-   import('./render.js'),import('./hydrate.js?v=3.20.4'),
-   import('./connection.js').then(m=>m.request('config'))
+  const config=import('./connection.js').then(m=>m.request('config'))
+  const [{render,media,safe},{hydrate},data]=await Promise.all([
+   import('./home.js?v=3.20.5'),import('./hydrate.js?v=3.21'),config
   ])
   if(!data){
    try{localStorage.removeItem(identityKey)}catch{}
-   badge(schoolDefault,'');document.getElementById('welcomeLogo').src='assets/logo.webp'
+   opening.querySelector('#hero').hidden=true
    msg.textContent=lang==='hi'?'विद्यालय की वेबसाइट प्रकाशित नहीं है।':'The school website is not published.'
    retry.hidden=false
    return
@@ -84,21 +94,23 @@ async function start(){
    data.doc.sections=data.doc.sections.filter(s=>s.kind!=='admissions')
    data.feed=data.feed.filter(n=>n.kind!=='admission_call')
   }
-  const model=new DOMParser().parseFromString(render(data,lang),'text/html')
+  const model=render(data,lang)
   const main=model.querySelector('main'),settings=model.querySelector('#settings'),viewer=model.querySelector('#viewer')
   if(!main||!settings||!viewer)throw Error()
-  const school=data.schoolInfo||{},logo=school.logoUrl||''
+  const school=data.schoolInfo||{},logo=pngSrc(school.logoUrl)||media(school.logoUrl,true)||media(data.doc.brand.logoUrl,true)||'assets/logo.webp'
   const name=data.doc.brand.schoolName[lang]||school.name
   const hero=data.doc.sections.find(s=>s.kind==='hero'&&s.enabled)
   const motto=hero?.fields?.find(x=>x.id==='f0')?.value?.[lang]||''
   const tagline=data.doc.brand.tagline?.[lang]||''
   try{localStorage.setItem(identityKey,JSON.stringify({name,logo,motto,tagline}))}catch{}
-  if(/^data:image\/png;base64,/.test(logo)||!data.doc.brand.logoUrl){
-   for(const box of main.querySelectorAll('[data-id=headerLogoBox],[data-id=heroEmblemBox]')){
-    const img=document.createElement('img')
-    img.src=logo||'assets/logo.webp';img.alt=name;img.className='w-full h-full object-contain'
-    box.replaceChildren(img)
-   }
+  model.head.querySelector('link[rel=icon]')?.remove()
+  icon.href=safe(data.doc.brand.faviconUrl)||logo
+  for(const box of main.querySelectorAll('[data-id=headerLogoBox],[data-id=heroEmblemBox]')){
+   const img=document.createElement('img')
+   img.alt=name;img.className='w-full h-full object-contain'
+   img.addEventListener('error',()=>{img.src='assets/logo.webp'},{once:true})
+   img.src=logo
+   box.replaceChildren(img)
   }
   const admission=main.querySelector('[data-kind=admissions]')
   for(const link of main.querySelectorAll('a[href="#admissions"]')){
@@ -120,9 +132,11 @@ async function start(){
   for(const el of model.head.querySelectorAll('style,meta[name=description],meta[property],link[rel=icon],script[type="application/ld+json"]'))document.head.append(el)
   document.body.className=model.body.className
   const fallback=site.firstElementChild
+  const focusLogin=site.contains(document.activeElement)&&document.activeElement.closest('[data-command=openLoginModal]')
   site.replaceChildren(main,viewer,settings)
   try{hydrate(false,data)}catch(err){site.replaceChildren(fallback);throw err}
   loaded=true
+  if(focusLogin)main.querySelector('[data-command=openLoginModal]')?.focus({preventScroll:true})
   if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
  }catch{
   msg.textContent=lang==='hi'?'वेबसाइट लोड नहीं हुई। पुनः प्रयास करें या कर्मचारी प्रवेश चुनें।':'Could not load school information. Retry or use staff login.'

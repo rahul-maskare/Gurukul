@@ -20,7 +20,8 @@ for(const user of [admin,teacher,employee]){
 run("testProperties.set('GURUKUL_DEVELOPER_HASH',hash('FixtureDeveloperSecret2026','dead1234'))");
 const dev=ok(call({action:'login',userId:'DEVELOPER',password:'FixtureDeveloperSecret2026',sessionOnly:true}));
 assert.equal(dev.accountRole,'DEVELOPER');assert.equal(dev.role,'ADMIN');
-assert.ok(dev.perms.institution.developer);assert.ok(Object.values(dev.perms.institution.modules).every(Boolean));
+assert.ok(dev.perms.institution.developer);const verifyUnpublished=m=>{for(const [id,enabled] of Object.entries(m))assert.equal(enabled,!(id==='communication'||id.startsWith('wa_')),id)}
+verifyUnpublished(dev.perms.institution.modules);
 assert.ok(Object.values(dev.perms.institution.released).every(v=>v===false));
 assert.ok(Number(dev.token.split('.')[0])-Date.now()<=2*3600000);
 const modules=ok(ins(dev,'releaseList'));assert.ok(modules.length>=35);assert.ok(modules.every(r=>!r.enabled&&!r.stored));
@@ -67,10 +68,10 @@ deny(req(a2,'exam',{op:'sessionSave',name:'2027-28',start:'2027-04-01',end:'2028
 deny(ins(admin,'releaseSave',{module:'attendance',enabled:false,confirm:true}));
 deny(ins(dev,'releaseBulk',{enabled:true,confirm:false}));
 ok(ins(dev,'releaseBulk',{enabled:true,confirm:true}));
-assert.ok(Object.values(ok(ins(admin,'access')).modules).every(Boolean));
+for(const [key,enabled] of Object.entries(ok(ins(admin,'access')).modules))assert.equal(enabled,!['wa_gateway','wa_settings','wa_permissions'].includes(key),key)
 ok(ins(dev,'releaseBulk',{enabled:false,confirm:true}));
 assert.ok(Object.values(ok(ins(admin,'access')).modules).every(v=>v===false));
-assert.ok(Object.values(ok(ins(dev,'access')).modules).every(Boolean));
+verifyUnpublished(ok(ins(dev,'access')).modules);
 ok(req(dev,'saveUser',{mode:'update',task:'active',userId:'ADMIN2',active:'FALSE'}));
 deny(req(a2,'session'));
 assert.equal(store.get('Module_Registry').length,modules.length);

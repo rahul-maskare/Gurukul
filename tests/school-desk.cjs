@@ -22,7 +22,10 @@ assert.equal(desk(admin).requests.length,1);
 const grant=(enabled)=>ok(route(admin,'grantSave',{module:'admission_call',userId:'T1',scope:'own',enabled,actions:['view','finalize']}));
 grant(true);assert.equal(desk(admin).requests.length,0);assert.equal(desk(t).requests.length,1);
 const approve=token=>route(token,'approveApplication',{id:req.samagra,confirm:true});
-denied(approve(t2));denied(approve(admin));const record=ok(approve(t));assert.ok(record.roll);denied(approve(t));
+denied(approve(t2));denied(approve(admin));denied(approve(t));
+const review=()=>({id:req.samagra,confirm:true,revision:ok(route(t,'applicationDetail',{id:req.samagra})).revision})
+ok(route(t,'verifyPhysical',review()))
+const record=ok(route(t,'approveApplication',review()));assert.ok(record.roll);denied(approve(t));
 assert.equal(desk(t).requests.length,0);
 const r=run("studentAdmission('012345679',currentSession())");
 assert.equal(r.Category,'General');assert.equal(r.Caste,'Entered');assert.equal(JSON.parse(r.AdmissionExtra_JSON).previousExam.schoolName,'School');

@@ -63,13 +63,14 @@ function application(d,n,o,request){
  f.append(button('Copy permanent address',()=>{for(const k in perm)if(now[k]&&perm[k])now[k].value=perm[k].value;}));
  group('Previous examination','previousExam',previous);
  const pf=o.fields?.find(x=>x.key==='photo');const photo=input(f,pf?.label||'Student photograph','file',!!pf?.required&&!!pf?.enabled);if(pf&&!pf.enabled)photo.parentElement.hidden=true;photo.accept='image/png,image/jpeg';
+ const wa=o.wa?input(f,o.locale==='hi'?'मेरे सत्यापित WhatsApp नंबर पर प्रवेश संदेश और निजी दस्तावेज़ भेजें (वैकल्पिक)':'Send admission updates and private documents to my verified WhatsApp number (optional)','checkbox',false):null;
  const consent=input(f,o.consent||'I am authorized to submit this information for admission.','checkbox',true);
  const ref=crypto.randomUUID();f.oninput=()=>d.dataset.dirty='1';
  const save=button('Submit application',async()=>{
   if(!f.reportValidity())return;
   const values=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,v.value.trim()]));
   const student=values(s);for(const k in groups)if(k)student[k]=values(groups[k]);
-  const data={student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};
+  const data={waConsent:wa?.checked===true,student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};
   f.inert=true;d.dataset.saving='1';
   try{
    data.photo=await photoData(photo.files[0]);
@@ -77,6 +78,11 @@ function application(d,n,o,request){
    const receipt=await request('apply',data);
    if(!receipt?.applicationNo)throw Error('Application was not confirmed. Please check with the school.')
    delete d.dataset.dirty;f.remove();d.append(node('h3','Application received · '+receipt.applicationNo),node('p','Awaiting school review. Print a copy before closing this window.'));
+   if(data.waConsent)d.append(node('p',o.locale==='hi'?'अपने पंजीकृत WhatsApp से विद्यालय को यह संदेश भेजें। निजी दस्तावेज़ सत्यापन के बाद ही भेजे जाएंगे।':'To verify this number, send the following message from your registered WhatsApp to the school WhatsApp account. Documents are held until verification.'),node('strong','VERIFY '+receipt.applicationNo));
+   if(data.waConsent&&/^\+\d{8,15}$/.test(o.waNumber)){
+    const a=node('a','WhatsApp · '+o.waNumber)
+    a.href='https://wa.me/'+o.waNumber.slice(1)+'?text='+encodeURIComponent('VERIFY '+receipt.applicationNo);a.target='_blank';a.rel='noopener noreferrer';d.append(a)
+   }
    const show=async()=>{const mod=await import('./admission-print.js?v=3.20.4');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
    const open=button('Prepare admission form',async()=>{await show();open.remove();});d.append(open);open.click();
   }finally{f.inert=false;delete d.dataset.saving;}

@@ -3,16 +3,99 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; img-src 'self' https: data: blob:; frame-src 'self' about: blob: https://www.youtube-nocookie.com https://drive.google.com https://www.instagram.com https://www.facebook.com">
 <title>Gurukul School</title><link rel="stylesheet" href="./css/school.css">
-<link rel="stylesheet" href="./css/welcome.css?v=324"><link rel="modulepreload" href="./js/connection.js"><link rel="modulepreload" href="./js/render.js"></head><body>
+<link rel="stylesheet" href="./css/welcome.css?v=325"><link rel="modulepreload" href="./js/connection.js"><link rel="modulepreload" href="./js/site.js?v=3.21"><link rel="modulepreload" href="./js/secure-transport.js"><link rel="modulepreload" href="./js/settings.js"><link rel="modulepreload" href="./js/config.js"><style>
+        body { font-family: 'Inter', 'Noto Sans Devanagari', sans-serif; background-color: #f8fafc; color: #0f172a; }
+        .glass { background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.6); }
+        .glass-dark { background: rgba(20, 83, 45, 0.92); backdrop-filter: blur(16px); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Print Styles for A4 Admission Slip & Donation Acknowledgement Slip */
+        @media print {
+            #viewer[open], #viewer[open] * { visibility:visible; }
+            .print-active, .print-active * { visibility: visible; }
+            .print-active {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 24px !important;
+                background: #ffffff !important;
+                box-shadow: none !important;
+                border: 2px solid #14532d !important;
+            }
+            .no-print { display: none !important; }
+        }
+    #home325 #navigation{position:relative}#home325 #hero{min-height:72vh}#home325 #retrySite{padding:10px 18px;background:#14532d;color:white;border-radius:28px}#home325 [role=status]:empty{display:none}#home325 footer{text-align:center;padding:1rem}#home325 footer:has(button[hidden]){padding:0}#home325 #message{margin-bottom:10px;color:#475569}@media(max-width:639px){#publicSite header>div>a.group{flex:1 1 0;min-width:0;gap:6px}#publicSite header>div{height:auto;min-height:64px;padding:6px 10px;gap:6px}#publicSite header .leading-tight{min-width:0;overflow-wrap:anywhere}#publicSite header button{padding:8px;min-height:44px}#publicSite header [data-id=headerLogoBox]{flex-shrink:0}#home325 #navigation-headerLogoBox{flex-shrink:0}#home325 #navigation-headerSchoolName{font-size:14px}#home325 [data-i18n=headerSub]{display:none}}</style><link rel="icon" href="assets/school325.png" id="schoolIcon"></head><body>
 <div id="publicSite">
-<main id="welcome324">
-<div class="welcome-card"><img id="welcomeLogo" alt="" src="assets/logo.webp" width="108" height="108">
-<p id="welcomeMotto"></p><h1 id="welcomeName">Gurukul School Devtola</h1>
-<p id="welcomeTagline"></p>
-<p id="message" role="status"></p>
-<button type="button" id="retrySite" hidden>Retry · फिर से प्रयास करें</button>
-<button type="button" class="submit320" data-command="openLoginModal">Staff / Institute Login · कर्मचारी प्रवेश</button></div>
-</main></div>
+<main id="home325"><header class="sticky top-0 z-40 glass border-b border-slate-200/70 shadow-sm no-print" id="navigation">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3">
+            
+            <a class="flex items-center gap-3 shrink-0 group" data-bind-href="f0" href="#hero">
+                <div id="navigation-headerLogoBox" class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-forest text-white flex items-center justify-center shadow-md overflow-hidden group-hover:scale-105 transition-transform" data-id="headerLogoBox"><img src="assets/school325.png" class="w-full h-full object-contain" alt=""></div>
+                <div class="leading-tight">
+                    <div id="navigation-headerSchoolName" class="font-display font-bold text-forest text-base sm:text-lg tracking-tight" data-id="headerSchoolName" data-hi325="गुरुकुल स्कूल, देवटोला">Gurukul School, Devtola</div>
+                    <div class="text-[11px] sm:text-xs text-slate-500 font-medium" data-i18n="headerSub" data-hi325="बालाघाट, म.प्र.">Balaghat, MP • Est. 2006</div>
+                </div>
+            </a>
+
+            
+            
+
+            
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="navigation-langToggleBtn" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full border border-slate-200 bg-white/90 hover:bg-slate-50 text-xs sm:text-sm font-semibold text-forest flex items-center gap-1.5 shadow-sm transition-all" data-command="toggleLanguage" data-key="" data-bind-aria-label="f17" data-id="langToggleBtn" aria-label="English / हिन्दी">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-3.5 h-3.5 text-saffron"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
+                    <span id="navigation-langLabel" data-id="langLabel"><span data-field="f18" data-hi325="EN · हिंदी">EN | हिंदी</span></span>
+                </button>
+                <button class="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-full bg-forest hover:bg-forest-light text-white text-xs sm:text-sm font-semibold shadow-md flex items-center gap-1.5 transition-all" data-command="openLoginModal" data-key="">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 text-saffron"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg>
+                    <span data-i18n="btnStaffLogin" class="hidden sm:inline"><span data-field="f19" data-hi325="स्टाफ / संस्थान लॉगिन">Staff / Institute Login</span></span>
+                    <span class="sm:hidden"><span data-field="f20" data-hi325="प्रवेश">Login</span></span>
+                </button>
+            </div>
+        </div>
+    </header><section id="hero" data-section-name="Hero Banner" class="relative overflow-hidden bg-gradient-to-br from-forest-soft via-white to-saffron-soft/60 py-14 sm:py-24 px-4 sm:px-6 lg:px-8 border-b border-slate-200/60">
+            <div class="max-w-7xl mx-auto grid lg:grid-cols-12 gap-10 items-center">
+                <div class="lg:col-span-7 space-y-6 text-center lg:text-left">
+                    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-forest/10 text-forest text-xs sm:text-sm font-semibold">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 text-saffron"><path d="M19.414 14.414C21 12.828 22 11.5 22 9.5a5.5 5.5 0 0 0-9.591-3.676.6.6 0 0 1-.818.001A5.5 5.5 0 0 0 2 9.5c0 2.3 1.5 4 3 5.5l5.535 5.362a2 2 0 0 0 2.879.052 2.12 2.12 0 0 0-.004-3 2.124 2.124 0 1 0 3-3 2.124 2.124 0 0 0 3.004 0 2 2 0 0 0 0-2.828l-1.881-1.882a2.41 2.41 0 0 0-3.409 0l-1.71 1.71a2 2 0 0 1-2.828 0 2 2 0 0 1 0-2.828l2.823-2.762"></path></svg>
+                        <span data-i18n="heroBadge"><span data-field="f0" data-hi325="100% निःशुल्क धर्मार्थ शिक्षा • 2006 से">100% Free Charitable Education • Since 2006</span></span>
+                    </div>
+                    <h1 id="hero-heroTitle" class="font-display text-3xl sm:text-5xl lg:text-6xl font-extrabold text-forest leading-[1.12] tracking-tight" data-id="heroTitle" data-hi325="गुरुकुल स्कूल, देवटोला">Gurukul School, Devtola</h1>
+                    <p class="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed" data-i18n="heroSubtitle"><span data-field="f1" data-hi325="प्राचीन गुरुकुल परंपरा का पुनर्जागरण — जहाँ बच्चे निःशुल्क शिक्षा, कंप्यूटर ज्ञान, स्वावलंबन (दैनिक स्व-कार्य) और संस्कार सीखते हैं।">Reviving the timeless Gurukul tradition — where children learn academics, free computer skills, daily self-work (Swavalamban), and moral values (Sanskar) at zero cost.</span></p>
+                    <div class="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
+                        
+                        
+                        <button class="px-5 py-3.5 rounded-full bg-white hover:bg-slate-50 text-forest border border-slate-200 font-semibold text-sm sm:text-base shadow-sm flex items-center gap-2 transition-all" data-command="openLoginModal" data-key="">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="w-4 h-4 text-forest"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                            <span data-i18n="btnStaffLogin"><span data-field="f6" data-hi325="स्टाफ / संस्थान लॉगिन">Staff / Institute Login</span></span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-200/70 border border-slate-100 text-center space-y-5">
+                        <div id="hero-heroEmblemBox" class="w-28 h-28 mx-auto rounded-3xl bg-forest text-white flex items-center justify-center shadow-lg overflow-hidden" data-id="heroEmblemBox"><img src="assets/school325.png" class="w-full h-full object-contain" alt=""></div>
+                        <div>
+                            <div class="font-display font-bold text-xl text-forest" data-i18n="heroCardTitle"><span data-field="f7" data-hi325="गुरुकुल प्राथमिक माध्यमिक शाला">Gurukul Prathmik Madhyamik Shala</span></div>
+                            <p class="text-sm text-slate-500 mt-1" data-i18n="heroCardSub"><span data-field="f8" data-hi325="वार्ड क्र. 04, देवटोला, बालाघाट – 481001, म.प्र.">Ward No. 04, Devtola, Balaghat – 481001, MP</span></p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-left text-xs sm:text-sm pt-2">
+                            <div class="p-3 rounded-2xl bg-forest-soft border border-forest/10">
+                                <div class="text-slate-500" data-i18n="labelManagedBy"><span data-field="f9" data-hi325="प्रबंधन">Managed By</span></div>
+                                <div class="font-bold text-forest mt-0.5"><span data-field="f10" data-hi325="गुरुकुल महिला मंडल">Gurukul Mahila Mandal</span></div>
+                            </div>
+                            <div class="p-3 rounded-2xl bg-saffron-soft border border-saffron/20">
+                                <div class="text-slate-500" data-i18n="labelPrimaryLead"><span data-field="f11" data-hi325="प्रमुख संचालक">Primarily Run By</span></div>
+                                <div class="font-bold text-saffron-dark mt-0.5"><span data-field="f12" data-hi325="अशोक बोहाने">Ashok Bohane</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section><footer><p id="message" role="status"></p><button type="button" id="retrySite" hidden>Retry · फिर से प्रयास करें</button></footer></main></div>
 <dialog id="staffPortal" aria-label="Staff workspace" style="position:fixed;inset:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;border:0;padding:0">
 <template id="staffDocument">&lt;!DOCTYPE html&gt;
 
@@ -204,11 +287,11 @@
   &lt;button type="button" class="ghost" id="promotionReviewAgain" hidden&gt;Review saved status / start again&lt;/button&gt;
  &lt;/form&gt;
 &lt;/dialog&gt;
-&lt;script src="js/institutional.js?v=3.20.4" type="module"&gt;&lt;/script&gt;&lt;dialog id="m-glass-profile" class="no-print"&gt;&lt;h3&gt;Profile &amp;amp; settings&lt;/h3&gt;&lt;div class="glass-profile"&gt;&lt;span id="glassProfileInitial" class="initial-avatar"&gt;&lt;/span&gt;&lt;div&gt;&lt;b id="glassProfileName"&gt;&lt;/b&gt;&lt;p id="glassProfileRole"&gt;&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;label class="glass-appearance"&gt;Language&lt;select data-language-picker aria-label="Language"&gt;&lt;option value="en"&gt;English&lt;/option&gt;&lt;option value="hi"&gt;हिन्दी&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;&lt;label class="glass-appearance"&gt;Smooth scrolling&lt;select data-effects-picker aria-label="Smooth scrolling"&gt;&lt;option value="auto"&gt;Automatic&lt;/option&gt;&lt;option value="reduced"&gt;Reduced effects&lt;/option&gt;&lt;option value="full"&gt;Full glass&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;&lt;label class="glass-appearance"&gt;Appearance&lt;select data-appearance-picker&gt;&lt;option value="system"&gt;System default&lt;/option&gt;&lt;option value="light"&gt;Light&lt;/option&gt;&lt;option value="dark"&gt;Dark&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;&lt;button type="button" id="glassProfileLogout" class="ghost"&gt;Sign out&lt;/button&gt;&lt;/dialog&gt;&lt;dialog id="m-glass-health" class="no-print glass-health"&gt;&lt;h3&gt;System health&lt;/h3&gt;&lt;pre id="glassHealthText"&gt;&lt;/pre&gt;&lt;/dialog&gt;&lt;script type="module" src="js/glass.js?v=3.20.0"&gt;&lt;/script&gt;&lt;script type="module" src="js/tv-display.js?v=3.20.0"&gt;&lt;/script&gt;&lt;dialog id="m-ux-search" class="no-print" aria-labelledby="uxSearchTitle"&gt;&lt;h3 id="uxSearchTitle"&gt;Search workspace&lt;/h3&gt;&lt;label class="liquid-search"&gt;Search&lt;input id="uxQuery" type="search" placeholder="Search features, names or IDs" autocomplete="off"/&gt;&lt;/label&gt;&lt;div class="ux-search-tools"&gt;&lt;button type="button" class="ghost" id="uxClear"&gt;Clear search&lt;/button&gt;&lt;p id="uxSearchCount" role="status"&gt;&lt;/p&gt;&lt;/div&gt;&lt;div id="uxSearchResults" class="liquid-groups"&gt;&lt;/div&gt;&lt;p id="uxSearchEmpty" hidden&gt;No matching accessible records or features.&lt;/p&gt;&lt;/dialog&gt;
+&lt;script src="js/institutional.js?v=3.21" type="module"&gt;&lt;/script&gt;&lt;dialog id="m-glass-profile" class="no-print"&gt;&lt;h3&gt;Profile &amp;amp; settings&lt;/h3&gt;&lt;div class="glass-profile"&gt;&lt;span id="glassProfileInitial" class="initial-avatar"&gt;&lt;/span&gt;&lt;div&gt;&lt;b id="glassProfileName"&gt;&lt;/b&gt;&lt;p id="glassProfileRole"&gt;&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;label class="glass-appearance"&gt;Language&lt;select data-language-picker aria-label="Language"&gt;&lt;option value="en"&gt;English&lt;/option&gt;&lt;option value="hi"&gt;हिन्दी&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;&lt;label class="glass-appearance"&gt;Smooth scrolling&lt;select data-effects-picker aria-label="Smooth scrolling"&gt;&lt;option value="auto"&gt;Automatic&lt;/option&gt;&lt;option value="reduced"&gt;Reduced effects&lt;/option&gt;&lt;option value="full"&gt;Full glass&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;&lt;label class="glass-appearance"&gt;Appearance&lt;select data-appearance-picker&gt;&lt;option value="system"&gt;System default&lt;/option&gt;&lt;option value="light"&gt;Light&lt;/option&gt;&lt;option value="dark"&gt;Dark&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;&lt;button type="button" id="glassProfileLogout" class="ghost"&gt;Sign out&lt;/button&gt;&lt;/dialog&gt;&lt;dialog id="m-glass-health" class="no-print glass-health"&gt;&lt;h3&gt;System health&lt;/h3&gt;&lt;pre id="glassHealthText"&gt;&lt;/pre&gt;&lt;/dialog&gt;&lt;script type="module" src="js/glass.js?v=3.20.0"&gt;&lt;/script&gt;&lt;script type="module" src="js/tv-display.js?v=3.20.0"&gt;&lt;/script&gt;&lt;dialog id="m-ux-search" class="no-print" aria-labelledby="uxSearchTitle"&gt;&lt;h3 id="uxSearchTitle"&gt;Search workspace&lt;/h3&gt;&lt;label class="liquid-search"&gt;Search&lt;input id="uxQuery" type="search" placeholder="Search features, names or IDs" autocomplete="off"/&gt;&lt;/label&gt;&lt;div class="ux-search-tools"&gt;&lt;button type="button" class="ghost" id="uxClear"&gt;Clear search&lt;/button&gt;&lt;p id="uxSearchCount" role="status"&gt;&lt;/p&gt;&lt;/div&gt;&lt;div id="uxSearchResults" class="liquid-groups"&gt;&lt;/div&gt;&lt;p id="uxSearchEmpty" hidden&gt;No matching accessible records or features.&lt;/p&gt;&lt;/dialog&gt;
 &lt;dialog id="m-ux-activity" class="no-print" aria-labelledby="uxActivityTitle"&gt;&lt;h3 id="uxActivityTitle"&gt;Activity&lt;/h3&gt;&lt;section class="liquid-activity"&gt;&lt;h4&gt;Data synchronization&lt;/h4&gt;&lt;p id="uxActivitySync" role="status"&gt;&lt;/p&gt;&lt;button type="button" class="ghost" id="uxActivityRefresh"&gt;Refresh data&lt;/button&gt;&lt;/section&gt;&lt;section id="uxActivityNext" class="liquid-activity" hidden&gt;&lt;h4 id="uxActivityNextTitle"&gt;&lt;/h4&gt;&lt;p id="uxActivityDetail"&gt;&lt;/p&gt;&lt;button id="uxActivityAction" type="button"&gt;&lt;/button&gt;&lt;/section&gt;&lt;/dialog&gt;
 &lt;div id="uxFab" class="no-print" hidden&gt;&lt;div id="uxFabActions" hidden&gt;&lt;/div&gt;&lt;button id="uxFabToggle" type="button" aria-label="Quick actions" aria-expanded="false" aria-controls="uxFabActions"&gt;&lt;svg viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 5v14M5 12h14"/&gt;&lt;/svg&gt;&lt;/button&gt;&lt;/div&gt;
 &lt;script type="module" src="js/liquid-ui.js?v=3.20.0"&gt;&lt;/script&gt;&lt;datalist id="communities"&gt;&lt;option value="Ahir"&gt;&lt;/option&gt;&lt;option value="Andh"&gt;&lt;/option&gt;&lt;option value="Bagri"&gt;&lt;/option&gt;&lt;option value="Balai"&gt;&lt;/option&gt;&lt;option value="Bhil"&gt;&lt;/option&gt;&lt;option value="Gond"&gt;&lt;/option&gt;&lt;option value="Yadav"&gt;&lt;/option&gt;&lt;/datalist&gt;&lt;script type="module" src="js/school-public.js?v=3.20.4"&gt;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;
 </template>
 </dialog>
-<script type="module" src="./js/site.js?v=3.20.4"></script>
+<script type="module" src="./js/site.js?v=3.20.5"></script>
 </body></html>
