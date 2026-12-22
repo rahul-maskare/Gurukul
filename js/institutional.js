@@ -224,9 +224,12 @@ function workTools318(root,tools){
    if(can(k,'settings')){
     const shiftBox=N('details','','ins-card')
     shiftBox.append(N('summary','Schedule a school shift'),N('p','Create a separate schedule for each group. Times are local to the school. A later shift can start after the previous schedule ends.'))
-    const name=field('Shift name'),opens=field('Check-in opens','time','07:30'),begin=field('Starts at','time','08:00'),grace=field('Grace minutes','number',10),half=field('Full day through','time','09:00'),finish=field('Shift ends','time','14:00'),lock=field('Require checkout at or after shift end','checkbox'),since=field('Effective from','date',d.today),until=field('Last day (optional)','date'),find=field('Find staff','search')
+    const name=field('Shift name'),opens=field('Check-in opens','time','07:30'),begin=field('Starts at','time','08:00'),grace=field('Grace minutes','number',10),half=field('Full day through','time','08:10'),finish=field('Shift ends','time','14:00'),lock=field('Require checkout at or after shift end','checkbox'),since=field('Effective from','date',d.today),until=field('Last day (optional)','date'),find=field('Find staff','search')
     since.e.min=d.today;grace.e.max=180
-    fields(shiftBox,[name,opens,begin,grace,half,finish,lock,since,until,find])
+    const auto=field('Use start plus grace for half-day cutoff','checkbox',true)
+    const times=()=>{half.e.readOnly=auto.e.checked;if(auto.e.checked&&begin.v()){const [h,m]=begin.v().split(':').map(Number),n=h*60+m+Number(grace.v());half.e.value=n<1440?String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'):''}}
+    begin.e.oninput=grace.e.oninput=auto.e.onchange=times;times()
+    fields(shiftBox,[name,opens,begin,grace,auto,half,finish,lock,since,until,find])
     const roster=N('div','','shift-roster'),people=d.targets.staff.map(([id,label])=>{const box=field(label,'checkbox');roster.append(box.l);return {id,label,box}})
     find.e.oninput=()=>people.forEach(p=>p.box.l.hidden=!matchesText(find.v(),p.label,p.id))
     shiftBox.append(roster,btn('Assign shift',async()=>{
@@ -559,13 +562,27 @@ addEventListener('institutionaccess',e=>{
   document.getElementById('websiteManager320')?.remove();
   document.getElementById('waCenter')?.remove()
   if(allowed('communication')){
-   const link=btn('Communication Center',()=>import('./communication.js?v=3.21').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
+   const link=btn('Communication Center',()=>import('./communication.js?v=3.22').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
    link.id='waCenter';document.getElementById('pending319')?.after(link)
   }
   if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=3.21').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';document.getElementById('pending319')?.after(link);}
  }
  const report=$('insReportLinks');report.replaceChildren();
- if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=3.21').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
+ if(can('cards','print')&&uid&&uid!=='DEVELOPER'&&typeof location!=='undefined'){
+  report.append(btn('My ID card · Print / Save PDF',async()=>{const card=await call('staffCard322');card.schoolInfo.logoUrl||=logoFor();await window.printStudentIDCard(card)},'ghost'))
+ }
+ if(can('wa_docs','create')&&allowed('communication')&&typeof location!=='undefined'){
+  const send322=async(kind,id,caption)=>{
+   const args={mode:'reports',part:'docs',request:crypto.randomUUID(),ids:['U.'+id],kind,text:caption,month:kind==='ATTENDANCE'?$('report').elements.month.value:monthNow()}
+   const list=await call('communication',args)
+   if(!confirm('Queue '+caption+' for '+list[0][1]+' · '+list[0][2]+'?'))return
+   await call('communication',{...args,list,commit:true})
+   const n=N('p','Message queued. Check Communication History for delivery.');n.setAttribute('role','status');report.prepend(n)
+  }
+  if(can('reports','print'))report.append(btn('Get on WhatsApp · Monthly report',()=>send322('ATTENDANCE',$('reportUser').value||uid,'Monthly attendance report'),'ghost'))
+  if(can('cards','print')&&uid!=='DEVELOPER')report.append(btn('Get my ID on WhatsApp',()=>send322('ID_CARD',uid,'School ID card'),'ghost'))
+ }
+ if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=3.22').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));

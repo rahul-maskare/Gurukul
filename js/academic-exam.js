@@ -142,7 +142,18 @@ addEventListener('portalnavigate',e=>{if(e.detail==='exam')queueMicrotask(open);
 addEventListener('navigationaccess',e=>{if(!e.detail.exam){metaLoader.invalidate();meta=null;root.replaceChildren();menu.replaceChildren();dirty=false;}else if(!meta&&!$('examPanel').hidden)open();});
 let previousGrant=null;addEventListener('snapshotrefresh',e=>{if(e.detail.role==='ADMIN')return;const grant=e.detail.permissions?.examGrant,signature=JSON.stringify(grant||null);if(!grant?.enabled){metaLoader.invalidate();meta=null;root.replaceChildren();menu.replaceChildren();dirty=false;}else if(previousGrant!==null&&previousGrant!==signature){metaLoader.invalidate();meta=null;root.replaceChildren();menu.replaceChildren();dirty=false;say('Examination permissions changed. Reload the authorized workspace.');if(!$('examPanel').hidden)open();}previousGrant=signature;});
 let examAccessSignature=null;
+let waExam=false
+async function examDelivery(studentId,kind){
+ const {examId,classId,section}=ctx()
+ const text=kind==='MARKSHEET'?'Published marksheet':'Examination admit card'
+ const data={op:'communication',mode:'reports',part:'docs',ids:['U.'+studentId],kind,examId,classId,section,request:crypto.randomUUID(),month:new Date().toISOString().slice(0,7),text}
+ const list=await api('institution',data,{fresh:true})
+ if(!confirmMsg('Queue '+text+' for '+list[0][1]+' · '+list[0][2]+'?'))return
+ await api('institution',{...data,list,commit:true},{fresh:true});notify('Message queued')
+}
 addEventListener('institutionaccess',e=>{
+ waExam=e.detail.role==='ADMIN'&&e.detail.permissions?.modules?.communication&&e.detail.permissions?.capabilities?.wa_docs?.includes('create')
+
  const p=e.detail.permissions,signature=JSON.stringify([e.detail.userId,Object.entries(p?.modules||{}).filter(([k])=>['exam','marks','timetable','permissions','reports'].includes(k)||k.startsWith('exam_')),Object.entries(p?.capabilities||{}).filter(([k])=>['exam','marks','timetable','permissions','reports'].includes(k)||k.startsWith('exam_'))]);
  const changed=examAccessSignature!==null&&examAccessSignature!==signature;examAccessSignature=signature;
  if(changed){metaLoader.invalidate();meta=null;loadSeq++;root.replaceChildren();menu.replaceChildren();dirty=false;if(!$('examPanel').hidden){if(loading)loading.finally(()=>{if(!$('examPanel').hidden&&!meta)open(true);});else open(true);}}
@@ -234,6 +245,7 @@ async function resultsPanel(box,mode='results'){
   if(mode!=='merit'&&can('result.view'))action.append(button('Details',()=>makeDialog(r.name,dialog=>{table(dialog,['Subject','Obtained / Max','%','Grade','Status'],r.subjects.map(s=>[s.name,fmt(s.obtained)+' / '+fmt(s.max),fmt(s.percentage),s.grade,s.passing]));if(admin())for(const s of r.subjects)for(const m of s.components){if(!m.markId)continue;dialog.append(button('Correct '+s.name+' · '+m.name,()=>correction(m,s.name,r.name,()=>{dialog.close();renderTab();}),true));}}),true));
   if(admin()&&r.publication)action.append(button('Withdraw',async()=>{makeDialog('Withdraw published result',d=>form(d,[reason('Reason for withdrawal')],async o=>{await call('withdraw',{id:r.publication.id,...confirmReason(o,'Withdraw this published result?')});d.close();await renderTab();}));},true));
   if(can('marksheet.print')&&r.publication)action.append(button('Print marksheet',()=>printStudent(r.studentId,'markPrint'),true));
+  if(waExam&&can('marksheet.print')&&r.publication)action.append(button('Get on WhatsApp',()=>examDelivery(r.studentId,'MARKSHEET'),true));
   return [r.roll,r.name,fmt(r.obtained),fmt(r.max),fmt(r.percentage),r.grade||'—',r.status,r.rank??'—',r.publication?'Published':'Unpublished',action];
  });
  table(box,['Roll','Student','Obtained','Maximum','%','Grade','Result','Rank','Publication','Actions'],tableRows);
@@ -466,7 +478,8 @@ async function renderTab(){
   }
   case 'marksheet':case 'admit':{
    req('examId');req('classId');const isAdmit=active==='admit',list=await call('printRoster',{...ctx(),kind:isAdmit?'admit':'mark'});if(!still())return;
-   form(box,[sel('studentId','Student',list.map(x=>({value:x.id,label:x.roll+' • '+x.name})))],o=>printStudent(o.studentId,isAdmit?'admitPrint':'markPrint'),isAdmit?'Print admit card':'Print published marksheet');
+   const printForm322=form(box,[sel('studentId','Student',list.map(x=>({value:x.id,label:x.roll+' • '+x.name})))],o=>printStudent(o.studentId,isAdmit?'admitPrint':'markPrint'),isAdmit?'Print admit card':'Print published marksheet');
+   if(waExam)box.append(button('Get on WhatsApp',()=>examDelivery(printForm322.controls.studentId.value,isAdmit?'EXAM_ADMIT':'MARKSHEET'),true));
    if(!isAdmit&&list.length)form(box,[f('studentIds','Select up to 10 published students','multi',[],choices(list))],async o=>{if(!o.studentIds.length||o.studentIds.length>10)throw Error('Choose one to ten students per print batch');const data=await call('markPrintBatch',{...ctx(),studentIds:o.studentIds});const mod=await import('./academic-exam-print.js?v=3.20.0');await platformCall('print',[mod.batchHTML(data),'marksheet'],120000);},'Print selected marksheets');
    if(!list.length)p(box,isAdmit?'Enroll students in this session first.':'No published results in the selected class.');break;
   }

@@ -14,6 +14,17 @@ function waPhone_(s){
 }
 function waDefaults_(){
  return {
+ CHECK_IN:'{{name}}, your check-in on {{date}} at {{time}} was recorded. {{status}} • {{schoolName}}',
+ CHECK_OUT:'{{name}}, you checked out at {{time}} on {{date}}. Recorded hours {{hours}} • {{schoolName}}',
+ LEAVE_RECORDED:'{{name}}, your attendance on {{date}} was recorded as {{status}}. {{schoolName}}',
+ SHIFT_REMINDER:'{{name}}, check-in for {{shift}} is missing. Please check in or record your leave or absence. {{schoolName}}',
+ BIRTHDAY:'Happy birthday, {{name}}! Wishing you a wonderful year ahead. From everyone at {{schoolName}}',
+ KIOSK_ALERT:'Several staff marked attendance at one school computer within five minutes. Check the school alerts.',
+ REVIEW_NEEDED:'{{schoolName}} • Admission {{applicationNumber}} for {{appliedClass}} needs your review. Please open Admissions.',
+ APPLICATION_VERIFIED:'Dear {{parentName}}, documents for {{applicationNumber}} have been verified. Final approval is pending.',
+ APPLICATION_RECOMMENDED:'Dear {{parentName}}, {{applicationNumber}} was recommended for final review. Admission is still pending.',
+ APPLICATION_CORRECTED:'Dear {{parentName}}, the school updated application {{applicationNumber}}. Please contact the school if you have questions.',
+ STUDENT_ID_READY:'Dear {{parentName}}, your child {{studentName}}’s school identity card is attached. Please keep it secure. {{schoolName}}',
  ADMISSION_SUBMITTED:`Dear {{parentName}},
 
 Thank you for choosing {{schoolName}}.
@@ -109,6 +120,8 @@ function waTemplate_(event,lang){
 }
 function waVars_(event){
  const common='schoolName schoolAddress schoolContact schoolEmail '
+ const more={CHECK_IN:'name date time status',CHECK_OUT:'name date time hours',LEAVE_RECORDED:'name date time status',SHIFT_REMINDER:'name date time shift',BIRTHDAY:'name date',KIOSK_ALERT:'name date time',REVIEW_NEEDED:'applicationNumber appliedClass',APPLICATION_VERIFIED:'applicationNumber parentName appliedClass studentName',APPLICATION_RECOMMENDED:'applicationNumber parentName appliedClass studentName',APPLICATION_CORRECTED:'applicationNumber parentName appliedClass studentName'}
+ if(more[event])return (common+more[event]).split(' ')
  return (common+(event==='ANNOUNCEMENT'?'announcementTitle announcementContent':event==='STUDENT_ABSENT'?'studentName confirmedClass attendanceDate attendanceStatus':'parentName guardianName studentName studentId applicationNumber registrationNumber appliedClass academicSession applicationDate '+(event==='ADMISSION_SUBMITTED'?'routing classTeacherName':'confirmedClass admissionNumber approvalDate rollNumber'))).trim().split(' ')
 }
 function waRender_(body,v){
@@ -131,7 +144,7 @@ function waValid_(c,scope,decision){
  if(!last?.yes)return false
  if(c.type==='application'){
  const a=insGet_('Admission_Requests',c.entity)
- return a&&a.number===c.ref&&(decision?a.status===decision:['PENDING','ENROLLED'].includes(a.status))&&(a.status==='ENROLLED'?waPhone_(users_().find(x=>x.UserID===c.entity)?.Phone)===c.phone:waPhone_(a.extra.whatsappNo||a.data.phone)===c.phone)
+ return a&&a.number===c.ref&&(decision?a.status===decision:['PENDING','ENROLLED'].includes(a.status))&&(a.status==='ENROLLED'?users_().some(x=>x.Active==='TRUE'&&x.Role==='STUDENT'&&x.UserID===c.entity&&waPhone_(x.Phone)===(a.registeredPhone||c.phone)&&(a.waPhone||waPhone_(x.Phone))===c.phone):waPhone_(a.extra.whatsappNo||a.data.phone)===c.phone)
  }
  return users_().some(u=>u.UserID===c.entity&&u.Active==='TRUE'&&waPhone_(u.Phone)===c.phone)
 }
@@ -157,7 +170,7 @@ function waAuto_(event,c,vars,key,snapshot,dep){
  }
  doc=id
  }
- waAdd_({id,cid:c.id,phone:c.phone,event,template:t.id,scope:snapshot?'admission':'school',module:'wa_rules',doc,text,error,dep:dep||'',at:Date.now()+t.delay*60000})
+ waAdd_({id,application:c.type==='application'?c.entity:vars.reviewId||'',cid:c.id,phone:c.phone,event,template:t.id,scope:c.type==='application'?'admission':'school',expires:['SHIFT_REMINDER','BIRTHDAY','CHECK_IN','CHECK_OUT','REVIEW_NEEDED'].includes(event)?Date.now()+(1440-minute318_(fmt_('HH:mm')))*60000:0,module:'wa_rules',doc,text,error,dep:dep||'',at:Date.now()+t.delay*60000})
  return id
 }
 function waAdmission_(r,card){
@@ -181,6 +194,13 @@ function waAdmission_(r,card){
  Object.assign(v,{confirmedClass:r.cls,admissionNumber:card.enrollment,approvalDate:card.date,rollNumber:card.roll})
  const dep=waAuto_('ADMISSION_APPROVED',c,v,r.number,{card})
  if(dep)waAuto_('ADMIT_CARD_READY',c,v,r.number,{card},dep)
+ if(dep&&insRelease_().cards&&waTemplate_('STUDENT_ID_READY',c.lang)?.enabled){
+  try{
+  const person=users_().find(x=>x.UserID===r.id&&x.Role==='STUDENT'&&x.Active==='TRUE')
+  waCheck_(person)
+  waAuto_('STUDENT_ID_READY',c,v,r.number,{identity:identity322_(person)},dep)
+  }catch(_){waLog_('SYSTEM','ID card blocked. Verify photo, logo and signature, then queue ID from Documents.',r.number)}
+ }
  }
 }
 function waDecision_(r,status){
@@ -218,17 +238,38 @@ function waEndpoint_(env){
 }
 function waEligible_(j,settings,release){
  const hour=Number(fmt_('H'))
- if(settings.paused||planReadOnly319_()||!release.communication||!release.wa_gateway||!release[j.module]||j.doc&&!release.wa_docs||j.scheduled&&!release.wa_schedule||hour<settings.start||hour>=settings.end)return false
+ if(settings.paused||planReadOnly319_()||!release.communication||!release.wa_gateway||!release[j.module]||j.doc&&!release.wa_docs||j.scheduled&&!release.wa_schedule||(hour<settings.start||hour>=settings.end)&&!(j.event==='BIRTHDAY'&&settings.midnightBirthdays===true))return false
  const c=waFind_('Contacts',j.cid)
  if(j.notice){const n=insGet_('School_Notices',j.notice);if(!n||!deskActive_(n)||!release[n.kind])return false}
  if(!c||c.phone!==j.phone||!waValid_(c,j.scope,j.decision))return false
- if(j.event==='STUDENT_ABSENT'&&!release.attendance)return false
+ if(['ID_CARD','STUDENT_ID_READY'].includes(j.event)&&!release.cards)return false
+ if(j.event==='REVIEW_NEEDED'){
+ if(!release.admission||!release.admission_call)return false
+ const a=insGet_('Admission_Requests',j.application)
+ if(!a||a.status!=='PENDING')return false
+ const owner=a.waAdminFinal||a.waRecommended?'':assign319_(a,deskReviewers_(a.cls)).owner
+ if(owner?owner!==c.entity:!users_().some(x=>x.UserID===c.entity&&x.Role==='ADMIN'&&insAllowed_(x,'admission_call','finalize')))return false
+ }
+ if(j.event==='SHIFT_REMINDER'){
+ const u=users_().find(x=>x.UserID===c.entity),s=u&&arrival318_(u,fmt_('yyyy-MM-dd'))?.shift
+ if(!s||today_(u).row.Mode||minute318_(fmt_('HH:mm'))>=minute318_(s.finish))return false
+ }
+ if(['STUDENT_ABSENT','CHECK_IN','CHECK_OUT','SHIFT_REMINDER','LEAVE_RECORDED'].includes(j.event)&&!release.attendance)return false
  if(j.scope==='admission'&&(!release.admission||!release.admission_call))return false
  if(j.actor!=='SYSTEM'){
  const a=j.actor==='DEVELOPER'?insDeveloper_():users_().find(u=>u.UserID===j.actor&&u.Active==='TRUE')
  if(!a)return false
  const actor=insEffectiveActor_(a)
  if(j.multiple&&(!release.wa_bulk||!insAllowed_(actor,'wa_bulk','create')))return false
+ if(['MARKSHEET','EXAM_ADMIT'].includes(j.event)){
+ const perm=j.event==='MARKSHEET'?'marksheet.print':'admit.print'
+ if(actor.Role!=='ADMIN'||!insExamAllowed_(actor,perm))return false
+ try{
+ const current=ex3StudentPrint_(actor,{...j.context,studentId:c.entity},perm)
+ if(current.publication?.id!==j.publication||j.event==='EXAM_ADMIT'&&hmac_(JSON.stringify(current.schedule))!==j.scheduleHash)return false
+ }catch(_){return false}
+ }
+ if(j.event==='ID_CARD'&&!insAllowed_(actor,'cards','print'))return false
  if(j.event==='ATTENDANCE'&&(!insAllowed_(actor,'reports','print')||!insReportScope_(actor).target(users_().find(x=>x.UserID===c.entity))))return false
  if(j.event==='PAYSLIP'&&(!insAllowed_(actor,'payroll','print')||users_().filter(x=>x.Active==='TRUE'&&waPhone_(x.Phone)===c.phone).length!==1))return false
  if(j.event==='REPLY'&&(!release.wa_chats||!insAllowed_(actor,'wa_chats','update')||actor.Role!=='ADMIN'&&waFind_('Conversations',j.phone.slice(1))?.assigned!==actor.UserID))return false
@@ -243,8 +284,13 @@ function waClaim_(s,release,now){
  if(j.until>now)continue
  if(j.started){waPut_('Queue',{...j,status:'UNKNOWN',error:'Gateway interrupted after send authorization'});continue}
  }
+ if(['APPLICATION_VERIFIED','APPLICATION_RECOMMENDED','APPLICATION_CORRECTED','REVIEW_NEEDED'].includes(j.event)&&j.application&&insGet_('Admission_Requests',j.application)?.status!=='PENDING'){waPut_('Queue',{...j,status:'CANCELLED',error:'Review already closed'});continue}
  if(j.notice&&insGet_('School_Notices',j.notice)?.closed){waPut_('Queue',{...j,status:'CANCELLED'});continue}
  if(j.expires&&now>=j.expires){waPut_('Queue',{...j,status:'EXPIRED'});continue}
+ if(j.event==='SHIFT_REMINDER'){
+ const c=waFind_('Contacts',j.cid)
+ if(c&&today_({UserID:c.entity}).row.Mode){waPut_('Queue',{...j,status:'CANCELLED',error:'Attendance recorded'});continue}
+ }
  if(j.at>now||j.dep&&!['SENT','DELIVERED','READ'].includes(waFind_('Queue',j.dep)?.status))continue
  if(!waEligible_(j,s,release)){
  if(j.status!=='CONSENT_REQUIRED'&&!waValid_(waFind_('Contacts',j.cid),j.scope,j.decision))waPut_('Queue',{...j,status:'CONSENT_REQUIRED'})
@@ -258,7 +304,7 @@ function waClaim_(s,release,now){
 }
 function waDigest_(bytes){return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes))}
 function waPdf_(d,b64){
- waCheck_(typeof b64==='string'&&b64.length<=1900000&&b64.startsWith('JVBER'))
+ waCheck_(typeof b64==='string'&&b64.length<=(d.snapshot?5300000:1900000)&&b64.startsWith('JVBER'))
  const bytes=Utilities.base64Decode(b64),body=Utilities.newBlob(bytes).getDataAsString('ISO-8859-1')
  waCheck_(body.startsWith('%PDF-')&&body.slice(-1024).includes('%%EOF')&&!/\/(JavaScript|JS|Launch|EmbeddedFile|RichMedia)\b/i.test(body),'Unsupported PDF')
  const file=waFolder_().createFile(Utilities.newBlob(bytes,'application/pdf',waId_()+'.pdf'))
@@ -277,11 +323,12 @@ function waIncoming_(q){
  const stop=/^(stop|unsubscribe|बंद)$/i.test(text.trim())
  for(const c of contacts){
  if(stop)for(const scope of ['school','admission'])waConsent_(c,scope,false,'RECIPIENT',q.provider)
- if(c.type==='application'&&!c.verified&&text.trim()==='VERIFY '+c.ref){
+ if(c.type==='application'&&!c.verified&&text.trim().toUpperCase()==='VERIFY '+c.ref.toUpperCase()){
  // The guardian proves possession of both the submitted number and application receipt.
  waPut_('Contacts',{...c,verified:true,verifiedAt:insNow_()});waLog_('RECIPIENT','Receipt verified',c.id)
  }
  }
+ if(q.control)return true
  const id=waId_()
  let doc=''
  if(q.pdf){try{waPdf_({id,phone,type:'INCOMING',version:1},q.pdf);doc=id}catch(_){}}
@@ -302,6 +349,7 @@ function waIncoming_(q){
 }
 function waGateway_(q){
  const s=waSettings_(),r=insRelease_(),now=Date.now()
+ if(q.method==='health')return {installed:!!props_().getProperty('WA_INSTALLED'),released:['communication','wa_gateway','wa_rules','wa_docs','wa_chats','wa_send'].filter(k=>r[k]),paused:s.paused,window:[s.start,s.end],hour:Number(fmt_('H')),readOnly:planReadOnly319_(),session:waFind_('Gateway','local')?.state||'No heartbeat',lastHeartbeat:waFind_('Gateway','local')?.heartbeat||0,states:waRows_('Queue').reduce((a,j)=>{a[j.status]=(a[j.status]||0)+1;return a},{})}
  waCheck_(r.communication&&r.wa_gateway)
  if(q.method==='poll'){
  const g=waFind_('Gateway','local')||{id:'local'}
@@ -311,7 +359,13 @@ function waGateway_(q){
  waPut_('Gateway',{id:'local',heartbeat:now,state:q.state,uptime:Number(q.uptime)||0,version:String(q.version).slice(0,20),pending:Number(q.pending)||0,restart:restart?g.restart:'',error:q.error?'Sync error':''})
  return {poll:s.poll,restart:restart?g.restart:'',inbound:!!r.wa_chats,job:!restart&&!q.hold&&q.state==='READY'&&!s.paused?waClaim_(s,r,now):null}
  }
- if(q.method==='incoming'){waCheck_(r.wa_chats);return waIncoming_(q)}
+ if(q.method==='incoming'){
+ if(!r.wa_chats){
+  waCheck_(/^(stop|unsubscribe|बंद|verify [a-z0-9-]+)$/i.test(String(q.text||'').trim()))
+  return waIncoming_({phone:q.phone,provider:q.provider,text:q.text,control:true})
+ }
+ return waIncoming_(q)
+ }
  if(q.method==='ack'){
  const j=waRows_('Queue').find(x=>x.direction==='OUT'&&x.provider&&x.provider===q.provider)
  if(j&&['SENT','DELIVERED'].includes(j.status)&&[2,3,4].includes(q.ack))waPut_('Queue',{...j,status:q.ack===2?'DELIVERED':'READ',delivered:j.delivered||now,read:q.ack>=3?now:null})
@@ -355,6 +409,7 @@ function waVisible_(u,c,k){
  if(u.Role==='ADMIN')return true
  if(c.type!=='user')return false
  const p=users_().find(x=>x.UserID===c.entity)
+ if(k==='wa_docs')return c.entity===u.UserID&&p?.Active==='TRUE'
  return p?.Active==='TRUE'&&insScope_(u,k,p)&&(u.Role!=='TEACHER'||p.Role==='STUDENT'&&classes_(u).includes(p.Class_Or_Dept))
 }
 function waPortal_(u,q){
@@ -366,7 +421,7 @@ function waPortal_(u,q){
  const mode=q.mode,s=waSettings_(),now=Date.now(),id=q.id,find=t=>waFind_(t,id)
  const log=(action,ref=id)=>waLog_(actor,action,ref)
  const page=items=>{const i=Math.max(0,Number(q.offset)||0);return {items:items.slice(i,i+40),total:items.length}}
- if(mode==='menu')return Object.entries(WA_PARTS).filter(([k])=>can(k.slice(3))).map(([k,name])=>({key:k.slice(3),name,actions:INS_ACTIONS.filter(a=>can(k.slice(3),a))}))
+ if(mode==='menu')return Object.entries(WA_PARTS).filter(([k])=>can(k.slice(3))&&(admin||k!=='wa_docs')).map(([k,name])=>({key:k.slice(3),name,actions:INS_ACTIONS.filter(a=>can(k.slice(3),a))}))
  const part=q.part
  waCheck_(Object.prototype.hasOwnProperty.call(WA_PARTS,'wa_'+part))
  need(part)
@@ -379,7 +434,7 @@ function waPortal_(u,q){
  for(const k of [j.status,j.direction==='IN'?'Incoming':j.actor==='SYSTEM'?'Automatic':'Manual',j.direction==='IN'&&!j.seen?'Unread':null])if(k)counts[k]=(counts[k]||0)+1
  if(j.sent)times.push((j.sent-j.created)/1000)
  }
- return {g,counts,paused:s.paused,online:now-g.heartbeat<Math.max(120000,s.poll*3000),average:times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):null}
+ return {g,counts,window:[s.start,s.end],hour:Number(fmt_('H')),paused:s.paused,online:now-g.heartbeat<Math.max(120000,s.poll*3000),average:times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):null}
  }
  if(mode==='control'){
  need('gateway','settings');waCheck_(['pause','resume','restart'].includes(q.command))
@@ -393,7 +448,7 @@ function waPortal_(u,q){
  need('settings','settings')
  const {approval,start,end,language,poll,attempts}=q
  waCheck_(['existing','admin','recommend'].includes(approval)&&['en','hi'].includes(language)&&[start,end,poll,attempts].every(Number.isInteger)&&start>=0&&end>start&&end<=24&&poll>=20&&poll<=300&&attempts>=1&&attempts<=8,'Review settings')
- log('Settings changed');return waPut_('Settings',{...s,approval,start,end,language,poll,attempts})
+ log('Settings changed');return waPut_('Settings',{...s,approval,start,end,language,poll,attempts,midnightBirthdays:q.midnightBirthdays===true})
  }
  return s
  }
@@ -431,7 +486,7 @@ function waPortal_(u,q){
  }
  if(mode==='directory'){
  need('contacts','settings');insNeedAdmin_(u)
- return page(users_().filter(x=>x.Active==='TRUE'&&waPhone_(x.Phone)&&[x.UserID,x.FullName,x.Class_Or_Dept].join(' ').toLowerCase().includes(String(q.search||'').toLowerCase())).map(x=>({id:x.UserID,name:x.FullName,cls:x.Class_Or_Dept,phone:waPhone_(x.Phone)})))
+ return page(users_().filter(x=>x.Active==='TRUE'&&waPhone_(x.Phone)&&[x.UserID,x.FullName,x.Class_Or_Dept].join(' ').toLowerCase().includes(String(q.search||'').toLowerCase())).map(x=>({id:x.UserID,name:x.FullName,staff:insStaff_(x),cls:x.Class_Or_Dept,phone:waPhone_(x.Phone)})))
  }
  if(mode==='verify'){
  need('contacts','settings');insNeedAdmin_(u)
@@ -440,7 +495,8 @@ function waPortal_(u,q){
  if(q.user){
  const x=users_().find(x=>x.UserID===q.user&&x.Active==='TRUE')
  waCheck_(x&&waPhone_(x.Phone)&&waPhone_(x.Phone)===q.phone,'Phone changed')
- c={id:'U.'+x.UserID,entity:x.UserID,phone:q.phone,type:'user',lang:q.lang==='hi'?'hi':'en'}
+ waCheck_(!q.birthday||validDate_(q.birthday)&&q.birthday<=fmt_('yyyy-MM-dd'),'Check birth date')
+ c={id:'U.'+x.UserID,birthday:insStaff_(x)?q.birthday||waFind_('Contacts','U.'+x.UserID)?.birthday||'':'',entity:x.UserID,phone:q.phone,type:'user',lang:q.lang==='hi'?'hi':'en'}
  }
  waCheck_(c&&c.phone===q.phone)
  const scope=c.type==='application'?'admission':'school'
@@ -518,6 +574,8 @@ function waPortal_(u,q){
  need('docs','print');insNeedAdmin_(u)
  const j=find('Queue'),d=waFind_('Documents',j?.doc)
  waCheck_(d?.file&&(j.direction==='IN'?can('chats'):d.cid===j.cid),'PDF unavailable')
+ if(['MARKSHEET','EXAM_ADMIT'].includes(d.type))waCheck_(insExamAllowed_(u,d.type==='MARKSHEET'?'marksheet.print':'admit.print'))
+ if(['ID_CARD','STUDENT_ID_READY'].includes(d.type))insRequire_(u,'cards','print')
  if(d.type==='PAYSLIP')insRequire_(u,'payroll','print')
  if(d.type==='ATTENDANCE')insRequire_(u,'reports','print')
  if(d.type.startsWith('ADMISSION')||d.type==='ADMIT_CARD_READY'){insRequire_(u,'admission','print');waCheck_(perms_(u).can_view_sensitive_students===true||insIsDeveloper_(u))}
@@ -551,10 +609,11 @@ function waPortal_(u,q){
  return waFind_('Settings','draft.'+actor)?.text||''
  }
  if(mode==='reports'){
- need('docs','create');insNeedAdmin_(u)
- const salary=q.kind==='PAYSLIP'
- waCheck_((salary||q.kind==='ATTENDANCE')&&/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)&&/^[a-f0-9-]{36}$/.test(q.request)&&Array.isArray(q.ids)&&q.ids.length&&q.ids.length<=10,'Select a month and up to 10 recipients')
- insRequire_(u,salary?'payroll':'reports','print')
+ need('docs','create')
+ const academic=['MARKSHEET','EXAM_ADMIT'].includes(q.kind),identity=q.kind==='ID_CARD',salary=q.kind==='PAYSLIP'
+ if(!admin)waCheck_(!academic&&!salary&&q.ids?.length===1&&q.ids[0]==='U.'+u.UserID)
+ waCheck_((academic||identity||salary||q.kind==='ATTENDANCE')&&/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)&&/^[a-f0-9-]{36}$/.test(q.request)&&Array.isArray(q.ids)&&q.ids.length&&q.ids.length<=10,'Select a month and up to 10 recipients')
+ if(!academic)insRequire_(u,identity?'cards':salary?'payroll':'reports','print')
  if(q.ids.length>1)need('bulk','create')
  const list=[],records=[]
  const text=insText_(q.text,'caption',900)
@@ -564,7 +623,17 @@ function waPortal_(u,q){
  waCheck_(waValid_(c,'school'),'Check verified recipients')
  const person=users_().find(x=>x.UserID===c.entity)
  let snapshot,ref
- if(salary){
+ if(academic){
+ const perm=q.kind==='MARKSHEET'?'marksheet.print':'admit.print'
+ waCheck_(admin&&insExamAllowed_(u,perm)&&person.Role==='STUDENT')
+ const ctx={examId:q.examId,section:q.section||'',classId:q.classId,studentId:c.entity}
+ const out=ex3StudentPrint_(u,ctx,perm)
+ waCheck_(out.publication||out.schedule?.length,'Publish results or the exam timetable first')
+ snapshot={academic:out};ref=out.publication?.id||q.examId+'.'+c.entity
+ }else if(identity){
+ snapshot={identity:identity322_(person)}
+ ref='ID.'+person.UserID+'.'+currentSession_()
+ }else if(salary){
  waCheck_(insStaff_(person)&&users_().filter(x=>x.Active==='TRUE'&&waPhone_(x.Phone)===c.phone).length===1,'Payslips require a unique staff phone')
  const f=insPayrollCurrent_(person,q.month)
  waCheck_(f?.status==='FINALIZED','Finalized payroll required')
@@ -581,14 +650,14 @@ function waPortal_(u,q){
  if(!q.commit)return list
  waCheck_(JSON.stringify(q.list)===JSON.stringify(list),'Source or recipient changed. Preview again.')
  for(const {snapshot,version,ref,c} of records){
- const doc=q.kind+'.'+version,mid=q.request+'.'+c.id
+ const doc=q.kind+'.'+version+'.'+c.id,mid=q.request+'.'+c.id
  if(waFind_('Queue',mid))continue
  if(!waFind_('Documents',doc)){
  const file=waFolder_().createFile(Utilities.newBlob(JSON.stringify(snapshot),'application/json',waId_()+'.json'))
  waPut_('Documents',{id:doc,cid:c.id,ref,version,type:q.kind,snapshot:file.getId(),snapshotHash:hmac_(JSON.stringify(snapshot))})
  }
  waCheck_(waFind_('Documents',doc).cid===c.id)
- waAdd_({id:mid,module:'wa_docs',scope:'school',actor,cid:c.id,phone:c.phone,event:q.kind,doc,text,multiple:list.length>1})
+ waAdd_({id:mid,module:'wa_docs',scope:'school',actor,cid:c.id,phone:c.phone,event:q.kind,...(academic?{context:{examId:q.examId,classId:q.classId,section:q.section||''},publication:snapshot.academic.publication?.id,scheduleHash:hmac_(JSON.stringify(snapshot.academic.schedule||[]))}:{}),doc,text,multiple:list.length>1})
  }
  return true
  }

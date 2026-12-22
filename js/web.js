@@ -68,9 +68,20 @@ async function request(action,raw,timeout){
 function locationFix(){
  return new Promise((resolve,reject)=>{
   if(!navigator.geolocation){reject(Error('Location unavailable. Use HTTPS and a supported browser.'));return;}
-  navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,fixAt:p.timestamp}),
-    e=>reject(Error(e.code===1?'Allow location access in your browser, then retry.':'Could not obtain your location. Try again.')),
-    {enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  let best,id,done=false
+  const finish=message=>{
+   if(done)return
+   done=true;clearTimeout(timer);if(id!=null)navigator.geolocation.clearWatch(id)
+   if(best&&!message)resolve(best)
+   else reject(Error(message||'No fresh location. Enable precise location, move near a window and retry.'))
+  }
+  const timer=setTimeout(()=>finish(),24000)
+  id=navigator.geolocation.watchPosition(p=>{
+   const {latitude:lat,longitude:lng,accuracy}=p.coords
+   if(done||Date.now()-p.timestamp>15000||!Number.isFinite(accuracy)||accuracy<0)return
+   if(!best||accuracy<best.accuracy)best={lat,lng,accuracy,fixAt:p.timestamp}
+   if(accuracy<=6)finish()
+  },e=>{if(e.code===1)finish('Allow precise location for this site and retry.')},{enableHighAccuracy:true,timeout:22000,maximumAge:0})
  });
 }
 function template(text){

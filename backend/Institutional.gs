@@ -177,7 +177,7 @@ function insAllowed_(u,module,action='view'){
  if(module.startsWith('wa_')){
   if(!insAllowed_(u,'communication'))return false;
   if(['wa_gateway','wa_permissions','wa_settings'].includes(module)&&!insIsDeveloper_(u)&&!super319_(u))return false;
-  if(u.Role!=='ADMIN'&&!['wa_chats','wa_send','wa_schedule','wa_contacts','wa_history'].includes(module))return false;
+  if(u.Role!=='ADMIN'&&!['wa_chats','wa_send','wa_schedule','wa_contacts','wa_history','wa_docs'].includes(module))return false;
  }
  if(!insAvailable_(u,module)||!INS_ACTIONS.includes(action))return false;
  if(['cms','finance','transfer','automation','risk','personnel','certificates','compliance'].includes(module)&&u.Role!=='ADMIN')return false;
@@ -734,6 +734,8 @@ function insProtection_(){
  cache?.set(':protection',result);return result;
 }
 function insRoute_(u,q){
+ if(q.op==='staffCard322')return staffCard322_(u)
+ if(q.op==='wingSetup322'){insNeedAdmin_(u);insRequire_(u,'settings','settings');const c=config_();return {classes:activeClasses_(),wings:JSON.parse(c.ROLL_WINGS||'[]'),signature:!!c.ID_CARD_SIGNATURE_URL}}
  if(q.op==='communication')return waPortal_(u,q);
  if(q.op==='cms')return website320_(u,q);
  if(q.op==='publishChoice')return publishChoice320_(u,q);
@@ -1015,7 +1017,7 @@ function application319_(q,n,id,actor){
  if(q.waConsent&&!waPhone_(extra.whatsappNo||data.phone))throw Error('Check WhatsApp mobile number');
  const flow=insRelease_().wa_rules&&props_().getProperty('WA_INSTALLED')?waSettings_().approval:'';
  const application=insWrite_('Admission_Requests',{waTwoStage:flow==='recommend',waAdminFinal:flow==='admin',waConsent:insRelease_().wa_rules&&q.waConsent===true,waLang:q.waLang,id,number,date,request,fingerprint,cls:q.cls,session:q.session,notice:n.id,reviewer:n.reviewers?.find(x=>x[0]===q.cls)?.[1]||'',physical:n.website===true||(!actor&&n.kind==='admission_call'),status:'PENDING',data,extra,photo,...(actor?{submittedBy:actor.UserID}:{})});
- waSafe_(()=>waAdmission_(application));
+ waSafe_(()=>waAdmission_(application));waSafe_(()=>reviewAlert322_(application));
  if(actor)audit_(actor,'STAFF_APPLICATION',number);
  return {applicationNo:number,date};
 }
@@ -1080,6 +1082,7 @@ function deskRoute_(u,q){
  if(q.op==='verifyPhysical'){
   if(!r.physical||q.confirm!==true||q.revision!==revision)throw Error('Check originals and refresh application');
   insWrite_('Admission_Requests',{...r,verifiedBy:u.UserID,verifiedAt:insNow_(),revision:(r.revision||0)+1});
+  waSafe_(()=>parentEvent322_(r,'APPLICATION_VERIFIED'));
   audit_(u,'PHYSICAL_VERIFICATION',r.number);return true;
  }
  if(q.op==='applicationCorrect'){
@@ -1091,7 +1094,7 @@ function deskRoute_(u,q){
   const touched=Object.keys(data).filter(k=>data[k]!==r.data[k]);
   if(!touched.length)throw Error('No fields changed');
   insWrite_('Admission_Requests',{...r,data,extra,revision:(r.revision||0)+1,verifiedBy:'',verifiedAt:'',correctedBy:u.UserID,fingerprint:''});
-  audit_(u,'APPLICATION_CORRECTED',r.number+' '+touched.join(','));return true;
+  waSafe_(()=>parentEvent322_(r,'APPLICATION_CORRECTED'));audit_(u,'APPLICATION_CORRECTED',r.number+' '+touched.join(','));return true;
  }
  if(q.op==='applicationPrint'){
   insRequire_(u,'admission','print');
@@ -1112,6 +1115,7 @@ function deskRoute_(u,q){
  if(q.op!=='approveApplication'||q.confirm!==true||r.session!==currentSession_())throw Error('Check session and confirm approval');
  if(r.waTwoStage&&!r.waRecommended&&assign319_(r,deskReviewers_(r.cls)).owner){
   insWrite_('Admission_Requests',{...r,waRecommended:u.UserID,revision:(r.revision||0)+1});
+  waSafe_(()=>parentEvent322_(r,'APPLICATION_RECOMMENDED'));waSafe_(()=>reviewAlert322_({...r,waAdminFinal:true}));
   audit_(u,'APPLICATION_RECOMMENDED',r.number);return {recommended:true};
  }
  const enrollment='ADM-'+r.number.slice(4),prior=studentAdmission_(r.id,r.session);
@@ -1135,7 +1139,7 @@ function deskRoute_(u,q){
    }
   }
  }
- insWrite_('Admission_Requests',{id:r.id,_row:r._row,number:r.number,status:'ENROLLED',approvedAt:insNow_(),verifiedBy:r.verifiedBy||'',verifiedAt:r.verifiedAt||'',cls:r.cls,session:r.session,submittedBy:r.submittedBy||'',notice:r.notice||'',correctedBy:r.correctedBy||'',approvedBy:u.UserID,date:r.date});
+ insWrite_('Admission_Requests',{id:r.id,_row:r._row,number:r.number,status:'ENROLLED',registeredPhone:waPhone_(r.data.phone),waPhone:r.waConsent?waPhone_(r.extra.whatsappNo||r.data.phone):'',approvedAt:insNow_(),verifiedBy:r.verifiedBy||'',verifiedAt:r.verifiedAt||'',cls:r.cls,session:r.session,submittedBy:r.submittedBy||'',notice:r.notice||'',correctedBy:r.correctedBy||'',approvedBy:u.UserID,date:r.date});
  audit_(u,'APPLICATION_ENROLLED',r.number);
  const card={school:schoolInfo_(),number:r.number,session:r.session,student:r.data.name,cls:r.cls,enrollment,roster,roll:saved.Roll,date:fmt_('yyyy-MM-dd')};
  waSafe_(()=>waAdmission_(r,card));return card;

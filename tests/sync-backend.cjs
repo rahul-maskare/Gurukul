@@ -8,6 +8,6 @@ const t=call({action:'bootstrap',token:teacher.token});assert(t.ok);assert.deepE
 console.log('PASS Admin and teacher bootstrap scan the monthly attendance table once each; scoped roster and saved absence remain correct');
 const source=fs.readFileSync(path.join(__dirname,'../backend/Code.gs'),'utf8');
 const db=vm.createContext({calls:[],records:{'Credentials|Credentials':[['UserID','PasswordHash','DeviceID'],['T','hash','device']], 'Directory|Users':[['UserID','FullName','Role'],['T','Teacher','TEACHER']]}});
-vm.runInContext(source+"\nsheet=(name,head)=>({getDataRange:()=>({getDisplayValues:()=>{calls.push(name);return records[name].map(r=>r.slice());}})});requestRows=new Map();var first=rows(USERS);first[0].FullName='Changed';var second=rows(USERS);",db);
+vm.runInContext(source+"\nsheet_=(name,head)=>({getDataRange:()=>({getDisplayValues:()=>{calls.push(name);return records[name].map(r=>r.slice());}})});requestRows=new Map();var first=rows_(USERS);first[0].FullName='Changed';var second=rows_(USERS);",db);
 assert.equal(vm.runInContext('second[0].FullName',db),'Teacher');assert.equal(db.calls.length,2);
 console.log('PASS Merged directory/credential rows are read once per request and callers cannot mutate cached rows');

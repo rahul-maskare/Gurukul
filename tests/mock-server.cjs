@@ -3,7 +3,8 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),http=require('http'
 const root=path.resolve(__dirname,'..');const assets=fs.existsSync(path.join(root,'website'))?path.join(root,'website'):root;
 // Load the current synthetic Apps Script environment. Older tests use the pre-private helper names.
 const {call,login,inspect,context,store}=require('./fixture322.cjs')
-vm.runInContext('const hash=hash_,save=save_,rows=rows_,currentSession=currentSession_,studentAdmission=studentAdmission_,institutionalDailyJob=institutionalDailyJob_',context)
+vm.runInContext('const hash=hash_,users=users_,perms=perms_,academicExamAutomationJob=academicExamAutomationJob_,currentSession=currentSession_,studentAdmission=studentAdmission_,institutionalDailyJob=institutionalDailyJob_',context)
+for(const k of ['save','rows','fmt'])Object.defineProperty(context,k,{get:()=>vm.runInContext(k+'_',context),set:value=>{context.__next=value;vm.runInContext(k+'_=__next',context)}})
 module.exports={call,login,inspect,context,store};
 if(require.main===module){
  const server=http.createServer(async(req,res)=>{

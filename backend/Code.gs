@@ -124,7 +124,7 @@ function save_(name, head, obj) {
     return;
   }
   if (/^(Staff|Students)@/.test(name)) { obj={...obj,Name:'',StudentName:'',Day:''}; }
-  const s = sheet_(name, head), line = [head.map(k => k === "AdmissionExtra_JSON" ? (obj[k] ? JSON.stringify(JSON.parse(obj[k])) : "") : k === "Permissions_JSON" ? String(obj[k] || "{}") : safe_(obj[k]))];
+  const s = sheet_(name, head), line = [head.map(k => name==='Config'&&k==='Value'&&['ID_CARD_SIGNATURE_URL','ROLL_WINGS'].includes(obj.Key)&&/^(?:data:image\/png;base64,|https:\/\/|\[)/.test(obj.Value)?String(obj.Value):k === "AdmissionExtra_JSON" ? (obj[k] ? JSON.stringify(JSON.parse(obj[k])) : "") : k === "Permissions_JSON" ? String(obj[k] || "{}") : safe_(obj[k]))];
   const row = obj._row || s.getLastRow() + 1;
   if (row > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 500);
   s.getRange(row, 1, 1, head.length).setNumberFormat('@').setValues(line);
@@ -222,9 +222,11 @@ function doPost(e) {
   let secured=null,locked=false,q=null,waitMs=0,routeMs=0,ok=false;
   try {
     const raw=e?.postData?.contents;
-    if(typeof raw!=='string'||raw.length>2800000)throw Error('Invalid request');
+    if(typeof raw!=='string'||raw.length>5500000)throw Error('Invalid request');
     const envelope=JSON.parse(raw);
     if(!envelope||typeof envelope!=='object'||Array.isArray(envelope)||typeof envelope.action!=='string')throw Error('Invalid request');
+    if(raw.length>2800000&&envelope.action!=='waGateway')throw Error('Invalid request');
+    if(envelope.action==='schoolKiosk')return kiosk322_(envelope);
     if(envelope.action==='waGateway')return waEndpoint_(envelope);
     if(envelope.action==='secureKey')return json_(gurukulPublicKey_());
     // Authenticate/decrypt outside the database lock. Do NOT seal a response before
@@ -388,7 +390,8 @@ function attendanceView324_(u, row=today_(u).row) {
  const rule=arrival318_(u,row.Date);
  if(!rule?.shift||row['Out Time'])return row;
  const s=rule.shift;
- return {...row,shiftSummary:s.name+' · '+s.begin+'–'+s.finish+' · Check-in from '+s.open+' · '+s.grace+' min grace · Half day after '+rule.cutoff+(s.lock?' · Checkout from '+s.finish:'')};
+ const remind=u.Role==='TEACHER'&&!row['In Time']&&!row.Mode&&mins_(fmt_('hh:mm a'))>=minute318_(s.begin)+30&&mins_(fmt_('hh:mm a'))<minute318_(s.finish)&&fmt_('u')!=='7'&&!rows_('Holidays').some(x=>x.Date===row.Date);
+ return {...row,shiftSummary:(remind?'Check in or record leave or absence · ':'')+s.name+' · '+s.begin+'–'+s.finish+' · Check-in from '+s.open+' · '+s.grace+' min grace · Half day after '+rule.cutoff+(s.lock?' · Checkout from '+s.finish:'')};
 }
 function today_(u) {
   const date = fmt_('yyyy-MM-dd'), tab = monthTab_('Staff', new Date());
@@ -423,12 +426,12 @@ function attendanceProof_(u,q,allowAdmin=false){
   return {mode:'Geofence',distance:Math.round(d)};
 }
 function attendanceAudit_(proof){return proof.mode+(proof.distance===null?'':' ('+proof.distance+' m)');}
-function checkin_(u, q) {
+function checkin_(u, q,station) {
   if (['ADMIN','STUDENT','PARENT'].includes(u.Role)) throw Error('Personal attendance is restricted to eligible staff');
   const c=config_(),t=today_(u);
   if(t.row['In Time']||t.row['Out Time'])throw Error('Already checked in today');
   if(['Absent','Comp-off','Half-Day','Leave'].includes(t.row.Mode))throw Error('Leave already recorded. Ask admin to correct attendance.');
-  const proof=attendanceProof_(u,q);
+  const proof=station||attendanceProof_(u,q);
   const [h,m]=c.SHIFT_START.split(':').map(Number);
   const late=Number(fmt_('H'))*60+Number(fmt_('m'))>h*60+m+Number(c.GRACE_MINS);
   Object.assign(t.row,{'In Time':fmt_('hh:mm a'),Mode:proof.mode,Remarks:late?'Present (Late)':'Present','Verified Distance (m)':proof.distance===null?'':proof.distance});
@@ -444,21 +447,23 @@ function checkin_(u, q) {
   }
   if(rule?.shift)t.row.Remarks+=' · '+rule.shift.name+' · Shift end '+rule.shift.finish+(rule.shift.lock?' required':'');
   save_(t.tab,STAFF,t.row);
+  waSafe_(()=>staffEvent322_('CHECK_IN',u,{status:timedHalf318_(t.row)?'Half day':'Present'},t.row.Date));
   audit_(u,'CHECK_IN',t.row.Date+' '+attendanceAudit_(proof));return {message:(timedHalf318_(t.row)?'Half-Day · ':'')+'Checked in at '+t.row['In Time']+' ('+proof.mode+')',attendance:attendanceView324_(u,t.row)};
 }
 const mins_ = s => { const [, h, m, p] = s.match(/(\d+):(\d+) (\w+)/); return (h % 12 + (p === 'PM' ? 12 : 0)) * 60 + Number(m); };
-function checkout_(u,q={}) {
+function checkout_(u,q={},station) {
   if (['ADMIN','STUDENT','PARENT'].includes(u.Role)) throw Error('Personal attendance is disabled for this role');
   const t = today_(u), r = t.row;
   if (!r['In Time'] || r['Out Time']) throw Error('No open check-in today');
   if (['Absent','Comp-off','Leave'].includes(r.Mode)) throw Error('Leave is already recorded');
-  const proof=attendanceProof_(u,q);
+  const proof=station||attendanceProof_(u,q);
   const bound=String(r.Remarks||'').match(/ · Shift end (\d{2}:\d{2}) required$/);
   if(bound&&insRelease_().arrival_rules&&mins_(fmt_('hh:mm a'))<minute318_(bound[1]))throw Error('Checkout opens at '+bound[1]+'. Contact the administrator for an early departure.');
   r['Out Time'] = fmt_('hh:mm a');
   if(mins_(r['Out Time'])<mins_(r['In Time']))throw Error('Checkout precedes check-in; ask admin to correct attendance');
   r['Total Hours'] = ((mins_(r['Out Time']) - mins_(r['In Time'])) / 60).toFixed(2);
   save_(t.tab, STAFF, r);
+  waSafe_(()=>staffEvent322_('CHECK_OUT',u,{hours:r['Total Hours']},r.Date));
   audit_(u,'CHECK_OUT',r.Date+' '+attendanceAudit_(proof)); return {message:'Checked out at '+r['Out Time']+' ('+proof.mode+')',attendance:r};
 }
 function leave_(u, q) {
@@ -471,6 +476,7 @@ function leave_(u, q) {
   Object.assign(t.row, { Mode: q.type, Remarks: q.type + ': ' + q.reason });
   save_(t.tab, STAFF, t.row);
   users_().filter(x => x.Role === 'ADMIN' && x.Email).forEach(a => {try{MailApp.sendEmail(a.Email, 'Leave: ' + u.FullName, q.type + ' - ' + q.reason);}catch(e){logError_('leave email',e);}});
+  waSafe_(()=>staffEvent322_('LEAVE_RECORDED',u,{status:q.type},t.row.Date));
   audit_(u,'LEAVE',t.row.Date); return {message:'Leave recorded',attendance:attendanceView324_(u,t.row)};
 }
 function report_(u, q) {
@@ -540,7 +546,8 @@ function admissionIdentity_(q){
  if(q.userId&&String(q.userId).trim()!==id)throw Error('Student ID must match Samagra ID');
  return id;
 }
-function nextStudentRoll_(records){
+function nextStudentRoll_(records,cls){
+ if(cls&&config_().ROLL_WINGS){const roll=wingNext_(records,cls,config_());if(roll)return roll;}
  const start=Number(config_().ROLL_START||1);
  const roll=records.reduce((n,r)=>/^\d+$/.test(r.Roll)?Math.max(n,Number(r.Roll)+1):n,start);
  if(!Number.isSafeInteger(roll)||roll<1)throw Error('Review roll number settings');
@@ -564,13 +571,13 @@ function admitStudent_(a,q,approved=null) {
   if(!old){
    const pending=insGet_('Admission_Requests',id);
    if(pending&&pending.status!=='ENROLLED'&&!approved)throw Error('Review the existing application first');
-   profile.Roll=nextStudentRoll_(records);
+   profile.Roll=nextStudentRoll_(records,cl);
    if(approved){profile.PrivatePhotoID=approved.photo||'';profile.AdmissionExtra_JSON=JSON.stringify(approved.extra);}
   }
   else {
    if(prior.Samagra&&profile.Samagra!==prior.Samagra)throw Error('Samagra ID is permanent');
    if(!prior.Samagra&&profile.Samagra)admissionIdentity_({sssm:profile.Samagra});
-   profile.Roll=prior.Roll||nextStudentRoll_(records);
+   profile.Roll=prior.Roll||nextStudentRoll_(records,cl);
   }
   if(profile.Samagra&&users_().some(x=>x.UserID===profile.Samagra&&x.UserID!==id))throw Error('Samagra ID already in use');
   for(const k of ['Samagra','PEN','APAAR','Enrollment','Aadhaar'])if(profile[k]&&records.some(r=>r[k]===profile[k]&&admissionStudentId_(r)!==id))throw Error(k+' already registered to another student');
@@ -614,14 +621,14 @@ function resetDevice_(a, q) {
 }
 function setConfig_(a, q) {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/, within = (v, lo, hi) => v.trim() !== '' && Number(v) >= lo && Number(v) <= hi;
-  const rules = { ROLL_START:v=>/^[1-9]\d{0,8}$/.test(v), ID_CARD_NAME:v=>v.trim()&&v.length<=80, ID_CARD_MOTTO:v=>v.length<=100, ID_CARD_LOGO_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ID_CARD_SIGNATURE_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ORG_TITLE: v => v.trim(), BRANCH_NAME: v => v.trim(), TARGET_LAT: v => within(v, -90, 90), TARGET_LNG: v => within(v, -180, 180),
+  const rules = { ROLL_WINGS:v=>wingCheck_(v), ROLL_START:v=>/^[1-9]\d{0,8}$/.test(v), ID_CARD_NAME:v=>v.trim()&&v.length<=80, ID_CARD_MOTTO:v=>v.length<=100, ID_CARD_LOGO_URL:v=>!v||(/^https:\/\//i.test(v)&&v.length<=300), ID_CARD_SIGNATURE_URL:v=>!v||(/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(v)&&v.length<=32000)||(/^https:\/\//i.test(v)&&v.length<=300), ORG_TITLE: v => v.trim(), BRANCH_NAME: v => v.trim(), TARGET_LAT: v => within(v, -90, 90), TARGET_LNG: v => within(v, -180, 180),
     RADIUS_METERS: v => within(v, 1, 100000), SHIFT_START: v => time.test(v), SHIFT_END: v => time.test(v), GRACE_MINS: v => within(v, 0, 600), LEAVE_CALENDAR_ID: v => v.length < 200, ACADEMIC_SESSION: v => /^\d{4}-\d{2}$/.test(v) };
   const customBrand=config_().BRAND_PROFILE.custom;
   const keys = Object.keys(rules).filter(k => q[k] !== undefined && !['ORG_TITLE','ID_CARD_NAME','ID_CARD_LOGO_URL'].includes(k) && !(customBrand&&['BRANCH_NAME','ID_CARD_MOTTO'].includes(k)));
   keys.forEach(k => { if (!rules[k](String(q[k]))) throw Error('Check the value of ' + k); });
   const all = rows_('Config');
   keys.forEach(Key => save_('Config', HEAD.Config, { _row: (all.find(r => r.Key === Key) || {})._row, Key, Value: q[Key] }));
-  audit_(a, 'CONFIG', keys.map(k => k + '=' + q[k]).join(', '));
+  audit_(a, 'CONFIG', keys.map(k => k==='ID_CARD_SIGNATURE_URL'||k==='ROLL_WINGS'?k:k+'='+q[k]).join(', '));
   return 'Settings saved';
 }
 
@@ -913,6 +920,7 @@ function dailyJob_() {
     log.push('daily ' + backup_('Daily'));
     if (fmt_('u') === '7') log.push('weekly ' + backup_('Weekly'));
     if (fmt_('d') === '1') log.push('monthly ' + backup_('Monthly'));
+    expireBackups322_();
     audit_(sys, 'DAILY_JOB', log.join('; '));
   } catch (e) { logError_('dailyJob_', e); } finally { lock.releaseLock(); }
 }

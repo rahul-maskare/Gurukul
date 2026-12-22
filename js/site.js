@@ -3,12 +3,20 @@ const portal=document.getElementById('staffPortal')
 const site=document.getElementById('publicSite')
 const retry=document.getElementById('retrySite')
 const lang=new URLSearchParams(location.search).get('lang')==='hi'?'hi':'en'
+let attempts=0
 let loaded=false, loading=false, lastFocus
 const identityKey='school.home.'+location.pathname+'.'+lang
 const icon=document.getElementById('schoolIcon')
 const pngSrc=s=>typeof s==='string'&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(s)?s:''
 const opening=document.getElementById('home325')
 document.documentElement.lang=lang
+// Show the same public sections while live data is negotiated. Exclude all actions and notices.
+Promise.all([import('./home.js?v=3.22'),import('./opening322.js')]).then(([{render},{default:doc}])=>{
+ if(loaded||!opening.isConnected)return
+ const m=render({doc,feed:[],choices:[],writable:false,session:''},lang).querySelector('main')
+ m.querySelectorAll('form,button,iframe,script,[data-command],a[href^="#"]').forEach(x=>x.remove())
+ for(const el of [...m.children]){el.removeAttribute('data-kind');el.dataset.static322='';opening.querySelector('footer')?.before(el)}
+}).catch(()=>{})
 if(lang==='hi')for(const el of opening.querySelectorAll('[data-hi325]'))el.textContent=el.dataset.hi325
 opening.querySelector('[data-command=toggleLanguage]').onclick=()=>{
  location.search='?lang='+(lang==='en'?'hi':'en')
@@ -18,7 +26,7 @@ try{
  if(cached?.name)for(const el of opening.querySelectorAll('[data-id=headerSchoolName],[data-id=heroTitle]'))el.textContent=cached.name
  if(pngSrc(cached?.logo)){
   icon.href=cached.logo
-  for(const el of opening.querySelectorAll('img'))el.src=cached.logo
+  for(const el of opening.querySelectorAll('header img,#hero img'))el.src=cached.logo
  }
  if(cached?.tagline)opening.querySelector('[data-i18n=headerSub]').textContent=cached.tagline
  if(cached?.motto)opening.querySelector('#hero [data-field=f0]').textContent=cached.motto
@@ -73,6 +81,7 @@ site.addEventListener('click',e=>{
 addEventListener('hashchange',()=>{if(location.hash==='#staff')openLogin()})
 async function start(){
  if(loading||loaded)return
+ attempts++
  loading=true
  retry.hidden=true
  const msg=document.getElementById('message')
@@ -80,11 +89,11 @@ async function start(){
  try{
   const config=import('./connection.js').then(m=>m.request('config'))
   const [{render,media,safe},{hydrate},data]=await Promise.all([
-   import('./home.js?v=3.20.5'),import('./hydrate.js?v=3.21'),config
+   import('./home.js?v=3.22'),import('./hydrate.js?v=3.21'),config
   ])
   if(!data){
    try{localStorage.removeItem(identityKey)}catch{}
-   opening.querySelector('#hero').hidden=true
+   opening.querySelector('#hero').hidden=true;opening.querySelectorAll('[data-static322]').forEach(x=>x.remove());loaded=true
    msg.textContent=lang==='hi'?'विद्यालय की वेबसाइट प्रकाशित नहीं है।':'The school website is not published.'
    retry.hidden=false
    return
@@ -97,7 +106,7 @@ async function start(){
   const model=render(data,lang)
   const main=model.querySelector('main'),settings=model.querySelector('#settings'),viewer=model.querySelector('#viewer')
   if(!main||!settings||!viewer)throw Error()
-  const school=data.schoolInfo||{},logo=pngSrc(school.logoUrl)||media(school.logoUrl,true)||media(data.doc.brand.logoUrl,true)||'assets/logo.webp'
+  const school=data.schoolInfo||{},logo=pngSrc(school.logoUrl)||media(school.logoUrl,true)||media(data.doc.brand.logoUrl,true)||'assets/school325.png'
   const name=data.doc.brand.schoolName[lang]||school.name
   const hero=data.doc.sections.find(s=>s.kind==='hero'&&s.enabled)
   const motto=hero?.fields?.find(x=>x.id==='f0')?.value?.[lang]||''
@@ -126,6 +135,8 @@ async function start(){
    login.textContent=lang==='hi'?'कर्मचारी प्रवेश':'Staff / Institute Login'
    main.prepend(login)
   }
+  const logos=[...main.querySelectorAll('[data-id=headerLogoBox] img,[data-id=heroEmblemBox] img')]
+  await Promise.race([Promise.allSettled(logos.map(img=>img.decode())),new Promise(r=>setTimeout(r,1600))])
   while(portal.open)await new Promise(resolve=>portal.addEventListener('close',resolve,{once:true}))
   document.documentElement.lang=lang
   document.title=model.title
@@ -139,7 +150,8 @@ async function start(){
   if(focusLogin)main.querySelector('[data-command=openLoginModal]')?.focus({preventScroll:true})
   if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
  }catch{
-  msg.textContent=lang==='hi'?'वेबसाइट लोड नहीं हुई। पुनः प्रयास करें या कर्मचारी प्रवेश चुनें।':'Could not load school information. Retry or use staff login.'
+  msg.textContent=lang==='hi'?'सहेजी गई जानकारी दिखाई गई है। नई सूचनाएँ अभी उपलब्ध नहीं हैं।':'Showing saved school information. Live notices and forms are unavailable.'
+  if(attempts<2)setTimeout(()=>{if(!portal.open&&!loaded&&attempts===1)start()},3500)
   retry.hidden=false
  }finally{loading=false}
 }

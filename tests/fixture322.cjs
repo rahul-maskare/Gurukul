@@ -14,6 +14,7 @@ const context=vm.createContext({console,SpreadsheetApp:{flush(){}}, fixture:{sto
 },CacheService:{getScriptCache:()=>({get:k=>fails.get(k),put:(k,v)=>fails.set(k,v),remove:k=>fails.delete(k)})},Session:{getScriptTimeZone:()=>'Asia/Kolkata',getEffectiveUser:()=>({getEmail:()=>'sender@example.invalid'})},MailApp:{getRemainingDailyQuota:()=>100,sendEmail:(...a)=>emails.push(a)}});
 vm.runInContext(source+'\n'+fs.readFileSync(path.join(root,'backend/AcademicExam.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Institutional.gs'),'utf8')+'\n'+fs.readFileSync(path.join(root,'backend/Email.gs'),'utf8')+`
 ${fs.readFileSync(path.join(root,'backend/Communication.gs'),'utf8')}
+${fs.readFileSync(path.join(root,'backend/Campus.gs'),'utf8')}
 const db=fixture.store;
 function table(n){if(!db.has(n))db.set(n,[]);return db.get(n);}
 rows_=(name,head)=>{const data=fixture.clone(table(name));if(requestRows)requestRows.set(name,data);return data;};

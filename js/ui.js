@@ -72,12 +72,30 @@ function finderButton(c){
  button.append(groupIcon(c.group),copy,arrow);if(c.tile.dataset.tab===currentSection)button.setAttribute('aria-current','page');
  button.onclick=()=>{if(isBusy()||!available(c.tile))return;closeDrawer();if($('m-ux-search').open)$('m-ux-search').close();collapseFab();c.tile.click();};return button;
 }
+// Compact only the Home shortcuts. Search and Modules retain all authorized destinations.
+let compactHome=true,homeKey=''
+addEventListener('institutionaccess',e=>{
+ homeKey='gurukul.compact.'+(e.detail?.userId||'')
+ try{compactHome=localStorage.getItem(homeKey)!=='no'}catch{}
+ if($('uxHomeGroups'))showGroups($('uxHomeGroups'),catalog)
+})
 function showGroups(host,results){
+ const home=host.id==='uxHomeGroups'
+ const occasional=x=>['m-promote','m-csv','m-reset','m-holiday'].includes(x.tile.dataset.open)||['studentBulkTile','promotionTile'].includes(x.tile.id)||['mail','tv','live','operations'].includes(x.tile.dataset.tab)
+ const toggle=home&&results.some(occasional)
+ if(toggle&&compactHome)results=results.filter(x=>!occasional(x))
  host.replaceChildren();
  for(const group of TOOL_GROUPS){
   const tools=results.filter(x=>x.group===group);if(!tools.length)continue;
   const section=document.createElement('section'),title=document.createElement('h3'),items=document.createElement('div');
   section.className='liquid-group';title.className='tool-category-title';uiText(title,group);items.className='tool-category-list';items.append(...tools.map(finderButton));section.append(title,items);host.append(section);
+ }
+ if(toggle){
+  const more=document.createElement('button');more.type='button';more.className='ghost'
+  more.textContent=compactHome?'Show occasional tools':'Keep daily tools on Home'
+  more.setAttribute('aria-expanded',String(!compactHome))
+  more.onclick=()=>{compactHome=!compactHome;try{localStorage.setItem(homeKey,compactHome?'yes':'no')}catch{}showGroups(host,catalog)}
+  host.append(more)
  }
 }
 function filterTools(){

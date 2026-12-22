@@ -18,7 +18,7 @@ export function toolGroup(id,tab,modal){
  if(tab==='analytics'||tab==='tv')return 'Analytics';
  if(tab==='employee')return 'Staff & access';
  if(tab==='studio')return 'Analytics';
- if(tab==='mail'||tab==='live'||tab==='desk')return 'Communication';
+ if(id==='waCenter'||tab==='mail'||tab==='live'||tab==='desk')return 'Communication';
  if(tab==='permissions'||tab==='developer'||tab==='operations')return 'School settings';
  if(['admissionTile','studentManageTile','studentBulkTile','promotionTile'].includes(id)||['m-pupil','m-promote','m-directory'].includes(modal))return 'Student records';
  if(['m-classes','m-config'].includes(modal))return 'School settings';

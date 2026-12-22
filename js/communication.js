@@ -58,9 +58,10 @@ export async function openCenter(request,initial=''){
  const start=field(controls,'From','date',today),end=field(controls,'Through','date',today),filter=field(controls,'Exact status, event, template ID, campaign or sender ID')
  const out=el('div')
  async function stats(){
- const {g,counts,online,average,paused}=await api('stats',{from:stamp(start.value+'T00:00'),to:stamp(end.value+'T23:59')+59999,filter:filter.value.trim()})
+ const {g,counts,online,average,paused,window:hours,hour}=await api('stats',{from:stamp(start.value+'T00:00'),to:stamp(end.value+'T23:59')+59999,filter:filter.value.trim()})
  out.replaceChildren()
  const info=box(out,(online?g.state:'Offline or stale')+' · '+(paused?'Paused':'Queue enabled'))
+ if(hours)info.append(el('p','Sending hours '+hours[0]+':00 – '+hours[1]+':00 IST. '+(hour<hours[0]||hour>=hours[1]?'Outside sending hours. ':'')+(!online?'Check Ubuntu service, clock and deployment.':paused?'Resume sending in Gateway Management.':g.state!=='READY'?'Check pairing on the school server.':counts.CONSENT_REQUIRED?'Review contacts waiting for verified consent.':'Check the queue for document and scheduling holds.')))
  info.append(el('p','Last heartbeat '+when(g.heartbeat)+' · local events '+(g.pending??'—')+' · uptime '+(g.uptime??'—')+' s · version '+(g.version||'—')),el('p','Mean time to send including holds '+(average??'—')+' s '+(g.error||'')))
  if(part==='gateway'&&can('gateway','settings'))for(const command of ['pause','resume','restart'])info.append(btn(command==='pause'?'Emergency pause':command,async()=>{if(confirm(command+' delivery service?')){await api('control',{command});await stats()}}))
  const chart=box(out,'Message counts')
@@ -72,9 +73,10 @@ export async function openCenter(request,initial=''){
  if(part==='settings'){
  const data=await api('settings'),fields={}
  for(const [k,label] of Object.entries({start:'Start hour',end:'End hour (exclusive)',poll:'Poll interval in seconds',attempts:'Maximum pre-send attempts'}))fields[k]=field(main,label,'number',data[k])
+ const birthdays=field(main,'Allow birthday greetings after 00:05 IST even during quiet hours','checkbox',data.midnightBirthdays)
  const approval=field(main,'New application review','select',data.approval,[['existing','Existing assigned teacher / admin fallback'],['admin','Admin final'],['recommend','Teacher recommendation → admin final']])
  const lang=field(main,'Default language','select',data.language,[['en','English'],['hi','हिंदी']])
- if(can(part,'settings'))main.append(btn('Save settings',async()=>{await api('settings',{save:true,approval:approval.value,language:lang.value,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,+n.value]))});return 'Saved'}))
+ if(can(part,'settings'))main.append(btn('Save settings',async()=>{await api('settings',{save:true,midnightBirthdays:birthdays.checked,approval:approval.value,language:lang.value,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,+n.value]))});return 'Saved'}))
  return
  }
  if(part==='permissions'){main.append(el('p','Use Individual User ID permissions to select Communication Center and its released tools. Teachers need assigned class scope and chat assignment. Changes require Developer or Super Admin.'),btn('Open permissions',()=>{dlg.close();dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'}))}));return}
@@ -108,7 +110,7 @@ export async function openCenter(request,initial=''){
  history.onchange=restore;body.oninput=show;restore()
  enabled.disabled=!can('rules','settings')
  for(const k of vars[event.value])edit.append(btn(k,()=>{body.setRangeText('{{'+k+'}}',body.selectionStart,body.selectionEnd,'end');show()}))
- edit.append(preview,el('p',({ADMISSION_SUBMITTED:'Application PDF',ADMISSION_APPROVED:'Confirmation letter PDF',ADMIT_CARD_READY:'Admission card PDF'})[event.value]||'Text only'))
+ edit.append(preview,el('p',({ADMISSION_SUBMITTED:'Application PDF',ADMISSION_APPROVED:'Confirmation letter PDF',ADMIT_CARD_READY:'Admission card PDF',STUDENT_ID_READY:'Student ID card PDF'})[event.value]||'Text only'))
  if(lang.value==='en')edit.append(btn('Use default',()=>{body.value=defaults[event.value];show()}))
  for(const published of [false,true])if(can('templates','update')&&(!published||can('templates','finalize')))edit.append(btn(published?'Publish version':'Save draft',async()=>{
  if(published&&!confirm('Apply to future events?'))return
@@ -119,10 +121,11 @@ export async function openCenter(request,initial=''){
  }
  if(part==='contacts'){
  async function verify(b,x,user){
+ const birth=user&&x.staff?field(b,'Staff birthday (optional)','date'):null
  const proof=field(b,'Verification & consent evidence reference')
  for(const yes of [true,false])if(yes||!user)b.append(btn(yes?'Confirm verified opt-in':'Withdraw consent',async()=>{
  if(!confirm('Confirm '+(yes?'verified consent':'withdrawal')+' for '+x.phone+'?'))return
- await api('verify',{id:x.id,user:user?x.id:'',phone:x.phone,proof:proof.value,yes});await view();return 'Contact updated'
+ await api('verify',{birthday:birth?.value,id:x.id,user:user?x.id:'',phone:x.phone,proof:proof.value,yes});await view();return 'Contact updated'
  }))
  }
  if(can(part,'settings'))main.append(btn('Link a registered school contact',async()=>{main.replaceChildren();await search(main,'directory',(rows,x)=>verify(box(rows,[x.name,x.cls,x.phone].join(' · ')),x,true))}))
@@ -135,7 +138,7 @@ export async function openCenter(request,initial=''){
  const c=field(rows,x.name+' · '+x.cls+' · '+x.phone+(x.eligible?'':' · consent required'),'checkbox',selected.has(x.id))
  c.disabled=!x.eligible;c.onchange=()=>{if(!bulk&&c.checked){selected.clear();for(const other of rows.querySelectorAll('input'))if(other!==c)other.checked=false}if(c.checked)selected.add(x.id);else selected.delete(x.id)}
  })
- const kind=part==='docs'?field(b,'Individual PDF per selected recipient','select','ATTENDANCE',[['ATTENDANCE','Monthly attendance'],['PAYSLIP','Finalized payslip'],...(can('send','create')?[['UPLOAD','Upload an existing individual PDF']]:[])]):null
+ const kind=part==='docs'?field(b,'Individual PDF per selected recipient','select','ATTENDANCE',[['ATTENDANCE','Monthly attendance'],['ID_CARD','School ID card'],['PAYSLIP','Finalized payslip'],...(can('send','create')?[['UPLOAD','Upload an existing individual PDF']]:[])]):null
  const month=kind?field(b,'Report month','month',new Date().toISOString().slice(0,7)):null
  const text=field(b,'Message','area'),at=can('schedule','create')?field(b,'Schedule · India time','datetime-local'):null,expires=field(b,'Expiry · India time','datetime-local')
  const ref=part==='docs'?field(b,'Original document number & version'):null
@@ -149,7 +152,7 @@ export async function openCenter(request,initial=''){
  if(file){
  file.accept='application/pdf'
  kind.onchange=()=>{const upload=kind.value==='UPLOAD'
- file.parentNode.hidden=ref.parentNode.hidden=!upload;month.parentNode.hidden=upload
+ file.parentNode.hidden=ref.parentNode.hidden=!upload;month.parentNode.hidden=upload||kind.value==='ID_CARD'
  for(const n of [at,expires])if(n)n.parentNode.hidden=!upload}
  kind.onchange()
  }
