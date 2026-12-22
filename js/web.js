@@ -1,7 +1,7 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
 import {API_URL,INSTALLATION_BRAND} from './config.js?v=3.13.0';
 import {applyBrand,getBrand} from './branding.js?v=3.13.0';
-import {secureRequest,warmSecureTransport} from './secure-transport.js?v=3.20.0';
+import {secureRequest,warmSecureTransport} from './secure-transport.js?v=3.23';
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};

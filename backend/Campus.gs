@@ -25,8 +25,8 @@ function wingNext_(records,cls,config){
 function staffCard322_(u,internal){
  if(!internal)insRequire_(u,'cards','print')
  if(insDisplayOnly_(u)||!['ADMIN','TEACHER','EMPLOYEE'].includes(u.Role)||u.UserID==='DEVELOPER')throw Error('Staff account required')
- const c=config_(),b=schoolInfo_(c)
- return {schoolInfo:{...b,session:currentSession_(),udiseCode:b.dise,signatureUrl:c.ID_CARD_SIGNATURE_URL||'',signatureLabel:'Principal / Headmaster'},students:[{staff:true,id:u.UserID,name:u.FullName,role:u.Role,department:u.Class_Or_Dept,mobile:u.Phone,photoUrl:staffPhotoValue_(u)}]}
+ const c=config_(),b=schoolInfo_(c),profile=insGet_('Staff_Profiles',u.UserID)||{}
+ return {schoolInfo:{...b,session:currentSession_(),udiseCode:b.dise,layout:c.ID_SIGNATURE_LAYOUT,signatureUrl:c.ID_CARD_SIGNATURE_URL||'',signatureLabel:'Principal / Headmaster'},students:[{staff:true,dob:profile.dob||'',address:profile.address||'',aadhaar:internal?'':profile.aadhaar||'',id:u.UserID,name:u.FullName,role:u.Role,department:u.Class_Or_Dept,mobile:u.Phone,photoUrl:staffPhotoValue_(u)}]}
 }
 function expireBackups322_(){
  const now=new Date(),d=now.getUTCDate()
@@ -43,7 +43,7 @@ function expireBackups322_(){
 }
 function kiosk322_(e){
  const p=props_(),key=p.getProperty('KIOSK_SECRET'),raw=e.payload
- waCheck_(/^[a-f0-9]{64}$/.test(key||'')&&typeof raw==='string'&&raw.length<600&&typeof e.mac==='string')
+ waCheck_(/^[a-f0-9]{64}$/.test(key||'')&&typeof raw==='string'&&raw.length<50000&&typeof e.mac==='string')
  const mac=Utilities.base64Encode(Utilities.computeHmacSha256Signature(raw,key,Utilities.Charset.UTF_8))
  let diff=e.mac.length^mac.length
  for(let i=0;i<mac.length;i++)diff|=mac.charCodeAt(i)^e.mac.charCodeAt(i)
@@ -54,10 +54,11 @@ function kiosk322_(e){
   requestRows=new Map()
   waCheck_(p.getProperty('KIOSK_SECRET')===key&&Number.isSafeInteger(q.ts)&&Math.abs(Date.now()-q.ts)<60000&&q.ts>Number(p.getProperty('KIOSK_LAST')||0))
   p.setProperty('KIOSK_LAST',String(q.ts))
-  waCheck_(/^[a-f0-9]{64}$/.test(q.device)&&JSON.parse(p.getProperty('KIOSK_DEVICES')||'[]').includes(q.device)&&['checkin','checkout'].includes(q.action))
+  waCheck_(/^[a-f0-9]{64}$/.test(q.device)&&JSON.parse(p.getProperty('KIOSK_DEVICES')||'[]').includes(q.device)&&['checkin','checkout','desk','class','mark','report','studentPatch'].includes(q.action))
   const user=users_().find(x=>x.UserID===q.id&&x.Active==='TRUE'&&['TEACHER','EMPLOYEE'].includes(x.Role))
   waCheck_(user&&!planReadOnly319_())
   const u=insEffectiveActor_(user),req={action:q.action}
+  if(!['checkin','checkout'].includes(q.action))return desk323_(u,q)
   guard319_(u,req);insGateRoute_(u,req);enforceAction_(u,req)
   const shift=arrival318_(u,fmt_('yyyy-MM-dd'))?.shift,t=minute318_(fmt_('HH:mm'))
   waCheck_(shift&&t>=minute318_(shift.open)&&(q.action==='checkin'?t<minute318_(shift.finish):t>=minute318_(shift.finish)&&t<=minute318_(shift.finish)+30))
@@ -106,7 +107,7 @@ function campusTimer_(){
   if(!birthday&&!rules.length)return
   const people=users_().filter(x=>x.Active==='TRUE')
   if(birthday){
-   const profiles=new Map()
+   const profiles=new Map(insRows_('Staff_Profiles').map(x=>[x.id,x.dob]))
    for(const x of rows_('Directory|Student_Admission',ADMISSION_FIELDS)){
     const id=admissionStudentId_(x)
     if(!profiles.has(id)||id===x.ID)profiles.set(id,x.DOB)
@@ -126,9 +127,70 @@ function identity322_(u){
  let out
  if(u.Role==='STUDENT'){
   const p=studentAdmission_(u.UserID,currentSession_()),c=config_(),b=schoolInfo_(c)
-  out={schoolInfo:{...b,name:c.ID_CARD_NAME||b.name,session:currentSession_(),udiseCode:b.dise,signatureUrl:c.ID_CARD_SIGNATURE_URL||'',signatureLabel:'Principal / Headmaster'},students:[{id:u.UserID,samagra:p.Samagra||u.UserID,name:u.FullName,fatherName:p.Father,motherName:p.Mother,studentClass:u.Class_Or_Dept,roll:p.Roll,dob:p.DOB,mobile:u.Phone,address:p.Address,photoUrl:centralStudentPhoto_(u,p)}]}
+  out={schoolInfo:{...b,name:c.ID_CARD_NAME||b.name,session:currentSession_(),udiseCode:b.dise,layout:c.ID_SIGNATURE_LAYOUT,signatureUrl:c.ID_CARD_SIGNATURE_URL||'',signatureLabel:'Principal / Headmaster'},students:[{id:u.UserID,samagra:p.Samagra||u.UserID,name:u.FullName,fatherName:p.Father,motherName:p.Mother,studentClass:u.Class_Or_Dept,roll:p.Roll,dob:p.DOB,mobile:u.Phone,address:p.Address,photoUrl:centralStudentPhoto_(u,p)}]}
  }else out=staffCard322_(u,true)
  // No remote downloads from the gateway. Do not send national identifiers.
  for(const img of [out.schoolInfo.logoUrl,out.students[0].photoUrl,out.schoolInfo.signatureUrl||'data:image/png;base64,'])waCheck_(/^data:image\/(png|jpeg|webp);base64,/.test(img),'Upload a school logo, photo and any signature instead of external links')
  return out
+}
+
+function sessionRange323_(v){
+ if(!v)return true
+ const [a,b]=String(v).split('|')
+ return /^\d{4}-\d\d-\d\d\|\d{4}-\d\d-\d\d$/.test(v)&&a<b&&+b.slice(0,4)===+a.slice(0,4)+1&&[a,b].every(d=>Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d)
+}
+
+function desk323_(u,q){
+ const shift=arrival318_(u,fmt_('yyyy-MM-dd'))?.shift,now=minute318_(fmt_('HH:mm'))
+ waCheck_(shift&&!insDisplayOnly_(u)&&now>=minute318_(shift.open)&&now<=minute318_(shift.finish))
+ const cls=q.cls,classes=classes_(u).filter(c=>activeClasses_().includes(c)),proof={mode:'School PC '+q.device.slice(0,12),distance:null}
+ const check=(action,id)=>{
+  const req={action,cls,userId:id,task:action==='studentPatch'?'contact':undefined}
+  guard319_(u,req);insGateRoute_(u,req);enforceAction_(u,req)
+ }
+ check('status')
+ const reply=data=>json_({ok:true,...data})
+ audit_(u,'SCHOOL_PC',proof.mode+' '+q.action)
+ if(q.action==='desk')return reply({classes})
+ waCheck_(classes.includes(cls))
+ const pupils=classList_(u,cls)
+ if(q.action==='class'){
+  check('roster')
+  const may=(action,id)=>{try{check(action,id);return true}catch{return false}}
+  const scope=may('report')?insReportScope_(u):null
+  return reply({cls,month:fmt_('yyyy-MM'),mark:may('mark'),list:roster_(u,{cls}).map(({id,name,status,cutoff})=>({id,name,status,cutoff,edit:canEditStudent_(u)&&may('studentPatch',id),report:!!scope&&scope.target(pupils.find(x=>x.UserID===id))&&may('report',id)}))})
+ }
+ if(q.action==='mark'){
+  check('mark')
+  return reply({message:mark_(u,{cls,marks:q.marks},proof)})
+ }
+ const userId=q.student
+ waCheck_(pupils.some(x=>x.UserID===userId));check(q.action,userId)
+ if(q.action==='report'){
+  const {name,days,percent}=report_(u,{userId,month:q.month,skipPhoto:true})
+  return reply({name,days:days.map(({date,status})=>({date,status})),percent})
+ }
+ waCheck_(q.action==='studentPatch'&&typeof q.address==='string'&&q.address.trim()&&q.address.length<=300)
+ return reply({message:studentPatch_(u,{userId,task:'contact',address:q.address})})
+}
+
+function copy323_(u,q){
+ insNeedAdmin_(u);insRequire_(u,'permissions','settings')
+ const find=id=>users_().find(x=>x.UserID===id&&x.Active==='TRUE'&&['EMPLOYEE','TEACHER'].includes(x.Role)&&!insDisplayOnly_(x))
+ const src=find(q.from),dst=find(q.userId)
+ if(!src||!dst||src.UserID===dst.UserID||q.confirm!==true)throw Error('Choose two different active staff accounts')
+ const old=insGet_('User_Module_Permissions',dst.UserID),modules={...old?.modules},source=insGrant_(src)
+ const skip=k=>k==='tv_display'||k==='communication'||k.startsWith('wa_')||!insAllowed_(u,k)
+ for(const k of Object.keys(modules))if(!skip(k))delete modules[k]
+ for(const [module,g] of Object.entries(source)){
+  if(skip(module))continue
+  modules[module]=insSaveGrant_(u,{...g,module,userId:dst.UserID},true)
+ }
+ const perms=perms_(src),access={}
+ for(const k of PERMS)access[k]=['MANUAL_REMOTE','can_view_sensitive_students'].includes(k)?perms_(dst)[k]===true:perms[k]===true
+ for(const k of ACTION_RULES)access['allow_'+k]=!perms['deny_'+k]
+ insWrite_('User_Module_Permissions',{...old,id:dst.UserID,modules,actor:u.UserID})
+ permissions_(u,{userId:dst.UserID,positivePermissions:true,access})
+ audit_(u,'COPY_PERMISSIONS',src.UserID+' to '+dst.UserID)
+ return true
 }

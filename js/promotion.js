@@ -1,4 +1,4 @@
-import {api} from './api.js?v=3.20.0';
+import {api} from './api.js?v=3.23';
 import {nextClass,visiblePromotion} from './organization.js?v=3.20.0';
 const $=id=>document.getElementById(id),dialog=$('m-promote'),preview=$('promotionPreview'),commit=$('promotionCommit'),list=$('promotionRoster');
 let meta=null,plan=null,receipt=null,loading=false,seq=0;
@@ -75,6 +75,16 @@ preview.onsubmit=async e=>{
  }catch(err){say(err.message+' Use Load students to retry.',true);}
 };
 $('promotionSearch').oninput=filterRows;$('promotionFilter').onchange=filterRows;
+$('promotionAll').textContent='Select visible eligible students'
+const whole323=document.createElement('button');whole323.type='button';whole323.textContent='Select entire eligible class'
+$('promotionAll').after(whole323)
+whole323.onclick=()=>{
+ const eligible=[...list.querySelectorAll('input:not(:disabled)')]
+ if(eligible.length>(meta?.limit||100)){say('This class exceeds the batch limit. Promote in groups.');return}
+ $('promotionSearch').value='';$('promotionFilter').value='eligible'
+ $('promotionFilter').dispatchEvent(new Event('change'))
+ eligible.forEach(c=>c.checked=true);selection()
+}
 $('promotionAll').onclick=()=>{let n=ids().length,limit=meta?.limit||100;for(const r of list.children){const c=r.querySelector('input');if(!r.hidden&&!c.disabled&&!c.checked&&n<limit){c.checked=true;n++;}}selection();};
 $('promotionNone').onclick=()=>{for(const c of list.querySelectorAll('input:not(:disabled)'))c.checked=false;selection();};
 list.addEventListener('change',selection);$('promotionReason').oninput=selection;$('promotionReasonChoice').onchange=()=>{reasonUI();selection();};$('promotionOccupied').onchange=selection;

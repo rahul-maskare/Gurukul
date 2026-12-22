@@ -1,12 +1,12 @@
 // Communication actions run inside the portal's script lock or waEndpoint_.
 function waRows_(t){return insRows_('WA_'+t)}
-function waFind_(t,id){return waRows_(t).find(x=>x.id===id)}
+function waFind_(t,id){return insGet_('WA_'+t,id)}
 function waPut_(t,r){return insWrite_('WA_'+t,{...r,_row:waFind_(t,r.id)?._row})}
 function waId_(){return Utilities.getUuid()}
 function waCheck_(v,msg='Communication action unavailable'){if(!v)throw Error(msg)}
 function waLog_(actor,action,ref=''){insWrite_('WA_Audit',{id:waId_(),actor,action,ref,at:insNow_()})}
 function waSafe_(f){try{if(insRelease_().wa_rules&&props_().getProperty('WA_INSTALLED'))f()}catch(e){try{waLog_('SYSTEM','Automation failed • review source records')}catch(_){}}}
-function waSettings_(){return waFind_('Settings','school')||{id:'school',paused:true,approval:'existing',language:'en',start:8,end:20,poll:20,attempts:4}}
+function waSettings_(){return waFind_('Settings','school')||{id:'school',paused:true,approval:'existing',language:'en',start:8,end:20,poll:10,attempts:4}}
 function waPhone_(s){
  let n=String(s||'').trim().replace(/[ ()-]/g,'')
  if(/^[6-9]\d{9}$/.test(n))n='+91'+n
@@ -82,6 +82,7 @@ School Administration`,
  APPLICATION_REJECTED:'Dear {{parentName}}, application {{applicationNumber}} for {{studentName}} was not approved. Contact {{schoolName}} for details.',
  APPLICATION_INCOMPLETE:'Dear {{parentName}}, please contact {{schoolName}} about missing information in application {{applicationNumber}}.',
  APPLICATION_WITHDRAWN:'Dear {{parentName}}, {{schoolName}} has recorded withdrawal of application {{applicationNumber}}.',
+ STUDENT_MARKED:'{{studentName}} · {{confirmedClass}} · {{attendanceDate}} · {{attendanceStatus}} · {{schoolName}}',
  STUDENT_ABSENT:'{{studentName}} • {{confirmedClass}} was recorded absent on {{attendanceDate}}. Please contact {{schoolName}} if this is incorrect.',
  ANNOUNCEMENT:'{{announcementTitle}}\n{{announcementContent}}\n{{schoolName}}'
  }
@@ -122,7 +123,7 @@ function waVars_(event){
  const common='schoolName schoolAddress schoolContact schoolEmail '
  const more={CHECK_IN:'name date time status',CHECK_OUT:'name date time hours',LEAVE_RECORDED:'name date time status',SHIFT_REMINDER:'name date time shift',BIRTHDAY:'name date',KIOSK_ALERT:'name date time',REVIEW_NEEDED:'applicationNumber appliedClass',APPLICATION_VERIFIED:'applicationNumber parentName appliedClass studentName',APPLICATION_RECOMMENDED:'applicationNumber parentName appliedClass studentName',APPLICATION_CORRECTED:'applicationNumber parentName appliedClass studentName'}
  if(more[event])return (common+more[event]).split(' ')
- return (common+(event==='ANNOUNCEMENT'?'announcementTitle announcementContent':event==='STUDENT_ABSENT'?'studentName confirmedClass attendanceDate attendanceStatus':'parentName guardianName studentName studentId applicationNumber registrationNumber appliedClass academicSession applicationDate '+(event==='ADMISSION_SUBMITTED'?'routing classTeacherName':'confirmedClass admissionNumber approvalDate rollNumber'))).trim().split(' ')
+ return (common+(event==='ANNOUNCEMENT'?'announcementTitle announcementContent':['STUDENT_ABSENT','STUDENT_MARKED'].includes(event)?'studentName confirmedClass attendanceDate attendanceStatus':'parentName guardianName studentName studentId applicationNumber registrationNumber appliedClass academicSession applicationDate '+(event==='ADMISSION_SUBMITTED'?'routing classTeacherName':'confirmedClass admissionNumber approvalDate rollNumber'))).trim().split(' ')
 }
 function waRender_(body,v){
  const out=body.replace(/{{(\w+)}}/g,(_,k)=>{
@@ -211,9 +212,9 @@ function waDecision_(r,status){
  const text=waRender_(t.body,{...waSchool_(schoolInfo_()),parentName:r.data.father||r.data.mother,studentName:r.data.name,applicationNumber:r.number,registrationNumber:r.number,applicationDate:r.date,academicSession:r.session,appliedClass:r.cls})
  waAdd_({id:event+'.'+r.number,cid:c.id,phone:c.phone,template:t.id,scope:'admission',module:'wa_rules',event,text,decision:status,at:Date.now()+t.delay*60000})
 }
-function waAttendance_(s,date){
+function waAttendance_(s,date,status='Absent'){
  const c=waFind_('Contacts','U.'+s.UserID)
- if(c&&waValid_(c,'school'))waAuto_('STUDENT_ABSENT',c,{...waSchool_(schoolInfo_()),studentName:s.FullName,confirmedClass:s.Class_Or_Dept,attendanceDate:date,attendanceStatus:'Absent'},c.id+'.'+date)
+ if(c&&waValid_(c,'school'))waAuto_(status==='Absent'?'STUDENT_ABSENT':'STUDENT_MARKED',c,{...waSchool_(schoolInfo_()),studentName:s.FullName,confirmedClass:s.Class_Or_Dept,attendanceDate:date,attendanceStatus:status},c.id+'.'+date+(status==='Absent'?'':'.'+status))
 }
 function waEndpoint_(env){
  const secret=props_().getProperty('WA_SECRET'),raw=env.payload
@@ -231,12 +232,17 @@ function waEndpoint_(env){
  const minute='wa'+Math.floor(now/60000),cache=CacheService.getScriptCache(),n=Number(cache.get(minute)||0)
  waCheck_(n<75);cache.put(minute,String(n+1),125)
  p.setProperty('WA_LAST_TS',String(q.ts))
+ const idle=q.method==='poll'&&q.state==='READY'&&!q.error&&!q.hold&&!q.pending&&!q.completed;
+ const hit=idle&&cache.get('waIdle323');
+ if(hit)return json_({ok:true,data:JSON.parse(hit)});
  const data=waGateway_(q)
  SpreadsheetApp.flush()
+ if(idle&&!data.job&&!data.restart)cache.put('waIdle323',JSON.stringify(data),15)
  return json_({ok:true,data})
  }finally{requestRows=null;lock.releaseLock()}
 }
 function waEligible_(j,settings,release){
+ if(j.project&&!waProjectAllowed_(j))return false
  const hour=Number(fmt_('H'))
  if(settings.paused||planReadOnly319_()||!release.communication||!release.wa_gateway||!release[j.module]||j.doc&&!release.wa_docs||j.scheduled&&!release.wa_schedule||(hour<settings.start||hour>=settings.end)&&!(j.event==='BIRTHDAY'&&settings.midnightBirthdays===true))return false
  const c=waFind_('Contacts',j.cid)
@@ -254,7 +260,7 @@ function waEligible_(j,settings,release){
  const u=users_().find(x=>x.UserID===c.entity),s=u&&arrival318_(u,fmt_('yyyy-MM-dd'))?.shift
  if(!s||today_(u).row.Mode||minute318_(fmt_('HH:mm'))>=minute318_(s.finish))return false
  }
- if(['STUDENT_ABSENT','CHECK_IN','CHECK_OUT','SHIFT_REMINDER','LEAVE_RECORDED'].includes(j.event)&&!release.attendance)return false
+ if(['STUDENT_ABSENT','STUDENT_MARKED','CHECK_IN','CHECK_OUT','SHIFT_REMINDER','LEAVE_RECORDED'].includes(j.event)&&!release.attendance)return false
  if(j.scope==='admission'&&(!release.admission||!release.admission_call))return false
  if(j.actor!=='SYSTEM'){
  const a=j.actor==='DEVELOPER'?insDeveloper_():users_().find(u=>u.UserID===j.actor&&u.Active==='TRUE')
@@ -349,7 +355,23 @@ function waIncoming_(q){
 }
 function waGateway_(q){
  const s=waSettings_(),r=insRelease_(),now=Date.now()
- if(q.method==='health')return {installed:!!props_().getProperty('WA_INSTALLED'),released:['communication','wa_gateway','wa_rules','wa_docs','wa_chats','wa_send'].filter(k=>r[k]),paused:s.paused,window:[s.start,s.end],hour:Number(fmt_('H')),readOnly:planReadOnly319_(),session:waFind_('Gateway','local')?.state||'No heartbeat',lastHeartbeat:waFind_('Gateway','local')?.heartbeat||0,states:waRows_('Queue').reduce((a,j)=>{a[j.status]=(a[j.status]||0)+1;return a},{})}
+ if(q.method==='health'){
+ const holds={},gateway=waFind_('Gateway','local')||{}
+ for(const j of waRows_('Queue').filter(waPending_).slice(0,100)){
+  let reason='Ready for review'
+  try{
+   if(j.status==='PROCESSING')reason='In flight'
+   else if(j.at>now)reason='Scheduled, delayed or retry'
+   else if(j.dep&&!['SENT','DELIVERED','READ'].includes(waFind_('Queue',j.dep)?.status))reason='Waiting for previous send'
+   else if(!waValid_(waFind_('Contacts',j.cid),j.scope,j.decision))reason='Verify phone, consent and record status'
+   else if(j.doc&&!waFind_('Documents',j.doc))reason='Missing document reference'
+   else if(!r[j.module]||j.doc&&!r.wa_docs)reason='Release required'
+   else if(j.status==='RETRY_PENDING')reason='Retry due'
+  }catch{reason='Source lookup failed'}
+  holds[reason]=(holds[reason]||0)+1
+ }
+ return {holds,version:gateway.version||'',pendingLocal:gateway.pending||0,localError:!!gateway.error,installed:!!props_().getProperty('WA_INSTALLED'),released:['communication','wa_gateway','wa_rules','wa_docs','wa_chats','wa_send'].filter(k=>r[k]),paused:s.paused,window:[s.start,s.end],hour:Number(fmt_('H')),readOnly:planReadOnly319_(),session:waFind_('Gateway','local')?.state||'No heartbeat',lastHeartbeat:waFind_('Gateway','local')?.heartbeat||0,states:waRows_('Queue').reduce((a,j)=>{a[j.status]=(a[j.status]||0)+1;return a},{})}
+ }
  waCheck_(r.communication&&r.wa_gateway)
  if(q.method==='poll'){
  const g=waFind_('Gateway','local')||{id:'local'}
@@ -365,6 +387,19 @@ function waGateway_(q){
   return waIncoming_({phone:q.phone,provider:q.provider,text:q.text,control:true})
  }
  return waIncoming_(q)
+ }
+ if(q.method==='acks'){
+  waCheck_(Array.isArray(q.items)&&q.items.length<=24)
+  const receipts=new Map()
+  for(const item of q.items){
+   waCheck_(typeof item.provider==='string'&&item.provider.length<=220&&[2,3,4].includes(item.ack))
+   receipts.set(item.provider,Math.max(receipts.get(item.provider)||0,item.ack))
+  }
+  for(const j of waRows_('Queue'))if(j.direction==='OUT'&&j.provider&&receipts.has(j.provider)&&['SENT','DELIVERED'].includes(j.status)){
+   const seen=receipts.get(j.provider)>=3
+   if(seen||j.status!=='DELIVERED')waPut_('Queue',{...j,status:seen?'READ':'DELIVERED',delivered:j.delivered||now,read:seen?now:null})
+  }
+  return true
  }
  if(q.method==='ack'){
  const j=waRows_('Queue').find(x=>x.direction==='OUT'&&x.provider&&x.provider===q.provider)
@@ -387,6 +422,11 @@ function waGateway_(q){
  waCheck_(j.status==='PROCESSING'&&!j.started&&now<j.until&&(!j.expires||j.expires>now)&&waEligible_(j,s,r))
  const d=j.doc&&waFind_('Documents',j.doc)
  if(j.doc)waCheck_(d&&d.cid===j.cid)
+ if(q.method==='storeStart'){
+ waCheck_(d&&d.snapshot&&!d.file)
+ waPdf_(d,q.pdf)
+ waPut_('Queue',{...j,started:true,until:Date.now()+300000});return true
+ }
  if(q.method==='start'){
  waCheck_(!j.doc||d.file);waPut_('Queue',{...j,started:true,until:now+300000});return true
  }
@@ -447,7 +487,7 @@ function waPortal_(u,q){
  if(q.save){
  need('settings','settings')
  const {approval,start,end,language,poll,attempts}=q
- waCheck_(['existing','admin','recommend'].includes(approval)&&['en','hi'].includes(language)&&[start,end,poll,attempts].every(Number.isInteger)&&start>=0&&end>start&&end<=24&&poll>=20&&poll<=300&&attempts>=1&&attempts<=8,'Review settings')
+ waCheck_(['existing','admin','recommend'].includes(approval)&&['en','hi'].includes(language)&&[start,end,poll,attempts].every(Number.isInteger)&&start>=0&&end>start&&end<=24&&poll>=5&&poll<=300&&attempts>=1&&attempts<=8,'Review settings')
  log('Settings changed');return waPut_('Settings',{...s,approval,start,end,language,poll,attempts,midnightBirthdays:q.midnightBirthdays===true})
  }
  return s
@@ -722,4 +762,74 @@ function quarantineRestoredCommunication_(){
  waLog_('OWNER','Restore quarantine',String(Math.min(pending.length,25)))
  return {remaining:Math.max(0,pending.length-25)}
  }finally{requestRows=null;lock.releaseLock()}
+}
+
+// Shared API clients never receive a gateway credential, phone directory or Drive access.
+function waProjectConfig_(name){
+ if(!/^[a-z][a-z0-9_-]{1,31}$/.test(name))return null
+ try{
+  const cfg=JSON.parse(props_().getProperty('WA_PROJECT_'+name)||'null')
+  return cfg?.enabled===true&&/^[0-9a-f]{64}$/.test(cfg.key)&&typeof cfg.owner==='string'&&Array.isArray(cfg.users)&&cfg.users.length>0?cfg:null
+ }catch{return null}
+}
+function waProjectAllowed_(j){
+ const cfg=waProjectConfig_(j.project)
+ return !!cfg&&cfg.owner===j.actor&&cfg.users.includes(j.cid.slice(2))&&j.cid.startsWith('U.')&&(!j.doc||cfg.pdf===true)&&j.binding===hmac_(cfg.key)
+}
+function waProjectEndpoint_(env){
+ const lock=LockService.getScriptLock()
+ let locked=false
+ const fail=code=>json_({ok:false,code})
+ try{
+  const {project,payload,mac}=env
+  if(typeof project!=='string'||typeof payload!=='string'||payload.length>1950000||typeof mac!=='string'||mac.length!==44)return fail('DENIED')
+  const cfg=waProjectConfig_(project)
+  if(!cfg)return fail('DENIED')
+  const signature=Utilities.base64Encode(Utilities.computeHmacSha256Signature('waProjectV1\n'+project+'\n'+payload,cfg.key,Utilities.Charset.UTF_8))
+  let diff=0
+  for(let i=0;i<44;i++)diff|=signature.charCodeAt(i)^mac.charCodeAt(i)
+  if(diff)return fail('DENIED')
+  const q=JSON.parse(payload)
+  if(!Number.isSafeInteger(q.ts)||Math.abs(Date.now()-q.ts)>90000||typeof q.nonce!=='string'||! /^[a-f0-9]{32}$/.test(q.nonce))return fail('EXPIRED')
+  if(!lock.tryLock(6000))return fail('BUSY')
+  locked=true;requestRows=new Map()
+  const props=props_(),now=Date.now()
+  if(JSON.stringify(cfg)!==JSON.stringify(waProjectConfig_(project))||Math.abs(now-q.ts)>90000)return fail('DENIED')
+  const key='WA_USAGE_'+project,usage=JSON.parse(props.getProperty(key)||'[]').filter(x=>x[0]>now-185000)
+  if(usage.some(x=>x[1]===q.nonce))return fail('REPLAY')
+  if(usage.filter(x=>x[0]>now-60000).length>=15)return fail('RATE_LIMIT')
+  usage.push([now,q.nonce]);props.setProperty(key,JSON.stringify(usage))
+  const rel=insRelease_(),owner=users_().find(x=>x.UserID===cfg.owner&&x.Active==='TRUE'&&['ADMIN','SUPER_ADMIN','TEACHER','EMPLOYEE'].includes(x.Role))
+  if(!owner||!props.getProperty('WA_INSTALLED')||!rel.communication||!rel.wa_send)return fail('DISABLED')
+  const actor=insEffectiveActor_(owner)
+  if(insDisplayOnly_(actor)||!insAllowed_(actor,'wa_send','create'))return fail('DENIED')
+  const settings=waSettings_()
+  if(q.op==='health'){
+   const g=waFind_('Gateway','local')
+   return json_({ok:true,state:g&&now-g.heartbeat<180000?g.state:'NO_RECENT_HEARTBEAT',paused:settings.paused||!rel.wa_gateway||planReadOnly319_()})
+  }
+  if(typeof q.id!=='string'||! /^[a-zA-Z0-9_-]{1,80}$/.test(q.id))return fail('INVALID_ID')
+  const id='API.'+project+'.'+q.id,old=waFind_('Queue',id)
+  const status=j=>json_({ok:true,id:q.id,status:j.status,created:j.created,sent:j.sent||null,delivered:j.delivered||null,read:j.read||null})
+  if(old&&(!waProjectAllowed_(old)||old.project!==project))return fail('DENIED')
+  if(q.op==='status')return old?status(old):fail('NOT_FOUND')
+  if(q.op!=='send'||typeof q.userId!=='string'||!cfg.users.includes(q.userId))return fail('DENIED')
+  if(typeof q.text!=='string'||!q.text.trim()||q.text.length>1000||/{{|}}/.test(q.text))return fail('INVALID_TEXT')
+  const cid='U.'+q.userId,doc=q.pdf===undefined?'':id
+  if(doc&&(cfg.pdf!==true||!rel.wa_docs||!insAllowed_(actor,'wa_docs','create')||typeof q.pdf!=='string'||q.pdf.length>1900000||!q.pdf.startsWith('JVBER')))return fail('PDF_DENIED')
+  const fingerprint=hmac_(JSON.stringify([cid,q.text,q.pdf||'']))
+  if(old)return old.fingerprint===fingerprint?status(old):fail('ID_CONFLICT')
+  if(settings.paused||!rel.wa_gateway||planReadOnly319_())return fail('PAUSED')
+  const contact=waFind_('Contacts',cid)
+  if(!contact||contact.type!=='user'||contact.entity!==q.userId||!waValid_(contact,'school')||!waVisible_(actor,contact,'wa_send')||doc&&!waVisible_(actor,contact,'wa_docs'))return fail('RECIPIENT_UNAVAILABLE')
+  if(doc){
+   const prev=waFind_('Documents',doc)
+   if(prev&&(prev.cid!==cid||prev.fingerprint!==fingerprint))return fail('ID_CONFLICT')
+   if(!prev)waPdf_({id:doc,cid,ref:id,version:1,type:'PROJECT_PDF',fingerprint},q.pdf)
+  }
+  waAdd_({id,project,binding:hmac_(cfg.key),fingerprint,cid,scope:'school',phone:contact.phone,text:q.text,doc,actor:cfg.owner,module:'wa_send',event:'PROJECT_MESSAGE',expires:now+86400000})
+  SpreadsheetApp.flush()
+  return status(waFind_('Queue',id))
+ }catch{return fail('CHECK_STATUS')}
+ finally{if(locked){try{SpreadsheetApp.flush()}finally{requestRows=null;lock.releaseLock()}}}
 }

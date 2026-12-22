@@ -1,7 +1,7 @@
 /* Gurukul institutional management. Additive tables, existing secure route and lock. */
 const INS_HEAD=['ID','UpdatedAt','Record_JSON'];
 const WA_TABLES='Contacts Consent Conversations Queue Documents Templates Campaigns Gateway Settings Audit'.split(' ').map(x=>'WA_'+x);
-const INS_TABLES=[...WA_TABLES,'site_settings','page_sections','notices','news_items','gallery_photos','testimonials','donation_pledges','site_media','Module_Registry','User_Module_Permissions','Payroll_Policies','Salary_Structures','Payroll_Records','Responsibilities','Performance_Rules','Performance_Scores','Employee_Awards','Institution_Job_Log','Email_Delivery_Log','School_Notices','Admission_Requests','Arrival_Rules','Review_Log','Case_Register','School_Ledger','Workflow_Jobs','Release_History','Admission_Routes','Assistant_Metrics'];
+const INS_TABLES=['Staff_Profiles',...WA_TABLES,'site_settings','page_sections','notices','news_items','gallery_photos','testimonials','donation_pledges','site_media','Module_Registry','User_Module_Permissions','Payroll_Policies','Salary_Structures','Payroll_Records','Responsibilities','Performance_Rules','Performance_Scores','Employee_Awards','Institution_Job_Log','Email_Delivery_Log','School_Notices','Admission_Requests','Arrival_Rules','Review_Log','Case_Register','School_Ledger','Workflow_Jobs','Release_History','Admission_Routes','Assistant_Metrics'];
 const INS_MODULES={
  attendance:'Attendance Management',students:'Student Management',admission:'Admission Management',classes:'Class Management',cards:'ID Card Management',users:'User Management',reports:'Reports',exam:'Exam Management',marks:'Marks Management',timetable:'Timetable Management',permissions:'Module & Permission Management',settings:'School Settings',
  payroll:'Employee & Payroll Management',salary:'Salary History / My Salary',resignation:'Resignation Application',analytics:'Analytical Dashboard',tv_display:'TV Analytical Dashboard',performance:'Performance & Recognition',tasks:'Responsibilities',mail:'Bulk Email Studio',live:'Live stream',notices:'Announcements',public_results:'Public results',admission_call:'Admission call & applications',payslip:'My payslips',operations:'Operations & Setup'
@@ -59,16 +59,37 @@ function insRows_(table){
 }
 function insWrite_(table,record){
  if(!INS_TABLES.includes(table))throw Error('Institutional table not registered');
+ if(/^WA_|^(Module_Registry|User_Module_Permissions)$/.test(table)&&table!=='WA_Audit'&&!requestRows?.has(':wake')){
+  try{CacheService.getScriptCache().remove('waIdle323');requestRows?.set(':wake',true)}catch{}
+ }
  const { _row,...data}=record;data.updatedAt=insNow_();const j=JSON.stringify(data);
  if(j.length>45000||typeof data.id!=='string'||!data.id||/^[=+\-@]/.test(data.id))throw Error('Invalid institutional record');
- const s=sheet_(table,INS_HEAD);if(s.getRange(1,1,1,3).getDisplayValues()[0].join('|')!==INS_HEAD.join('|'))throw Error('Existing sheet header conflict: '+table);const row=_row||s.getLastRow()+1;
+ const s=sheet_(table,INS_HEAD);if(!requestRows?.has(':verified:'+table)&&s.getRange(1,1,1,3).getDisplayValues()[0].join('|')!==INS_HEAD.join('|'))throw Error('Existing sheet header conflict: '+table);requestRows?.set(':verified:'+table,true);const row=_row||s.getLastRow()+1;
  if(row>s.getMaxRows())s.insertRowsAfter(s.getMaxRows(),100);
  s.getRange(row,1,1,3).setNumberFormat('@').setValues([[data.id,data.updatedAt,j]]);
+ if(requestRows&&table.startsWith('WA_')&&requestRows.has(table)&&insCache_()?.has(table)){
+   const list=insCache_().get(table),rows=requestRows.get(table)
+   const next={...JSON.parse(j),_row:row},raw={ID:data.id,UpdatedAt:data.updatedAt,Record_JSON:j,_row:row}
+   if(!_row){list.push(next);rows.push(raw)}
+   else{
+    const i=list.findIndex(x=>x._row===row),k=rows.findIndex(x=>x._row===row)
+    if(i<0||k<0){requestRows.delete(table);insCache_().delete(table)}
+    else{list[i]=next;rows[k]=raw}
+   }
+   insCache_().get(':index:'+table)?.map.set(data.id,next)
+   return data
+ }
  if(requestRows){requestRows.delete(table);insCache_()?.delete(table);if(table==='Module_Registry')insCache_()?.clear();if(table==='User_Module_Permissions')insCache_()?.delete(':grants');if(['Module_Registry','User_Module_Permissions'].includes(table))insCache_()?.delete(':access');}
  return data;
 }
 function insPublic_(r){if(!r)return null;const {_row,...data}=r;return data;}
-function insGet_(table,id){return insRows_(table).find(r=>r.id===id);}
+function insGet_(table,id){
+ const rows=insRows_(table),cache=insCache_(),key=':index:'+table;
+ if(!cache)return rows.find(r=>r.id===id);
+ let index=cache.get(key);
+ if(index?.rows!==rows){index={rows,map:new Map(rows.map(r=>[r.id,r]))};cache.set(key,index)}
+ return index.map.get(id);
+}
 // Only the server builds this actor after verifying the developer credential/token.
 function insIsDeveloper_(u){return !!u&&u.UserID==='DEVELOPER'&&(u.Role==='DEVELOPER'||u.AuthenticatedRole==='DEVELOPER');}
 function insEffectiveActor_(u){if(u.Role==='SUPER_ADMIN')return {...u,Role:'ADMIN',AuthenticatedRole:'SUPER_ADMIN'};return insIsDeveloper_(u)?{...u,Role:'ADMIN',AuthenticatedRole:'DEVELOPER'}:u;}
@@ -79,7 +100,7 @@ function insDeveloper_(){
  // This identity is not in the user directory and cannot be created, reset or modified by school administrators.
  const hashValue=props_().getProperty('GURUKUL_DEVELOPER_HASH');
  if(!/^[a-f0-9-]{8}:[a-f0-9]{64}$/.test(String(hashValue||'')))return null;
- return {UserID:'DEVELOPER',FullName:'Developer',Role:'DEVELOPER',PasswordHash:hashValue,DeviceID:'',Active:'TRUE',Permissions_JSON:'{}'};
+ return {UserID:'DEVELOPER',FullName:props_().getProperty('DEV_NAME323')||'Developer',PhotoUrl:props_().getProperty('DEV_PHOTO323')||'',Role:'DEVELOPER',PasswordHash:hashValue,DeviceID:'',Active:'TRUE',Permissions_JSON:'{}'};
 }
 function initializeInstitutionalV4_(){
  const lock=LockService.getScriptLock();lock.waitLock(30000);
@@ -174,6 +195,7 @@ function insAvailable_(u,module){
  return release319_(u)[module]===true;
 }
 function insAllowed_(u,module,action='view'){
+ if(u.SupportView323&&(!supportModule319_(module)||action!=='view'))return false;
  if(module.startsWith('wa_')){
   if(!insAllowed_(u,'communication'))return false;
   if(['wa_gateway','wa_permissions','wa_settings'].includes(module)&&!insIsDeveloper_(u)&&!super319_(u))return false;
@@ -304,7 +326,7 @@ function insEnableReportLegacy_(actor,target){
  save_(USERS,HEAD[USERS],target);audit_(actor,'REPORT_ACTION_ENABLE',target.UserID);
 }
 function insVisibleGrants_(u,target){return Object.fromEntries(Object.entries(insGrant_(target)).filter(([id])=>insAllowed_(u,id,'view')||insIsDeveloper_(u)&&id.startsWith('wa_')&&insRelease_()[id]));}
-function insSaveGrant_(u,q){
+function insSaveGrant_(u,q,validateOnly=false){
  if((q.module==='communication'||String(q.module).startsWith('wa_'))&&!insIsDeveloper_(u)&&!super319_(u))throw Error('Developer or Super Admin required');
  insNeedAdmin_(u);insRequire_(u,'permissions','settings');
  const target=users_().find(x=>x.UserID===q.userId&&(insStaff_(x)||insIsDeveloper_(u)&&x.Role==='ADMIN'));if(!target)throw Error('Select an authorized account');
@@ -324,7 +346,7 @@ function insSaveGrant_(u,q){
  // Existing modules retain their underlying role/action/scope checks; explicit module controls are an additional restriction.
  // New payroll settings, finalization and employee salary write operations are admin-only.
  if(!targetAdmin&&['payroll','salary','resignation','performance','analytics'].includes(key)&&actions.some(a=>!['view','print','export'].includes(a)))throw Error('Staff grants for this module are read/print/export only');
- const old=insGet_('User_Module_Permissions',target.UserID),modules={...(old?.modules||{}),[key]:{enabled:q.enabled,actions,scope,selected,...(report?{selectedClasses}:{}),...(key==='tv_display'?{displayOnly:q.displayOnly}:{})}};insWrite_('User_Module_Permissions',{...old,id:target.UserID,modules,actor:u.UserID});audit_(u,'MODULE_GRANT',target.UserID+' '+key+' '+q.enabled);if(key==='reports'&&q.enabled)insEnableReportLegacy_(u,target);return {saved:true,grants:insVisibleGrants_(u,target)};
+ const old=insGet_('User_Module_Permissions',target.UserID),modules={...(old?.modules||{}),[key]:{enabled:q.enabled,actions,scope,selected,...(report?{selectedClasses}:{}),...(key==='tv_display'?{displayOnly:q.displayOnly}:{})}};if(validateOnly)return modules[key];insWrite_('User_Module_Permissions',{...old,id:target.UserID,modules,actor:u.UserID});audit_(u,'MODULE_GRANT',target.UserID+' '+key+' '+q.enabled);if(key==='reports'&&q.enabled)insEnableReportLegacy_(u,target);return {saved:true,grants:insVisibleGrants_(u,target)};
 }
 function insDayList_(start,end){
  const a=insDate_(start,'start date'),b=insDate_(end,'end date');if(a>b||b>fmt_('yyyy-MM-dd')||Date.parse(b)-Date.parse(a)>366*86400000)throw Error('Choose a valid past/current range of up to 367 days');
@@ -734,8 +756,16 @@ function insProtection_(){
  cache?.set(':protection',result);return result;
 }
 function insRoute_(u,q){
+ if(q.op==='copy323')return copy323_(u,q)
+ if(q.op==='devProfile323'){
+  if(!insIsDeveloper_(u))throw Error('Developer only')
+  const name=insText_(q.name,'display name',70)
+  if(q.photoData)props_().setProperty('DEV_PHOTO323',savePhoto_('DEVELOPER',q.photoData))
+  props_().setProperty('DEV_NAME323',name);audit_(u,'DEVELOPER_PROFILE','Profile updated');return true
+ }
+
  if(q.op==='staffCard322')return staffCard322_(u)
- if(q.op==='wingSetup322'){insNeedAdmin_(u);insRequire_(u,'settings','settings');const c=config_();return {classes:activeClasses_(),wings:JSON.parse(c.ROLL_WINGS||'[]'),signature:!!c.ID_CARD_SIGNATURE_URL}}
+ if(q.op==='wingSetup322'){insNeedAdmin_(u);insRequire_(u,'settings','settings');const c=config_();return {classes:activeClasses_(),wings:JSON.parse(c.ROLL_WINGS||'[]'),signature:c.ID_CARD_SIGNATURE_URL||'',layout:c.ID_SIGNATURE_LAYOUT,logo:c.BRAND_PROFILE.logoUrl,school:c.ORG_TITLE,kiosk:!!props_().getProperty('KIOSK_SECRET')&&!!props_().getProperty('KIOSK_DEVICES'),sessions:c.SESSION_RANGE,arrival:insAllowed_(u,'arrival_rules','settings')}}
  if(q.op==='communication')return waPortal_(u,q);
  if(q.op==='cms')return website320_(u,q);
  if(q.op==='publishChoice')return publishChoice320_(u,q);
@@ -881,7 +911,7 @@ function insGrantBatchPlan_(u,q){
  const changed=Object.keys(next).filter(id=>JSON.stringify(before[id])!==JSON.stringify(next[id]));
  return {target:insPerson_(target),enabled:q.enabled,ids,related:[...added].map(id=>({id,name:INS_MODULES[id]})),changes:changed.map(id=>({id,name:INS_MODULES[id],enabled:next[id].enabled,actions:next[id].actions,scope:next[id].scope})),revision:hmac_(JSON.stringify([u.UserID,target.UserID,ids,q.enabled,before,perms_(target).deny_report===true,insRelease_(),insAccess_(u).capabilities])),next,old};
 }
-function insObserveActivity_(u){
+function insObserveActivity_(u){if(u.SupportView323)return;
  // Ephemeral, throttled observation of authenticated session activity only.
  // Never claim this is a live connection or a session/token inventory.
  try{const c=CacheService.getScriptCache(),key='ins_seen_'+hmac_(u.UserID).slice(0,32),previous=c.get(key),now=Date.now();if(!previous||now-Number(previous)>60000)c.put(key,String(now),600);}catch(_){}
@@ -1297,7 +1327,7 @@ function guard319_(u,q){
  const p=policy319_();
  if(insIsDeveloper_(u)){
   if(!support319_()){
-   if(!['session','bootstrap','people','institution'].includes(q.action)||q.action==='institution'&&!['communication','publishChoice','cms','policyInfo','policyPlan','policyApply','developerOverview','developerPreview','releaseList','releasePlan','releaseApply','releaseSave','releaseBulk','brandingGet','brandingSave','protectionSave','access','grantUsers','grantGet','grantSave','grantBatchPlan','grantBatchApply'].includes(q.op))throw Error('School-authorized, time-limited support access required');
+   if(!['session','bootstrap','people','institution'].includes(q.action)||q.action==='institution'&&!['communication','publishChoice','cms','policyInfo','policyPlan','policyApply','developerOverview','developerPreview','devProfile323','copy323','releaseList','releasePlan','releaseApply','releaseSave','releaseBulk','brandingGet','brandingSave','protectionSave','access','grantUsers','grantGet','grantSave','grantBatchPlan','grantBatchApply'].includes(q.op))throw Error('School-authorized, time-limited support access required');
   }else if(!['session','bootstrap'].includes(q.action))audit_(u,'SUPPORT_ACCESS',q.action==='institution'?String(q.op).slice(0,48):q.action);
   return;
  }

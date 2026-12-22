@@ -1,7 +1,7 @@
 import {allowedTabs,TAB_LABELS} from './navigation.js?v=3.20.0';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=3.13.0';
-import {api} from './api.js?v=3.20.0';
-import {platformCall} from './web.js?v=3.20.0';
+import {api} from './api.js?v=3.23';
+import {platformCall} from './web.js?v=3.23';
 import {schoolDate} from './intelligence.js?v=3.10';
 import {matchesText} from './organization.js?v=3.20.0';
 const tr=globalThis.GurukulI18n;const uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
@@ -206,8 +206,20 @@ function developerHome(){
  async function choose(key){const nonce=++version;setMode(key);if(key==='developer'){landing();return;}view.replaceChildren(N('p','Loading registered accounts…'));try{const d=await loadOverview();if(!d||nonce!==version||!alive())return;const people=d.accounts.filter(p=>key==='admin'?p.role==='ADMIN':key==='teacher'?p.role==='TEACHER':!['ADMIN','TEACHER'].includes(p.role));const pick=chooser('Preview account',people),result=N('div');view.replaceChildren(N('p','Read-only access preview. No account switch, password or private student/salary records are loaded.'),pick.l,result);let request=0;
   pick.e.onchange=async()=>{const id=pick.v(),r=++request;result.replaceChildren();if(!id)return;result.append(N('p','Checking current permissions…'));try{const p=await api('institution',{op:'developerPreview',userId:id},{fresh:true,silent:true});if(r!==request||nonce!==version||!alive())return;result.replaceChildren(N('h4',p.person.name+' · '+p.person.role),N('p',(p.person.active?'Active account':'Inactive account')+' · '+(p.displayOnly?'Dedicated TV display':'Standard portal')),N('p','Last authenticated session activity: '+(p.recentActivity||'Not observed in the last 10 minutes')+' · Last recorded successful login: '+(p.lastLogin||'Not in recent log')));const tabs=p.person.active?Object.entries(allowedTabs(p.person.role,p.navigationInputs||{})).filter(([,v])=>v).map(([k])=>TAB_LABELS[k]):[];result.append(N('h4','Visible portal destinations'),N('p',tabs.join(' · ')||'No accessible destinations'));const group=new Map();for(const m of p.modules){if(!group.has(m.category))group.set(m.category,[]);group.get(m.category).push(m);}for(const [name,items] of group){result.append(N('h4',name),table(['Module','Permitted actions','Scope'],items.map(m=>[m.name,m.actions.join(', '),m.scope])));}if(!p.modules.length)result.append(N('p','No accessible published modules.'));result.append(btn('Manage permissions',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'})),'ghost'));}catch(e){if(r===request)result.replaceChildren(N('p',e.message));}};
   }catch(e){if(nonce===version)view.replaceChildren(N('p',e.message),btn('Retry',()=>choose(key),'ghost'));}}
- const switchLogin=btn('Switch login',()=>{if(alive()&&confirm('Sign out and log in with another authorized account?'))$('logout').click()},'ghost')
- root.replaceChildren(N('h3','Developer workspace'),modes,view,switchLogin);landing();
+ const switchLogin=N('details'),profile=N('details'),name=field('Display name','text',$('drawerName').textContent),photo=field('Profile image','file')
+ photo.e.accept='image/jpeg,image/png'
+ profile.append(N('summary','My developer profile'),name.l,photo.l,btn('Save profile',async()=>{
+  await call('devProfile323',{name:name.v(),photoData:photo.e.files[0]?await window.devPhoto323(photo.e.files[0]):''});location.reload()
+ }))
+ switchLogin.append(N('summary','Switch login · read-only support'),N('p','Requires an active school support window. Actions stay attributed to Developer.'))
+ switchLogin.ontoggle=async()=>{
+  if(!switchLogin.open||switchLogin.children.length>2)return
+  try{
+   const data=await call('developerOverview'),target=chooser('Staff account',data.accounts.filter(p=>p.active))
+   switchLogin.append(target.l,btn('Open staff view',()=>{if(!target.v())throw Error('Select staff');sessionStorage.setItem('supportView323',target.v());location.reload()}))
+  }catch(e){switchLogin.append(N('p',e.message))}
+ }
+ root.replaceChildren(N('h3','Developer workspace'),modes,view,switchLogin,profile);landing();
 }
 function workTools318(root,tools){
  if(!tools?.length)return;
@@ -320,7 +332,16 @@ async function permissions(){
  const root=host('permissions');root.replaceChildren(N('p','Loading available accounts and modules…','ins-note'));const data=await call('grantUsers'),c=section('Individual User ID permissions');root.replaceChildren();
  const search=field('Find user','search'),roles=field('Role','select','',[['','All roles'],...new Set(data.users.map(p=>p.role))]),accountStatus=field('Status','select','',[['','All statuses'],['active','Active'],['inactive','Inactive']]),person=field('Selected user','select','',[['','Choose registered account']]),target=selectedUserChoices(data.targets),reportClass=selectedUserChoices((data.reportClasses||[]).map(id=>({id,name:id,role:'Class'})),'classes'),method=field('What do you want to do?','select','single',[['single','Configure one module'],['quick','Enable / revoke several modules']]),level=field('Module type','select','main',[['main','Main modules'],['sub','Submodules / examination features']]),module=field('Module','select','',[['','Choose module'],...data.modules.map(x=>[x.id,x.name+(access.developer&&!x.released?' · Unpublished':'')])]),enabled=field('Enable module','checkbox',false),scope=field('Data scope','select','own',[['own','Own data'],['assigned','Assigned classes / existing scope'],['selected_classes','Choose specific classes'],['all_classes','All student classes'],['department','Assigned department'],['selected','Selected users'],['institution','Institution-wide']]),dedicated=field('Display-only account','checkbox',true),advice=N('p','','ins-note');
  const filterBox=N('details','','ins-choice-dropdown');filterBox.append(N('summary','Find or filter accounts'));fields(filterBox,[search,roles,accountStatus]);
- c.append(person.l,filterBox);const methodBox=N('div','','permission-stage');methodBox.append(method.l);c.append(methodBox);
+ c.append(person.l,filterBox);
+ if(can('permissions','settings')){
+  const copy=N('details'),from=chooser('Give similar permissions to selected user from',data.users.filter(x=>['TEACHER','EMPLOYEE'].includes(x.role)&&x.active))
+  copy.append(N('summary','Copy permissions from another employee'),from.l,N('p','Replaces editable module and action permissions, including report scopes. Keeps assignments, remote attendance, sensitive records, TV and WhatsApp access separate.'),btn('Save copied permissions',async()=>{
+   const id=person.v();if(!id||!from.v()||id===from.v())throw Error('Choose a recipient first, then another staff member')
+   if(!confirm('Replace permissions for '+id+' with permissions from '+from.v()+'?'))return
+   await call('copy323',{userId:id,from:from.v(),confirm:true});person.e.dispatchEvent(new Event('change'))
+  }));c.append(copy)
+ }
+const methodBox=N('div','','permission-stage');methodBox.append(method.l);c.append(methodBox);
  const singleBox=N('div','','permission-stage');fields(singleBox,[level,module]);c.append(singleBox);
  const optionsBox=N('div','','permission-stage');optionsBox.append(enabled.l,advice);fields(optionsBox,[scope,dedicated]);optionsBox.append(target.l,reportClass.l);
  const actionMode=field('Allowed actions','select','view',[['view','View only'],['print','View and print'],['custom','Choose actions']]);
@@ -548,16 +569,16 @@ function slipPicker(){
 }
 
 let badgeRequest=0;
-async function badge319(){
+async function badge319(evt){
  const b=$('pending319'),seq=++badgeRequest;if(!b)return;b.hidden=true;
  if(!can('admission_call','finalize')||!can('admission','create'))return;
- try{const n=await call('pendingCount');if(seq!==badgeRequest||!n)return;b.hidden=false;b.textContent=n+' admissions awaiting review';b.onclick=()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'desk'}));}catch{}
+ try{const n=evt?.detail?.pending323??await call('pendingCount');if(seq!==badgeRequest||!n)return;b.hidden=false;b.textContent=n+' admissions awaiting review';b.onclick=()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'desk'}));}catch{}
 }
 addEventListener('snapshotrefresh',badge319);addEventListener('applicationreceived',()=>{badge319();if(active==='desk')desk().catch(e=>status('desk',e.message,true));});
 const routes={studio,desk,live,analytics,developer,permissions,employee,mail,operations};
 async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;status(tab,'Loading…');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
- const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;badge319();if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
+ const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;if(previousUid!==uid||!can('admission_call','finalize')){badgeRequest++;if($('pending319'))$('pending319').hidden=true;}if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
  if(typeof location!=='undefined'&&document.body.hasAttribute('data-staff321')){
   document.getElementById('websiteManager320')?.remove();
   document.getElementById('waCenter')?.remove()

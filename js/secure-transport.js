@@ -44,7 +44,13 @@ export async function secureRequest(url,body,signal,recovered=false){
    if(!recovered&&['login','session'].includes(body.action))return secureRequest(url,body,signal,true);
    throw Error('Secure connection changed. Check automatic date and time, then reopen the portal.');
   }
-  if(envelope?.ok===false&&envelope.code==='TRANSPORT_BUSY'&&!envelope.ct)throw Error('Server busy. Try again shortly.');
+  if(envelope?.ok===false&&envelope.code==='TRANSPORT_BUSY'&&!envelope.ct){
+   if(!recovered&&['bootstrap','session'].includes(body.action)){
+    await new Promise(resolve=>setTimeout(resolve,450+Math.random()*600))
+    return secureRequest(url,body,signal,true)
+   }
+   throw Error('Server busy. Try again shortly.')
+  }
   if(envelope?.v!==1||envelope.kid!==q.kid||envelope.rid!==q.rid||envelope.ts!==q.ts){if(key===k)key=null;throw Error('Secure response rejected. Reload or retry manually.');}
   const responseIv=iv.slice();responseIv[0]^=128;
   let clear;

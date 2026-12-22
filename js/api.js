@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.20.0';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.23';
 let pending=0, overlay=null, slowTimer=null, observer=null;
 export const isBusy=()=>pending>0;
 // Keep scrolling and native touch gestures available. Only activation/editing
@@ -16,7 +16,7 @@ export function busy(){
   overlay.style.cssText='pointer-events:none;touch-action:auto';
   const panel=document.createElement('div');panel.className='loading-panel';
   const label=t=>{if(globalThis.GurukulI18n)GurukulI18n.text(panel,t);else panel.textContent=t;};
-  label('Loading…');overlay.append(panel);placeLoader();
+  label('Loading…');overlay.append(panel);const current=overlay;setTimeout(()=>{if(overlay===current)placeLoader()},180);
   // Reparent if a workflow closes or opens a dialog while awaiting its result.
   if(typeof MutationObserver==='function'){observer=new MutationObserver(placeLoader);observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});}
   slowTimer=setTimeout(()=>{if(pending)label('Still working… Please wait');},8000);
@@ -45,6 +45,8 @@ async function measured(action,fn){
  try{return await fn();}catch(e){failed=true;throw e;}finally{const duration=Math.max(0,Date.now()-start);if(!health.has(key)&&health.size>=60)health.delete(health.keys().next().value);const x=health.get(key)||{count:0,failures:0,total:0,max:0};x.count++;x.failures+=Number(failed);x.total+=duration;x.max=Math.max(x.max,duration);health.set(key,x);}
 }
 async function request(action,body={},silent=false){
+ let selected;try{selected=globalThis.sessionStorage?.getItem('supportView323')}catch{}
+ if(selected&&action!=='login')body={...body,supportView323:selected}
  const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='session'?45000:65000);
  return silent?measured(action,call):withBusy(()=>measured(action,call));
 }
@@ -92,7 +94,7 @@ export async function refreshSnapshot({force=false}={}){
  const version=generation,base=snapshot;
  const known=base&&cacheDate===dateKey()&&/^[0-9a-f]{64}$/.test(base.syncRevision||'')?base.syncRevision:'';
  publishSync('refreshing');
- refreshPromise=request('bootstrap',{syncVersion:1,knownRevision:known},true).then(value=>{
+ refreshPromise=request('bootstrap',{syncVersion:1,knownRevision:known,withBadge323:true},true).then(value=>{
    if(version!==generation||writeDepth||!canSync())return;
    if(value?.notModified===true){
      if(!known||!base||value.syncRevision!==known)throw Error('Invalid synchronization response. Refresh to reload data.');
@@ -135,7 +137,7 @@ export async function api(action,body={},options={}){
   let value=cached(action,body);
   if(value!==undefined)return value;
   if(!online())throw Error('No internet connection. Reconnect and retry.');
-  if(refreshPromise){await withBusy(joinSnapshot);value=cached(action,body);if(value!==undefined)return value;}
+  if(refreshPromise){await joinSnapshot();value=cached(action,body);if(value!==undefined)return value;}
  }
  if(!online())throw Error('No internet connection. Reconnect and retry.');
  const examRead=action==='exam'&&examReads.has(body.op);
@@ -143,13 +145,13 @@ export async function api(action,body={},options={}){
  const institutionRead=action==='institution'&&['sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
- const mutation=action==='institution'?['publishChoice','verifyPhysical','policyApply','arrivalSave','arrivalStop','grantSave','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave','protectionSave','approveApplication'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const mutation=action==='institution'?['publishChoice','verifyPhysical','policyApply','arrivalSave','arrivalStop','grantSave','copy323','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave','protectionSave','approveApplication'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;
  // Fresh directory/status/roster reads still bypass saved data, but identical
  // concurrent reads share one authorized request within the same generation.
- const share=reusableReads.has(action)||action==='report'||institutionRead||(action==='exam'&&examShare.has(body.op));
+ const share=action==='bootstrap'||reads.has(action)||action==='report'||institutionRead||(action==='exam'&&examShare.has(body.op));
  const examVersion=examGeneration,institutionVersion=institutionGeneration;
  const key=share?generation+':'+(action==='exam'?examVersion+':':action==='institution'?institutionVersion+':':'')+action+':'+JSON.stringify(body):null;
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));
@@ -163,7 +165,7 @@ export async function api(action,body={},options={}){
    catch(e){
     // At most ONE quick retry of explicitly read-only calls. Never retry timeouts,
     // cryptographic/integrity errors, login, permission errors or database writes.
-    if(!read||!temporary(e)||Date.now()-start>7000||!online()||!isCurrent()||!canSync())throw e;
+    if(!read||!temporary(e)||Date.now()-start>23000||!online()||!isCurrent()||!canSync())throw e;
     await sleep(350+Math.floor(Math.random()*350));
     if(!isCurrent()||!canSync())throw e;
     return await request(action,body,true);
@@ -186,7 +188,7 @@ export async function api(action,body={},options={}){
 function scheduledRefresh(){
  if(canSync()&&online()&&!document.hidden&&!globalThis.GurukulMotion?.isScrolling()&&!pending&&!foreground&&!writeDepth&&Date.now()>=retryAfter&&(state==='stale'||!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
 }
-setInterval(scheduledRefresh,10000+Math.floor(Math.random()*3000));
+setInterval(scheduledRefresh,20000+Math.floor(Math.random()*3000));
 document.addEventListener('visibilitychange',scheduledRefresh);
 globalThis.addEventListener?.('online',()=>{retryAfter=0;scheduledRefresh();});
 globalThis.addEventListener?.('offline',()=>{if(canSync())publishSync('stale','No internet connection. Sync will resume when online.');});

@@ -1,7 +1,7 @@
 import {matchesText} from './organization.js?v=3.20.0';
 import {receipt} from './feedback.js?v=3.10';
-import { api,withBusy } from './api.js?v=3.20.0';
-import {platformCall} from './web.js?v=3.20.0';
+import { api,withBusy } from './api.js?v=3.23';
+import {platformCall} from './web.js?v=3.23';
 import {canRemote,attendanceBody} from './attendance-access.js?v=3.10';
 const $ = id => document.getElementById(id);
 const say = t => {const e=$('msg');if(globalThis.GurukulI18n)GurukulI18n.text(e,t);else e.textContent=t;};

@@ -1,4 +1,4 @@
-import {requestHealth,isBusy} from './api.js?v=3.20.0';
+import {requestHealth,isBusy} from './api.js?v=3.23';
 import {installNavigationGesture} from './navigation-gesture.js?v=3.11.3';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
@@ -30,6 +30,10 @@ $('glassProfileOpen').onclick=()=>{
  $('glassProfileName').textContent=$('drawerName').textContent;
  const tr=globalThis.GurukulI18n;const source=tr?.source($('drawerRole'))||$('drawerRole').textContent;if(tr)tr.text($('glassProfileRole'),source);else $('glassProfileRole').textContent=source;
  $('glassProfileInitial').textContent=$('drawerInitial').textContent;
+ for(const id of ['glassProfileInitial']){
+ const el=$(id),img=$('me');if(!el||!img||img.hidden||!img.getAttribute('src'))continue;
+ const photo=img.cloneNode(false);photo.removeAttribute('id');photo.alt='';photo.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';el.replaceChildren(photo)
+ }
  $('m-glass-profile').showModal();
 };
 $('glassProfileLogout').onclick=()=>{$('m-glass-profile').close();$('logout').click();};

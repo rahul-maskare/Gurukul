@@ -3,17 +3,33 @@ import {createReportView,reportPhoto} from './report-view.js?v=3.20.0';
 import {recordChoices,matchesText} from './organization.js?v=3.20.0';
 import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
 import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.22';
-import {settings322} from './campus.js';
+import './student-id-print.js?v=3.23';
+import {settings322} from './campus.js?v=3.23';
 settings322(api);
+if((()=>{try{return sessionStorage.getItem('supportView323')}catch{return false}})()){
+ const b=document.createElement('button');b.textContent='Read-only · Return to Developer';b.style.cssText='position:fixed;top:8px;right:8px;z-index:2147483647'
+ b.onclick=()=>{sessionStorage.removeItem('supportView323');location.reload()};document.body.append(b)
+}
+window.devPhoto323=shrink;
+for(const form of [document.getElementById('user'),document.querySelector('#manageUserForm [data-user-fields="details"]')]){
+ if(!form)continue
+ for(const [name,text,type] of [['staffDob','Date of birth','date'],['staffAddress','Address','text'],['staffAadhaar','Aadhaar (optional)','text'],['tvOnly','TV display only · choose Employee','checkbox']]){
+  if(name==='tvOnly'&&form.id!=='user')continue
+  const l=document.createElement('label'),v=document.createElement('input')
+  v.name=name;v.type=type;v.maxLength=name==='staffAadhaar'?12:160
+  if(name==='staffAadhaar'){v.inputMode='numeric';v.pattern='[0-9]{12}'}
+  if(form.id!=='user')v.placeholder='Leave blank to keep current value'
+  l.append(text,v);form.insertBefore(l,Array.from(form.children).find(x=>x.tagName==='BUTTON')||null)
+ }
+}
 import { createSessionRestorer } from './startup.js?v=3.10';
 import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.20.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.20.0';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.20.0';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.23';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.23';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.20.0';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.23';
 import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.20.0';
+import './promotion.js?v=3.23';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -85,6 +101,7 @@ async function enter(u) {
   $('profileMeta').textContent=[String(u.accountRole||u.role||'').replaceAll('_',' ').toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()),u.branch].filter(Boolean).join(' · ');
   $('profileInitial').textContent=initials;
   $('drawerInitial').textContent=initials;
+  if(u.photo){const avatar=document.createElement('img');avatar.src=u.photo;avatar.alt='';avatar.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';$('drawerInitial').replaceChildren(avatar)}
   $('me').hidden=!u.photo;
   $('profileInitial').hidden=!!u.photo;
   $('me').onerror=()=>{$('me').hidden=true;$('profileInitial').hidden=false;};
@@ -103,7 +120,7 @@ async function enter(u) {
   const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   $('override').elements.date.value = today;
   $('report').elements.month.value = today.slice(0, 7);
-  if(u.perms?.institution?.displayOnly===true){refreshSnapshot().catch(()=>{});return;}
+  if(u.perms?.institution?.displayOnly===true){dispatchEvent(new CustomEvent('portalnavigate',{detail:'tv'}));return;}
   renderReportUsers();
   // A valid session is enough to open the portal. Populate directory/roster data separately.
   if(u.attendance)renderAttendance(u.attendance);
@@ -177,7 +194,7 @@ $('smartAction').onclick=()=>{
  }
 };
 
-function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=!checked&&['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),(checked&&r.Mode==='Half-Day'?'Half-Day · ':'')+(ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today')); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,r.shiftSummary&&!ended&&!leave?r.shiftSummary:next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
+function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=!checked&&['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),(checked&&r.Mode==='Half-Day'?'Half-Day · ':'')+(ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today')); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,r.shiftSummary?r.shiftSummary+' · '+next:next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
 async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
 
 const staffProof=()=>attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
