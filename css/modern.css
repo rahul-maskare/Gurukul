@@ -228,8 +228,19 @@
 .access26 label input[type=checkbox]{width:20px!important;height:20px!important;min-height:0!important;flex:none}
 .access26 [data-granted=yes]>summary{font-weight:700}
 .access26 .ins-fields{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))!important}
-#drawer[open]{display:flex!important;flex-direction:column;max-height:100dvh;overflow:hidden!important}
-#drawer .drawer-main{flex:1 1 auto;overflow-y:auto!important;min-height:0;overscroll-behavior:contain}
-#drawer .drawer-top,#drawer .drawer-footer{flex-shrink:0}
+/* One scrolling menu. Keep only the school identity and close control pinned. */
+#drawer[open]{
+ display:flex!important;flex-direction:column;max-height:100dvh;
+ overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;
+ padding-top:0!important;scroll-padding-top:calc(6rem + env(safe-area-inset-top,0px))
+}
+#drawer[open] > *{flex-shrink:0}
+#drawer[open] > .drawer-top{
+ position:sticky;top:0;z-index:5;background:var(--card);
+ padding-top:calc(3px + max(18px,env(safe-area-inset-top,0px)))
+}
+#drawer[open] > .drawer-top > div{min-width:0;overflow-wrap:anywhere}
+#drawer[open] #drawerClose{flex-shrink:0}
+#drawer[open] > .drawer-main{flex:none;overflow:visible!important}
 @media(prefers-reduced-motion:no-preference){.access26 details[open]>div{animation:open26 .15s ease-out}@keyframes open26{from{opacity:.45;transform:translateY(3px)}}}
 }
