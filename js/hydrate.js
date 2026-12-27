@@ -46,7 +46,7 @@ for(const slot of document.querySelectorAll('[data-slot=admissions]')){
   if(apply.disabled)return
   apply.disabled=true
   try{
-   const {sheet,application}=await import('./admission-form.js?v=3.21')
+   const {sheet,application}=await import('./admission-form.js?v=2026.12.22')
    const d=sheet(L.apply)
    d.classList.add('apply324')
    d.append(el('p',L.checklist))

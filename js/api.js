@@ -1,4 +1,4 @@
-import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=3.23';
+import { platformCall, hasSession, isSessionValidated, logout } from './web.js?v=2026.12.22';
 let pending=0, overlay=null, slowTimer=null, observer=null;
 export const isBusy=()=>pending>0;
 // Keep scrolling and native touch gestures available. Only activation/editing
@@ -53,6 +53,18 @@ async function request(action,body={},silent=false){
 // All data is in memory, scoped to the current validated session. Never persist snapshots.
 let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0, foreground=0, refreshRequested=false,examGeneration=0,institutionGeneration=0;
 const ttl=60000;
+let readCount=0,readTimer;
+async function lightRead(fn){
+ if(++readCount===1){
+  readTimer=setTimeout(()=>{
+   if(!readCount||document.getElementById('quickRead26'))return;
+   const n=document.createElement('div');n.id='quickRead26';n.className='no-print';n.setAttribute('role','status');n.textContent='Loading…';
+   n.style.cssText='position:fixed;bottom:calc(95px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483645;pointer-events:none;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:2rem;padding:8px 16px';
+   (document.querySelector('dialog[open]')||document.body).append(n);
+  },500)
+ }
+ try{return await fn()}finally{if(!--readCount){clearTimeout(readTimer);document.getElementById('quickRead26')?.remove()}}
+}
 const reads=new Set(['people','studentList','admissionClasses','roster','status','studentDetail','studentCard','staffPhoto','report','admissionGet','attendanceGet']);
 const reusableReads=new Set(['people','studentList','admissionClasses','roster','status']);
 const examReads=new Set(['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','substituteOptions','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history']);
@@ -121,7 +133,7 @@ function cached(action,body){
 // Join a background sync briefly. A slow or failed sync must not hold the screen hostage.
 async function joinSnapshot(){
  if(!refreshPromise)return;
- let timer;try{await Promise.race([refreshPromise,new Promise(resolve=>timer=setTimeout(resolve,1500))]);}
+ let timer;try{await Promise.race([refreshPromise,new Promise(resolve=>timer=setTimeout(resolve,320))]);}
  catch(e){if(!hasSession())throw e;}
  finally{clearTimeout(timer);}
 }
@@ -142,10 +154,13 @@ export async function api(action,body={},options={}){
  if(!online())throw Error('No internet connection. Reconnect and retry.');
  const examRead=action==='exam'&&examReads.has(body.op);
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
- const institutionRead=action==='institution'&&['sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
+ const comm=action==='institution'&&body.op==='communication'
+ const communicationRead=comm&&!body.save&&!body.commit&&['menu','messages','settings','stats','templates','chats','contacts','replies','reports','notices','pdf','drafts'].includes(body.mode)
+ const institutionRead=communicationRead||action==='institution'&&['wingSetup322','sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
- const mutation=action==='institution'?['publishChoice','verifyPhysical','policyApply','arrivalSave','arrivalStop','grantSave','copy323','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave','protectionSave','approveApplication'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load);
+ const directAttendance=['checkin','checkout','leave'].includes(action);
+ const mutation=!directAttendance&&(action==='institution'?['pc26','matrix26','publishChoice','verifyPhysical','policyApply','arrivalSave','arrivalStop','grantSave','copy323','grantBatchApply','releaseSave','releaseBulk','releaseApply','brandingSave','protectionSave','approveApplication'].includes(body.op):!promotionRead&&(action!=='exam'||body.op==='grantSave')&&!examRead&&!reads.has(action)&&!['login','session','bootstrap'].includes(action)&&!(action==='perms'&&body.load));
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;
@@ -173,16 +188,20 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['mailSend','guide'].includes(body.op))?work():withBusy(work);
+  const callPromise=comm?work():options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['mailSend','guide'].includes(body.op))?work():share&&action!=='bootstrap'?lightRead(work):withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;
-  if(result?.snapshot&&version===generation)seedSnapshot(result.snapshot);
+  if(directAttendance&&result?.attendance){
+    generation++;
+    if(snapshot){snapshot={...snapshot,attendance:result.attendance,syncRevision:''};}
+   }
+   if(result?.snapshot&&version===generation)seedSnapshot(result.snapshot);
   return key?structuredClone(result):result;
  }catch(e){if(action==='institution'&&/Unknown (institutional|workflow|email) operation|Unsupported institutional operation/i.test(message(e)))throw Error('Apps Script version mismatch. Update Institutional.gs, Code.gs and Email.gs together, then deploy a new version of the same web app.');return expire(e);}
  finally{
    if(key)inFlight.delete(key);
-   if(mutation){writeDepth--;refreshAfterWrite();}
+   if(mutation){writeDepth--;refreshAfterWrite();}else if(refreshRequested&&!foreground&&!pending)refreshAfterWrite();
  }
 }
 function scheduledRefresh(){

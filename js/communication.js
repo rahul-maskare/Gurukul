@@ -9,7 +9,21 @@ export async function openCenter(request,initial=''){
  let busy=false,part='',catalog=[],dirty=false
  menu.setAttribute('aria-label','Communication tools');status.role='status'
  const can=(k,a='view')=>catalog.find(x=>x.key===k)?.actions.includes(a)
- const api=(mode,data={})=>request({part,mode,...data})
+ let preload=null,watch=null,refreshing=false
+ const api=(mode,data={})=>{
+  if(preload&&preload.mode===mode&&preload.part===part){const value=preload.value;preload=null;return Promise.resolve(value)}
+  return request({part,mode,...data})
+ }
+ // Repaint only the open conversation or queue. Leave the reply form intact.
+ const changed=new WeakMap()
+ const live=setInterval(async()=>{
+  if(!dlg.isConnected||!dlg.open){clearInterval(live);return}
+  if(!watch||!watch.host.isConnected||busy||refreshing||document.hidden||globalThis.navigator?.onLine===false)return
+  refreshing=true
+  try{await watch.reload()}catch{if(!busy)status.textContent='Live refresh unavailable. Use Refresh to retry.'}
+  finally{refreshing=false}
+ },8000)
+ dlg.addEventListener('close',()=>clearInterval(live),{once:true})
  async function run(fn){
  if(busy)return
  busy=true;status.textContent='Working…';main.inert=menu.disabled=true
@@ -37,7 +51,16 @@ export async function openCenter(request,initial=''){
  const go=key=>{if(!discard()){menu.value=part;return}menu.value=key;return view()}
  menu.onchange=()=>run(()=>go(menu.value))
  async function list(host,mode,params,render,offset=0){
+ const scope=part,sequence=Symbol();host._waView=sequence
  const data=await api(mode,{...params,offset})
+ if(!host.isConnected||part!==scope||host._waView!==sequence)return
+ if((mode==='messages'&&['queue','history','chats'].includes(part))||mode==='chats'){
+   if(!offset&&(mode==='messages'||!watch?.host.isConnected||watch.host===host))watch={host,reload:()=>list(host,mode,params,render)}
+   if(offset&&watch?.host===host)watch=null
+   const state=JSON.stringify([params,offset,data])
+   if(changed.get(host)===state)return
+   changed.set(host,state)
+ }
  host.replaceChildren(el('small',data.total?String(offset+1)+'–'+(offset+data.items.length)+' of '+data.total:'No matching records'))
  for(const item of data.items)render(item)
  const page=n=>list(host,mode,params,render,n)
@@ -52,7 +75,7 @@ export async function openCenter(request,initial=''){
  await load()
  }
  async function view(){
- dirty=false;part=menu.value;main.replaceChildren()
+ watch=null;dirty=false;part=menu.value;main.replaceChildren()
  if(['dashboard','analytics','gateway'].includes(part)){
  const controls=box(main,'Period · India time'),today=new Date(Date.now()+19800000).toISOString().slice(0,10)
  const start=field(controls,'From','date',today),end=field(controls,'Through','date',today),filter=field(controls,'Exact status, event, template ID, campaign or sender ID')
@@ -73,10 +96,11 @@ export async function openCenter(request,initial=''){
  if(part==='settings'){
  const data=await api('settings'),fields={}
  for(const [k,label] of Object.entries({start:'Start hour',end:'End hour (exclusive)',poll:'Poll interval in seconds',attempts:'Maximum pre-send attempts'}))fields[k]=field(main,label,'number',data[k])
+ const rapid=field(main,'Fast delivery checks · about 2 seconds plus server time (off uses poll interval)','checkbox',data.rapid!==false)
  const birthdays=field(main,'Allow birthday greetings after 00:05 IST even during quiet hours','checkbox',data.midnightBirthdays)
  const approval=field(main,'New application review','select',data.approval,[['existing','Existing assigned teacher / admin fallback'],['admin','Admin final'],['recommend','Teacher recommendation → admin final']])
  const lang=field(main,'Default language','select',data.language,[['en','English'],['hi','हिंदी']])
- if(can(part,'settings'))main.append(btn('Save settings',async()=>{await api('settings',{save:true,midnightBirthdays:birthdays.checked,approval:approval.value,language:lang.value,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,+n.value]))});return 'Saved'}))
+ if(can(part,'settings'))main.append(btn('Save settings',async()=>{await api('settings',{save:true,rapid:rapid.checked,midnightBirthdays:birthdays.checked,approval:approval.value,language:lang.value,...Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,+n.value]))});return 'Saved'}))
  return
  }
  if(part==='permissions'){main.append(el('p','Use Individual User ID permissions to select Communication Center and its released tools. Teachers need assigned class scope and chat assignment. Changes require Developer or Super Admin.'),btn('Open permissions',()=>{dlg.close();dispatchEvent(new CustomEvent('portalnavigate',{detail:'permissions'}))}));return}
@@ -197,7 +221,9 @@ export async function openCenter(request,initial=''){
  }
  function messages(host,phone){
  return list(host,'messages',{phone},j=>{
- const row=box(host,j.event+' · '+j.status)
+ const label={SUBMITTED:'Awaiting WhatsApp server confirmation',SENT:'Accepted · no device receipt yet',DELIVERED:'Delivered to device',READ:'Read',UNKNOWN:'Uncertain · check linked phone'}[j.status]||j.status
+ const row=box(host,j.event+' · '+label)
+ if(part==='history'&&['SENT','SUBMITTED'].includes(j.status)&&can('failed','update'))row.append(btn('Recheck receipt',async()=>{await api('action',{id:j.id,command:'recheck'});return 'Receipt check requested. No duplicate message will be sent.'}))
  row.classList.add(j.direction==='IN'?'incoming':'bubble')
  row.append(el('p',j.text),el('small',[j.actor||j.phone,when(j.created),j.template,j.error,j.campaign].filter(Boolean).join(' · ')))
  if(j.doc&&can('docs','print'))row.append(btn('Download private attachment',async()=>{
@@ -207,7 +233,7 @@ export async function openCenter(request,initial=''){
  if(j.campaign&&part==='announcements'&&can('queue','delete')&&can('announcements','update'))row.append(btn('Stop remaining campaign',async()=>{
  if(confirm('Cancel all unsent jobs for this campaign?')){await api('campaignCancel',{id:j.campaign});await view()}
  }))
- const commands=part==='queue'&&can('queue','delete')?['cancel']:part==='failed'&&can('failed','update')?(j.status==='UNKNOWN'?(can('failed','finalize')?['confirmed','unsent']:[]):['retry']):[]
+ const commands=part==='queue'&&j.status!=='SUBMITTED'&&can('queue','delete')?['cancel']:part==='failed'&&can('failed','update')?(['SUBMITTED','UNKNOWN'].includes(j.status)?(can('failed','finalize')?['confirmed','unsent']:[]):['retry']):[]
  const proof=commands.includes('unsent')?field(row,'Verify in WhatsApp first · evidence reference'):null
  for(const command of commands)row.append(btn(command,async()=>{if(confirm('Confirm '+command+'?')){await api('action',{id:j.id,command,proof:proof?.value});await view()}}))
  })
@@ -237,7 +263,9 @@ export async function openCenter(request,initial=''){
  const out=el('div');main.append(out);await messages(out)
  }
  await run(async()=>{
- catalog=await request({mode:'menu'})
+ const today=new Date(Date.now()+19800000).toISOString().slice(0,10)
+ const response=await request({mode:'menu',start26:initial||'auto',from:stamp(today+'T00:00'),to:stamp(today+'T23:59')+59999})
+ catalog=response.catalog||response;preload=response.preload
  if(!catalog.length)return 'No released communication tools for this account'
  for(const x of catalog)menu.add(new Option(x.name,x.key))
  if(can(initial))menu.value=initial

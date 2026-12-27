@@ -7,7 +7,7 @@ export function openManager(){
  dialog.style.setProperty('translate','none','important')
  frame.title='Public Website Manager'
  const base=new URL('../',import.meta.url).href
- frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=321"></head><body><div id="editor">Loading…</div><script type="module" src="js/editor.js"></script></body></html>'
+ frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=2026.12.22"></head><body><div id="editor">Loading…</div><script type="module" src="js/editor.js"></script></body></html>'
  dialog.oncancel=e=>{if(!confirm('Close the editor? Unsaved changes will be lost.'))e.preventDefault()}
  const fit=()=>{
   const v=window.visualViewport

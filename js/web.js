@@ -1,7 +1,31 @@
 // Browser platform. No Android bridge, third-party scripts or stored passwords.
-import {API_URL,INSTALLATION_BRAND} from './config.js?v=3.13.0';
-import {applyBrand,getBrand} from './branding.js?v=3.13.0';
-import {secureRequest,warmSecureTransport} from './secure-transport.js?v=3.23';
+import {API_URL,INSTALLATION_BRAND} from './config.js?v=2026.12.22';
+import {applyBrand,getBrand} from './branding.js?v=2026.12.22';
+import {secureRequest,warmSecureTransport} from './secure-transport.js?v=2026.12.22';
+// Only the certificate-protected local copy supplies this marker. It never
+// relaxes the public route. A forged marker has no credentials or backend access.
+const station=document.documentElement.hasAttribute('data-registered-pc')
+let stationTimer,idleTimer
+async function desk(body,timeout=55000){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout)
+ try{
+  const response=await fetch('/desk',{method:'POST',mode:'same-origin',referrerPolicy:'same-origin',headers:{'Content-Type':'application/json','X-Gurukul-Station':'26'},cache:'no-store',body:JSON.stringify(body),signal:c.signal})
+  const result=await response.json()
+  if(!response.ok||!result.ok){
+    if(result.error?.startsWith('Session expired'))logout()
+    throw Error(result.error||'School computer request unavailable')
+  }
+  if(body.action==='login'){
+   validated=true;token='terminal'
+   stationTimer=setTimeout(logout,Math.max(1,result.data.terminalSeconds-1)*1000)
+   const touched=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(logout,90000)}
+   for(const ev of ['pointerdown','keydown','input'])addEventListener(ev,touched,{passive:true})
+   touched()
+  }
+  return result.data
+ }catch(e){if(e.name==='AbortError')throw Error('No confirmation. Check records before retrying.');throw e}
+ finally{clearTimeout(t)}
+}
 const read=key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{value?localStorage.setItem(key,value):localStorage.removeItem(key);}catch{/* private mode may block persistence */}};
 const readTab=k=>{try{return sessionStorage.getItem(k)||'';}catch{return '';}};
@@ -18,14 +42,24 @@ export async function publicBrand(){
  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
  try{const out=await secureRequest(API_URL,{action:'branding'},c.signal);if(!out?.ok)throw Error('School identity unavailable');return out.data;}finally{clearTimeout(t);}
 }
-let token=readTab('gurukulTabToken')||read('token'),device=read('deviceId'),epoch=0,closed=false,validated=false,remember=!readTab('gurukulTabToken');
+let token=station?'':readTab('gurukulTabToken')||read('token'),device=read('deviceId'),epoch=0,closed=false,validated=false,remember=!readTab('gurukulTabToken');
 const active=new Set();
 export function hasSession(){return !!token&&!closed;}
 export function isSessionValidated(){return hasSession()&&validated;}
 export function consumeInitial(){return null;}
 export function rememberedId(){return read('gurukulUserId');}
 function clear(){validated=false;closed=true;epoch++;if(token===read('token'))write('token','');token='';writeTab('gurukulTabToken','');for(const controller of active)controller.abort();}
-export function logout(){if(closed)return;clear();location.reload();}
+export function logout(){
+ if(closed)return
+ clear()
+ if(station){
+  clearTimeout(stationTimer);clearTimeout(idleTimer)
+  document.documentElement.hidden=true
+  fetch('/desk',{method:'POST',mode:'same-origin',referrerPolicy:'same-origin',headers:{'Content-Type':'application/json','X-Gurukul-Station':'26'},body:'{"action":"logout"}',keepalive:true}).catch(()=>{})
+  location.replace('/')
+ }else location.reload()
+}
+if(station)addEventListener('pageshow',event=>{if(event.persisted)logout()})
 const identity=t=>String(t||'').split('.')[1];
 addEventListener('storage',e=>{
  if(e.key!=='token'||!remember)return;
@@ -34,6 +68,7 @@ addEventListener('storage',e=>{
 });
 async function request(action,raw,timeout){
  const body=JSON.parse(raw||'{}');
+ if(station)return desk({...body,action},timeout)
  if(action==='login'){
    if(!device){device=crypto.randomUUID();write('deviceId',device);}
    remember=body.rememberDevice!==false;delete body.rememberDevice;

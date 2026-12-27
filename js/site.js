@@ -11,7 +11,7 @@ const pngSrc=s=>typeof s==='string'&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z
 const opening=document.getElementById('home325')
 document.documentElement.lang=lang
 // Show the same public sections while live data is negotiated. Exclude all actions and notices.
-Promise.all([import('./home.js?v=3.22'),import('./opening322.js')]).then(([{render},{default:doc}])=>{
+Promise.all([import('./home.js?v=2026.12.22'),import('./opening322.js')]).then(([{render},{default:doc}])=>{
  if(loaded||!opening.isConnected)return
  const m=render({doc,feed:[],choices:[],writable:false,session:''},lang).querySelector('main')
  m.querySelectorAll('form,button,iframe,script,[data-command],a[href^="#"]').forEach(x=>x.remove())
@@ -89,7 +89,7 @@ async function start(){
  try{
   const config=import('./connection.js').then(m=>m.request('config'))
   const [{render,media,safe},{hydrate},data]=await Promise.all([
-   import('./home.js?v=3.22'),import('./hydrate.js?v=3.21'),config
+   import('./home.js?v=2026.12.22'),import('./hydrate.js?v=2026.12.22'),config
   ])
   if(!data){
    try{localStorage.removeItem(identityKey)}catch{}

@@ -2,6 +2,14 @@
    original print documents and dynamic unknown messages are never changed. */
 (()=>{
  const dictionary=new Map(`
+School computers|विद्यालय के कंप्यूटर
+School shifts|विद्यालय की पालियाँ
+Weekly off paid|सवेतन साप्ताहिक अवकाश
+Holiday paid|सवेतन छुट्टी
+Campus Off paid|परिसर बंद होने पर वेतन
+Recurring weekly off · payroll|नियमित साप्ताहिक अवकाश · वेतन
+Copy permissions from another employee|दूसरे कर्मचारी की अनुमतियाँ कॉपी करें
+Recheck receipt|डिलीवरी फिर जाँचें
 Activity|गतिविधि
 Search workspace|कार्यस्थल में खोजें
 Search features, names or IDs|सुविधा, नाम या आईडी खोजें

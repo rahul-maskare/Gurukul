@@ -1,4 +1,4 @@
-import {logoFor} from './branding.js?v=3.13.0';
+import {logoFor} from './branding.js?v=2026.12.22';
 // All calculated values are server-generated. Rendering is static and escaped.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>v===null||v===undefined?'—':typeof v==='number'?String(Math.round(v*100)/100):String(v);

@@ -1,4 +1,4 @@
-import {parseDelimited,readWorkbook} from './spreadsheet.js?v=3.10';
+import {parseDelimited,readWorkbook} from './spreadsheet.js?v=2026.12.22';
 const memory=new WeakMap(),MAX=100;
 const N=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text){if(globalThis.GurukulI18n&&['h1','h2','h3','h4','button','label','th','summary'].includes(tag))globalThis.GurukulI18n.text(e,text);else e.textContent=text;}if(cls)e.className=cls;return e;};
 const field=(label,tag='input',type='text')=>{const l=N('label',label),e=N(tag);if(tag==='input')e.type=type;l.append(e);return {l,e};};

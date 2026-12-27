@@ -82,9 +82,20 @@ function setup323(s,api,make){
   const b=make('button',text);b.type='button';p.append(b)
   b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){alert(e.message)}finally{b.disabled=false}}
  }
- const shifts=group(panel,'School shifts · timings & staff'),pc=group(panel,'School computers · PIN & setup')
- pc.append(make('p',s.kiosk?'Server key and device list configured. Test from the registered PC.':'Not set up yet. Install the kiosk folder on the school LAN and register each PC certificate.'))
- pc.append(make('p','The Ubuntu administrator runs sudo node /opt/gurukul-pc/station.mjs enrol STAFF_ID. The employee privately enters a 6–12 digit PIN twice. Assign their shift above. Open the school LAN address on that PC and choose Check in, Check out or Class work. Three different staff in five minutes triggers an admin alert.'))
+ const shifts=group(panel,'School shifts · timings & staff'),pc=group(panel,'School computers · Certificates')
+ pc.append(make('p',s.kiosk?'Server key and device list configured. Test from the registered PC.':'Not set up yet. Run the combined installer on Ubuntu and register each PC certificate.'))
+ pc.append(make('p','Register a school PC with the Ubuntu installer. Assign the staff shift here. In Individual User ID permissions choose Attendance method. Staff use their usual password at the school network address. Three different staff in five minutes triggers an alert.'))
+ for(const item of s.devices||[]){
+  const row=group(pc,item.name+' · '+(item.active?'Active':'Revoked'))
+  const name=input(row,'Computer name','text',item.name),enabled=input(row,'Allow school access','checkbox','')
+  enabled.checked=item.active
+  row.append(make('p','Certificate '+item.id.slice(0,12)))
+  button(row,'Save computer',async()=>{
+   if(!confirm('Update this computer only?'))return
+   await api('institution',{op:'pc26',id:item.id,name:name.value,active:enabled.checked,confirm:true},{fresh:true})
+   row.querySelector('summary').textContent=name.value+' · '+(enabled.checked?'Active':'Revoked')
+  })
+ }
  const session=group(panel,'Academic session dates'),[a,b]=(s.sessions||'').split('|'),start=input(session,'First day','date',a),end=input(session,'Last day','date',b),dates=input(session,'','hidden',s.sessions,'SESSION_RANGE')
  dates.disabled=true
  start.onchange=end.onchange=()=>{

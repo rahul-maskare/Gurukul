@@ -1,4 +1,4 @@
-import {logoFor} from './branding.js?v=3.13.0';
+import {logoFor} from './branding.js?v=2026.12.22';
 const board=document.getElementById('bulletins');
 const node=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e;};
 function button(title,fn){
@@ -83,7 +83,7 @@ function application(d,n,o,request){
     const a=node('a','WhatsApp · '+o.waNumber)
     a.href='https://wa.me/'+o.waNumber.slice(1)+'?text='+encodeURIComponent('VERIFY '+receipt.applicationNo);a.target='_blank';a.rel='noopener noreferrer';d.append(a)
    }
-   const show=async()=>{const mod=await import('./admission-print.js?v=3.20.4');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
+   const show=async()=>{const mod=await import('./admission-print.js?v=2026.12.22');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
    const open=button('Prepare admission form',async()=>{await show();open.remove();});d.append(open);open.click();
   }finally{f.inert=false;delete d.dataset.saving;}
  });f.onsubmit=e=>{e.preventDefault();save.click();};f.append(save);d.append(f);

@@ -1,8 +1,8 @@
-import {scopedSearchRecords} from './liquid-ui.js?v=3.23';
-import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=3.20.0';
-import { logout } from './web.js?v=3.23';
-import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=3.23';
-import { createNavigation,TAB_LABELS } from './navigation.js?v=3.20.0';
+import {scopedSearchRecords} from './liquid-ui.js?v=2026.12.22';
+import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=2026.12.22';
+import { logout } from './web.js?v=2026.12.22';
+import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=2026.12.22';
+import { createNavigation,TAB_LABELS } from './navigation.js?v=2026.12.22';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
 const navigation=createNavigation();
@@ -48,7 +48,7 @@ function go(name){
  closeDrawer();
  const current=navigation.current();
  const changed=navigation.go(name);
- if(changed){scrollPositions.set(current,window.scrollY||0);renderTab();window.scrollTo(0,scrollPositions.get(name)||0);}
+ if(changed){recordRoute26();scrollPositions.set(current,window.scrollY||0);renderTab();window.scrollTo(0,scrollPositions.get(name)||0);}
  return navigation.current()===name;
 }
 all('[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab));
@@ -255,6 +255,43 @@ window.gurukulBack=()=>{
  return false;
 };
 
-$('backPage').onclick=()=>window.gurukulBack();
+$('backPage').onclick=()=>{
+ if(history.state?.guard===guard26&&guard26&&history.state.level>0&&!isBusy())history.back()
+ else window.gurukulBack()
+};
 
 addEventListener('gurukulLanguage',()=>{rebuildTools();renderSync(syncState());});
+
+// Persist no user ID, token, record ID or form values in browser history.
+let guard26='',level26=0
+function recordRoute26(replace=false){
+ if(!guard26||currentAccess.home!==true)return
+ const state={guard:guard26,level:level26+(replace?0:1),tab:navigation.current()}
+ try{history[replace?'replaceState':'pushState'](state,'');level26=state.level}
+ catch{guard26=''} // restricted embed keeps native in-portal Back
+}
+addEventListener('signedin',()=>{
+ guard26=Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-')
+ level26=0;queueMicrotask(()=>recordRoute26(true))
+})
+addEventListener('popstate',event=>{
+ const state=event.state
+ if(!guard26||state?.guard!==guard26||currentAccess.home!==true||$('portal').hidden)return
+ const old=navigation.current()
+ level26=state.level
+ if(isBusy()||document.querySelector('dialog[open]')){
+  if(!isBusy())window.gurukulBack()
+  recordRoute26(true);return
+ }
+ const tab=currentAccess[state.tab]===true?state.tab:'home'
+ if(old!==tab&&navigation.go(tab)){
+  scrollPositions.set(old,window.scrollY||0);renderTab()
+  window.scrollTo(0,scrollPositions.get(tab)||0)
+ }
+ if(tab!==state.tab)recordRoute26(true)
+})
+addEventListener('pagehide',e=>{if(guard26&&e.persisted)$('portal').hidden=true})
+addEventListener('pageshow',e=>{if(guard26&&e.persisted&&!document.documentElement.hasAttribute('data-registered-pc'))location.reload()})
+addEventListener('beforeunload',e=>{
+ if(guard26&&isBusy()&&!$('portal').hidden){e.preventDefault();e.returnValue=true}
+})

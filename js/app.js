@@ -1,10 +1,10 @@
-import {applyBrand,getBrand,logoFor} from './branding.js?v=3.13.0';
-import {createReportView,reportPhoto} from './report-view.js?v=3.20.0';
-import {recordChoices,matchesText} from './organization.js?v=3.20.0';
-import {receipt,finish,clearReceipt} from './feedback.js?v=3.10';
-import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=3.10';
-import './student-id-print.js?v=3.23';
-import {settings322} from './campus.js?v=3.23';
+import {applyBrand,getBrand,logoFor} from './branding.js?v=2026.12.22';
+import {createReportView,reportPhoto} from './report-view.js?v=2026.12.22';
+import {recordChoices,matchesText} from './organization.js?v=2026.12.22';
+import {receipt,finish,clearReceipt} from './feedback.js?v=2026.12.22';
+import {schoolDate,normalizeAdmission,admissionAdvice,bulkOutcome} from './intelligence.js?v=2026.12.22';
+import './student-id-print.js?v=2026.12.22';
+import {settings322} from './campus.js?v=2026.12.22';
 settings322(api);
 if((()=>{try{return sessionStorage.getItem('supportView323')}catch{return false}})()){
  const b=document.createElement('button');b.textContent='Read-only · Return to Developer';b.style.cssText='position:fixed;top:8px;right:8px;z-index:2147483647'
@@ -22,14 +22,14 @@ for(const form of [document.getElementById('user'),document.querySelector('#mana
   l.append(text,v);form.insertBefore(l,Array.from(form.children).find(x=>x.tagName==='BUTTON')||null)
  }
 }
-import { createSessionRestorer } from './startup.js?v=3.10';
-import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=3.20.0';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=3.23';
-import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=3.23';
-import { parseDelimited, readWorkbook } from './spreadsheet.js?v=3.10';
-import { hasUnsavedRoll,setRollActor } from './teacher.js?v=3.23';
-import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=3.10';
-import './promotion.js?v=3.23';
+import { createSessionRestorer } from './startup.js?v=2026.12.22';
+import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=2026.12.22';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=2026.12.22';
+import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=2026.12.22';
+import { parseDelimited, readWorkbook } from './spreadsheet.js?v=2026.12.22';
+import { hasUnsavedRoll,setRollActor } from './teacher.js?v=2026.12.22';
+import {canPromote,canRemote,attendanceBody} from './attendance-access.js?v=2026.12.22';
+import './promotion.js?v=2026.12.22';
 const $ = id => document.getElementById(id);
 const tr=globalThis.GurukulI18n;const uiText=(e,t)=>tr?tr.text(e,t):(e.textContent=t,e),uiOption=(t,v)=>tr?tr.option(t,v):new Option(t,v);
 const debounce=(fn,delay=120)=>{let timer;return()=>{clearTimeout(timer);timer=setTimeout(fn,delay);};};
@@ -52,9 +52,19 @@ const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => platformCall('location',[],120000);
 let loginInFlight=false,brandTimer;
+const schoolPc=document.documentElement.hasAttribute('data-registered-pc')
+if(schoolPc){
+ $('rememberDevice').checked=false
+ $('rememberDevice').closest('label').hidden=true
+ $('returnSchool').hidden=true
+ $('login').autocomplete='off'
+ const help=document.createElement('p');help.textContent='Registered school computer · Use your normal staff ID and password. Sign out after use. Automatic sign-out after 90 seconds idle or 15 minutes total.'
+ $('login').prepend(help)
+}
 function showLogin(){
  $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
  $('login').elements.userId.value=rememberedId();
+ if(schoolPc)return
  warmLogin().catch(()=>{});
  clearTimeout(brandTimer);brandTimer=setTimeout(()=>{if(!loginInFlight&&!signedInUser&&!$('login').elements.password.value&&!$('login').elements.userId.matches(':focus'))publicBrand().then(b=>{if(!signedInUser&&!loginInFlight)applyBrand(b);}).catch(()=>{});},2500);
 }
@@ -68,6 +78,8 @@ $('login').onsubmit=async e=>{
  catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}finally{loginInFlight=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
+import {mount26} from './group26.js';
+mount26(api,platformCall);
 let recommendation=null;
 let reportUsers = [], reportClasses = [];
 function renderReportUsers(){
@@ -197,7 +209,7 @@ $('smartAction').onclick=()=>{
 function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=!checked&&['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),(checked&&r.Mode==='Half-Day'?'Half-Day · ':'')+(ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today')); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,r.shiftSummary?r.shiftSummary+' · '+next:next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
 async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
 
-const staffProof=()=>attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
+const staffProof=()=>schoolPc?{}:attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
 $('in').onclick = run(()=>withBusy(async()=>{const result=await api('checkin',await staffProof());$('staffRemote').checked=false;renderAttendance(result.attendance);return result.message;}));
 $('out').onclick = run(async()=>{if(!await ask('Check out now?'))return '';return withBusy(async()=>{const result=await api('checkout',await staffProof());$('staffRemote').checked=false;renderAttendance(result.attendance);return result.message;});});
 $('leave').onsubmit = run(async()=>{const result=await api('leave',form($('leave')));$('m-leave').close();$('leave').reset();renderAttendance(result.attendance);return result.message;});
@@ -489,7 +501,7 @@ $('admissionTile').addEventListener('click',async e=>{
  e.preventDefault();e.stopImmediatePropagation();
  const b=$('admissionTile');if(b.disabled)return;b.disabled=true;
  try{
-  const [ui,o]=await Promise.all([import('./admission-form.js?v=3.20.4'),api('institution',{op:'staffOptions'},{fresh:true})]);
+  const [ui,o]=await Promise.all([import('./admission-form.js?v=2026.12.22'),api('institution',{op:'staffOptions'},{fresh:true})]);
   if(!o.choices.length)throw Error('No eligible class. Check the class assignment.');
   const d=ui.sheet('Student Admission Form');
   ui.application(d,{id:'staff'},o,async(_,data)=>{
@@ -593,7 +605,7 @@ addEventListener('liquidrecordopen',async e=>{
 });
 $('studentManageTile').onclick=()=>openStudentManager();$('studentManageClass').onchange=studentFilter;$('studentManageSearch').oninput=debounce(studentFilter);
 $('studentManageRetry').onclick=()=>studentRetryMode==='detail'?selectStudent():loadStudentChoices();
-async function selectStudent(){studentRetryMode='detail';$('studentManageRetry').hidden=true;$('studentManageMessage').textContent='';clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;const seq=studentDetailSeq;try{const data=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};if(seq!==studentDetailSeq||$('studentManageSelect').value!==id||!$('m-student-manage').open)return;studentRecord=data;const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'&&signedInUser?.perms?.institution?.modules?.students!==false){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);
+async function selectStudent(){studentRetryMode='detail';$('studentManageRetry').hidden=true;$('studentManageMessage').textContent='';clearStudentSelection();const id=$('studentManageSelect').value;if(!id)return;const seq=studentDetailSeq;try{const data=canEditProfiles()?await api('studentDetail',{userId:id}):{data:{},sensitive:false};if(seq!==studentDetailSeq||$('studentManageSelect').value!==id||!$('m-student-manage').open)return;studentRecord=data;const a=$('studentManageActions');a.replaceChildren();$('studentAdminForm').hidden=true;for(const task of (canEditProfiles()?Object.keys(studentGroups).filter(t=>!schoolPc||['contact','personal'].includes(t)):[])){if(task==='sensitive'&&!studentRecord.sensitive)continue;const b=document.createElement('button');b.type='button';b.className='tile';b.textContent=studentLabels[task];b.onclick=()=>editStudentGroup(task);a.append(b);}if(role==='ADMIN'&&signedInUser?.perms?.institution?.modules?.students!==false){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Class / active status';b.onclick=()=>{const f=$('studentAdminForm');$('studentPatchForm').hidden=true;f.elements.classes.replaceChildren(...directoryClasses.map(c=>new Option(c,c)));f.elements.classes.value=studentRecord.data.classes;f.elements.active.value=studentRecord.data.active===false?'FALSE':'TRUE';f.elements.reason.value='';f.hidden=false;};a.append(b);}if(canPrintCards()){const b=document.createElement('button');b.type='button';b.className='tile';b.textContent='Print ID card';b.onclick=printStudentCard;a.append(b);
  const perms=signedInUser?.perms?.institution
  if(role==='ADMIN'&&perms?.modules?.communication&&perms.capabilities?.wa_docs?.includes('create')){
   const send=document.createElement('button');send.type='button';send.className='tile';send.textContent='Get ID card on WhatsApp'

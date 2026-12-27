@@ -219,3 +219,17 @@
  .operation-receipt[data-kind=error],.operation-receipt[data-kind=warning]{border-left-color:var(--danger);background:var(--alert-bg);color:var(--ink)}
 }
 @media screen {#msg.notification-fallback{display:block;position:fixed;inset:auto 14px 90px;z-index:2000}}
+
+@media screen{
+.access26,.access26 *{box-sizing:border-box;min-width:0;max-width:100%}
+.access26 details{padding:10px;margin-block:8px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:16px}
+.access26 summary{cursor:pointer;padding:8px 0;overflow-wrap:anywhere}
+.access26 summary label,.access26 label:has(input[type=checkbox]){display:inline-flex!important;align-items:center;gap:10px;min-height:44px;flex-direction:row-reverse!important;justify-content:flex-end}
+.access26 label input[type=checkbox]{width:20px!important;height:20px!important;min-height:0!important;flex:none}
+.access26 [data-granted=yes]>summary{font-weight:700}
+.access26 .ins-fields{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))!important}
+#drawer[open]{display:flex!important;flex-direction:column;max-height:100dvh;overflow:hidden!important}
+#drawer .drawer-main{flex:1 1 auto;overflow-y:auto!important;min-height:0;overscroll-behavior:contain}
+#drawer .drawer-top,#drawer .drawer-footer{flex-shrink:0}
+@media(prefers-reduced-motion:no-preference){.access26 details[open]>div{animation:open26 .15s ease-out}@keyframes open26{from{opacity:.45;transform:translateY(3px)}}}
+}

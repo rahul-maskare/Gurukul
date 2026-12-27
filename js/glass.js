@@ -1,5 +1,5 @@
-import {requestHealth,isBusy} from './api.js?v=3.23';
-import {installNavigationGesture} from './navigation-gesture.js?v=3.11.3';
+import {requestHealth,isBusy} from './api.js?v=2026.12.22';
+import {installNavigationGesture} from './navigation-gesture.js?v=2026.12.22';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
 const nav=$('bottomNav');
