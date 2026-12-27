@@ -167,6 +167,19 @@ async function start(){
   site.replaceChildren(main,viewer,settings)
   try{hydrate(false,data)}catch(err){site.replaceChildren(fallback);throw err}
   loaded=true
+  // Only cache static school resources here. Private data stays in the signed-in session.
+  const hints=()=>{
+   if(document.hidden||navigator.connection?.saveData||portal.open)return
+   const urls=['./js/branding.js?v=2026.12.22','./css/modern.css?v=2026.12.22']
+   if(open)urls.push('./js/admission-form.js?v=2026.12.22','./js/admission-print.js?v=2026.12.22')
+   const next=async()=>{while(urls.length&&!portal.open){
+    const url=new URL(urls.shift(),document.baseURI)
+    if(url.origin!==location.origin||performance.getEntriesByName(url.href).length)continue
+    try{await (await fetch(url,{priority:'low',cache:'default'})).arrayBuffer()}catch{}
+   }}
+   Promise.all([next(),next()]).catch(()=>{})
+  }
+  if(window.requestIdleCallback)window.requestIdleCallback(hints,{timeout:4000});else setTimeout(hints,1300)
   if(focusLogin)main.querySelector('[data-command=openLoginModal]')?.focus({preventScroll:true})
   if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
  }catch{

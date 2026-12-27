@@ -16,3 +16,7 @@ body.previewOpen .previewClose,body.previewOpen iframe[title="Website preview"]{
  body.previewOpen iframe[title="Website preview"]{height:calc(50dvh - 58px - env(safe-area-inset-top));bottom:auto}
  html:has(.previewOpen){scroll-padding-top:51dvh}
 }
+
+body.previewOpen iframe[title="Website preview"]{display:block!important;visibility:visible!important;opacity:1!important;background:white;z-index:200;transform:none;min-width:0;box-sizing:border-box}
+body.previewOpen .previewClose{z-index:201}
+@media(max-width:760px){body.previewOpen iframe[title="Website preview"]{top:calc(58px + env(safe-area-inset-top));bottom:auto;left:0;width:100%;height:calc(50dvh - 58px - env(safe-area-inset-top))}body.previewOpen .previewClose{top:0;left:0;width:100%}body.previewOpen{padding:50dvh 0 0}}

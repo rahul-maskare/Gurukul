@@ -5,9 +5,9 @@ export function openManager(){
  for(const [key,value] of Object.entries({position:'fixed',margin:'0',padding:'0',inset:'0',transform:'none',animation:'none',border:'none','border-radius':'0','max-height':'100dvh','max-width':'100vw',width:'100vw',overflow:'hidden'}))dialog.style.setProperty(key,value,'important')
  frame.style.cssText+=';display:block!important;margin:0!important;padding:0!important;position:absolute!important;inset:0!important;border:none!important;max-height:100%!important'
  dialog.style.setProperty('translate','none','important')
- frame.title='Public Website Manager'
+ frame.title='Public Website Manager';dialog.className='cms-window28'
  const base=new URL('../',import.meta.url).href
- frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=2026.12.22"></head><body><div id="editor">Loading…</div><script type="module" src="js/editor.js"></script></body></html>'
+ frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=2026.12.28"></head><body><div id="editor">Loading…</div><script type="module" src="js/editor.js?v=2026.12.28"></script></body></html>'
  dialog.oncancel=e=>{if(!confirm('Close the editor? Unsaved changes will be lost.'))e.preventDefault()}
  const fit=()=>{
   const v=window.visualViewport
@@ -27,8 +27,8 @@ export function openManager(){
    active=preview;doc.body.classList.toggle('previewOpen',!!preview)
    if(!preview){previous?.focus();return}
    previous=doc.activeElement
-   const markup=preview.srcdoc
-   preview.srcdoc=markup.replace(/<link[^>]+fonts\.google[^>]*>/gi,'').replace(/<head>/i,'<head><meta name="viewport" content="width=device-width,initial-scale=1">')
+   // React owns srcdoc. A second navigation here could clear a partially rendered preview.
+   preview.setAttribute('loading','eager')
    const close=preview.previousElementSibling
    close.classList.add('previewClose')
    close.focus({preventScroll:true})

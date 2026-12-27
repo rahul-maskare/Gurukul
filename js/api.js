@@ -19,7 +19,7 @@ export function busy(){
   overlay.style.cssText='pointer-events:none;touch-action:auto';
   const panel=document.createElement('div');panel.className='loading-panel';
   const label=t=>{if(globalThis.GurukulI18n)GurukulI18n.text(panel,t);else panel.textContent=t;};
-  label('Loading…');overlay.append(panel);const current=overlay;setTimeout(()=>{if(overlay===current)placeLoader()},180);
+  label('Loading…');overlay.append(panel);const current=overlay;setTimeout(()=>{if(overlay===current)placeLoader()},420);
   // Reparent if a workflow closes or opens a dialog while awaiting its result.
   if(typeof MutationObserver==='function'){observer=new MutationObserver(placeLoader);observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});}
   slowTimer=setTimeout(()=>{if(pending)label('Still working… Please wait');},8000);

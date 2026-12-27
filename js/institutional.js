@@ -113,7 +113,28 @@ async function analytics(){
   const groups=section('Compare & Analyze · attendance');const groupTable=items=>table(['Class / department','People','Present','Absent','Pending','View'],items.map(g=>[g.name+' · '+g.kind,g.people,g.Present,g.Absent,g.Pending,btn('Details',async()=>{const body=N('div'),base={...params(),department:g.name==='Unassigned'?'':g.name,unassigned:g.name==='Unassigned',kind:g.kind,detail:true};async function page(offset=0){const detail=await call('attendanceAnalytics',{...base,offset});body.replaceChildren(N('p',(detail.total?offset+1:0)+'–'+(offset+detail.details.length)+' of '+detail.total),table(['Name','Role','Present','Absent','Pending','Check in','Check out'],detail.details.map(p=>[p.name,p.role,p.Present,p.Absent,p.Pending,p.in,p.out])));if(offset>0)body.append(btn('Previous 50',()=>page(Math.max(0,offset-50)),'ghost'));if(offset+50<detail.total)body.append(btn('Next 50',()=>page(offset+50),'ghost'));}await page();modal('Attendance records',body);},'ghost')]));groups.append(N('h4','Students by class'),groupTable(d.groups.filter(g=>g.kind==='students')),N('h4','Teachers and employees'),groupTable(d.groups.filter(g=>g.kind!=='students')));
   result.append(groups,barChart('Attendance trend',d.trend.map(x=>[x.date,x.Present,x.Present+x.Absent+x.Pending+x.Leave])),N('p',d.note,'ins-note'));status('analytics','Last verified '+d.time+' · '+d.start+' to '+d.end);
  }
- filters.append(btn('Load / refresh analytics',load));if(can('analytics','print'))filters.append(btn('Print attendance summary',async()=>{const d=await call('analyticsPrint',params());await printDoc('Attendance analytics',getBrand(),[['Period',d.start+' – '+d.end],...Object.entries(d.counts)]);},'ghost'));
+ let timer28=0,index28=0
+ function restore28(){
+  clearInterval(timer28);timer28=0
+  for(const item of result.children)item.hidden=false
+  toggle28.textContent='Slides';toggle28.setAttribute('aria-pressed','false')
+ }
+ function rotate28(){
+  if(!root.isConnected||!result.isConnected||root.closest('[hidden]')){restore28();return}
+  if(document.hidden)return
+  const parts=[...result.children]
+  if(parts.length<2)return
+  index28%=parts.length
+  parts.forEach((item,i)=>item.hidden=i!==index28)
+  index28++
+ }
+ const toggle28=btn('Slides',()=>{
+  if(timer28){restore28();return}
+  if(result.children.length<2)return
+  index28=0;toggle28.textContent='Pause slides';toggle28.setAttribute('aria-pressed','true')
+  rotate28();timer28=setInterval(rotate28,10000)
+ },'ghost')
+ filters.append(btn('Load / refresh analytics',()=>{restore28();return load()}),toggle28);if(can('analytics','print'))filters.append(btn('Print attendance summary',async()=>{const d=await call('analyticsPrint',params());await printDoc('Attendance analytics',getBrand(),[['Period',d.start+' – '+d.end],...Object.entries(d.counts)]);},'ghost'));
  if(can('analytics','export'))filters.append(btn('Export authorized CSV',async()=>{const d=await call('analyticsExport',params());await exportCsv('attendance-analytics.csv',[['Class / department','Category','Present','Absent','Leave','Pending'],...d.groups.map(g=>[g.name,g.kind,g.Present,g.Absent,g.Leave,g.Pending])]);},'ghost'));
  const ac=section('Academic comparisons'),exam=chooser('Examination (optional)',options.exams),subject=chooser('Subject (optional)',options.subjects),sectionChoice=field('Section','select','',[['','All sections'],...options.sections]),group=field('Compare by','select','subject',[['subject','Subject'],['class','Class'],['exam','Examination'],['student','Student'],['section','Section']]);fields(ac,[group,exam,subject,sectionChoice]);ac.append(btn('Analyze marks',async()=>{const data=await call('academicAnalytics',{...params(),group:group.v(),examId:exam.v(),subjectId:subject.v(),section:sectionChoice.v()});academicResult.replaceChildren(data.available?barChart('Observed percentage',data.groups.map(g=>[g.name,g.percentage,100])):N('p',data.reason));if(data.available)academicResult.append(stats([['Recorded components',data.observed],['Absent records',data.absent],['Exempt records',data.exempt],['Published results',data.published?.count],['Published pass rate',data.published?.percent==null?'Not available':data.published.percent+'%']]),barChart('Published grade distribution',Object.entries(data.grades||{}).map(([k,v])=>[k,v,data.published?.count||1])),table(['Group','Obtained','Maximum','Observed components','Percentage'],data.groups.map(g=>[g.name,g.obtained,g.maximum,g.records,g.percentage+'%'])),N('p',data.note));},'ghost'),academicResult);
  const alert=section('Intelligence alerts');alert.append(btn('Check current alerts',async()=>{const d=await call('analyticsAlerts',params());alertResult.replaceChildren(d.alerts.length?table(['Condition','Entity','Reason','Recommended action'],d.alerts.map(x=>[x.category,x.entity,x.reason,x.recommendation])):N('p','No matching unresolved conditions.'));}),alertResult);
@@ -211,7 +232,7 @@ function developerHome(){
  profile.append(N('summary','My developer profile'),name.l,photo.l,btn('Save profile',async()=>{
   await call('devProfile323',{name:name.v(),photoData:photo.e.files[0]?await window.devPhoto323(photo.e.files[0]):''});location.reload()
  }))
- switchLogin.append(N('summary','Switch login · read-only support'),N('p','Requires an active school support window. Actions stay attributed to Developer.'))
+ switchLogin.append(N('summary','Switch login · read-only support'),N('p','Read-only · Activity is logged under Developer.'))
  switchLogin.ontoggle=async()=>{
   if(!switchLogin.open||switchLogin.children.length>2)return
   try{
@@ -699,15 +720,6 @@ addEventListener('institutionaccess',e=>{
   report.append(btn('My ID card · Print / Save PDF',async()=>{const card=await call('staffCard322');card.schoolInfo.logoUrl||=logoFor();await window.printStudentIDCard(card)},'ghost'))
  }
  if(can('wa_docs','create')&&allowed('communication')&&typeof location!=='undefined'){
-  if(uid!=='DEVELOPER')report.append(btn('Connect my WhatsApp',async()=>{
-   const x=await call('communication',{mode:'connect27',part:'docs'})
-   if(x.linked){report.prepend(N('p','WhatsApp connected'));return}
-   const b=N('div'),a=N('a','Open WhatsApp')
-   a.href='https://wa.me/'+x.school.slice(1)+'?text='+encodeURIComponent('VERIFY '+x.code)
-   a.target='_blank';a.rel='noopener noreferrer'
-   b.append(N('p','To receive attendance updates and private documents, send this once from your registered phone within 10 minutes. Send STOP to withdraw.'),N('strong','VERIFY '+x.code),N('p',x.school),a)
-   modal('Connect WhatsApp',b)
-  },'ghost'))
   const send322=async(kind,id,caption)=>{
    const args={mode:'reports',part:'docs',request:crypto.randomUUID(),ids:['U.'+id],kind,text:caption,month:kind==='ATTENDANCE'?$('report').elements.month.value:monthNow()}
    const result=await call('communication',{...args,direct:true})

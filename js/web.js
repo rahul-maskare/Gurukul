@@ -120,8 +120,9 @@ function locationFix(){
  });
 }
 function template(text){
+ const staff=text.startsWith('STAFF28:');if(staff)text=text.slice(8)
  const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(text),c=>c.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
- const a=document.createElement('a');a.href=url;a.download='Gurukul_Student_Registration.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const a=document.createElement('a');a.href=url;a.download=staff?'Gurukul_Staff_Registration.xlsx':'Gurukul_Student_Registration.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  return 'Registration template downloaded.';
 }
 // Keep private report content in a temporary, script-free frame. Never place it in a public URL.

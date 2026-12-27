@@ -116,6 +116,7 @@ async function holdScreen(){
  if(!wake&&!wakeRequest&&navigator.wakeLock){wakeRequest=true;try{const lock=await navigator.wakeLock.request('screen');if(!active||document.hidden)await lock.release();else{wake=lock;lock.addEventListener('release',()=>{if(wake===lock)wake=null;});}}catch{}finally{wakeRequest=false;}}
 }
 function stop(){
+ if(timer28)stopSlides28();
  active=false;epoch++;clearInterval(refreshTimer);clearInterval(clockTimer);clearData();document.documentElement.classList.remove('tv-mode');
  if(wake){wake.release().catch(()=>{});wake=null;}
  if(document.fullscreenElement===panel)document.exitFullscreen?.().catch(()=>{});
@@ -137,3 +138,25 @@ $('tvFullscreen').hidden=!panel.requestFullscreen;
 $('tvFullscreen').onclick=async()=>{try{if(document.fullscreenElement===panel)await document.exitFullscreen();else await panel.requestFullscreen();}catch{state('Full screen is not supported. The display already fits the browser window.','warning');}};
 $('tvExit').onclick=()=>{if(access?.displayOnly!==true)dispatchEvent(new CustomEvent('portalnavigate',{detail:'home'}));};
 $('tvLogout').onclick=()=>{stop();logout();};
+
+const slides28=document.createElement('button')
+slides28.type='button';slides28.textContent='Slides';slides28.className='ghost'
+$('tvRefresh').before(slides28)
+let timer28=0
+function stopSlides28(){
+ clearInterval(timer28);timer28=0;delete panel.dataset.slide28
+ slides28.textContent='Slides';slides28.setAttribute('aria-pressed','false')
+ if(active&&data)requestAnimationFrame(fitClasses)
+}
+slides28.onclick=()=>{
+ if(timer28){stopSlides28();return}
+ if(!active||!data)return
+ slides28.textContent='Pause slides';slides28.setAttribute('aria-pressed','true')
+ panel.dataset.slide28='overview'
+ timer28=setInterval(()=>{
+  if(!active||!data){stopSlides28();return}
+  if(document.hidden)return
+  panel.dataset.slide28=panel.dataset.slide28==='overview'?'classes':'overview'
+  if(panel.dataset.slide28==='classes')requestAnimationFrame(fitClasses)
+ },10000)
+}
