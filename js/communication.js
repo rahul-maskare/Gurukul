@@ -26,10 +26,10 @@ export async function openCenter(request,initial=''){
  dlg.addEventListener('close',()=>clearInterval(live),{once:true})
  async function run(fn){
  if(busy)return
- busy=true;status.textContent='';const feedback=setTimeout(()=>status.textContent='Working…',500);main.inert=menu.disabled=true
+ busy=true;status.textContent='Working…';main.inert=menu.disabled=true
  try{const result=await fn();status.textContent=typeof result==='string'?result:''}
  catch(e){status.textContent=e.message||'Request interrupted. Check history before retrying.'}
- finally{clearTimeout(feedback);busy=false;main.inert=menu.disabled=false}
+ finally{busy=false;main.inert=menu.disabled=false}
  }
  const btn=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=()=>run(fn);return b}
  const field=(host,label,type='text',value='',options=[])=>{
@@ -76,7 +76,6 @@ export async function openCenter(request,initial=''){
  }
  async function view(){
  watch=null;dirty=false;part=menu.value;main.replaceChildren()
- dlg.querySelectorAll('[data-quick28]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.quick28===part)))
  if(['dashboard','analytics','gateway'].includes(part)){
  const controls=box(main,'Period · India time'),today=new Date(Date.now()+19800000).toISOString().slice(0,10)
  const start=field(controls,'From','date',today),end=field(controls,'Through','date',today),filter=field(controls,'Exact status, event, template ID, campaign or sender ID')
@@ -92,9 +91,7 @@ export async function openCenter(request,initial=''){
  if(!Object.keys(counts).length)chart.append(el('p','No activity in this period.'))
  for(const [name,num] of Object.entries(counts)){const p=el('progress');p.max=Math.max(...Object.values(counts));p.value=num;p.setAttribute('aria-label',name);chart.append(el('div',name+' · '+num),p)}
  }
- controls.append(btn('Apply',stats))
- const filters=el('details');filters.append(el('summary','Filters'),controls)
- main.append(filters,out);await stats();return
+ controls.append(btn('Apply',stats));main.append(out);await stats();return
  }
  if(part==='settings'){
  const data=await api('settings'),fields={}
@@ -113,7 +110,7 @@ export async function openCenter(request,initial=''){
  const {defaults,versions,vars}=await api('templates')
  if(can('templates','finalize')&&can('templates','update')&&can('rules','settings')){
   const auto=box(main,'Automatic school alerts')
-  auto.append(el('p','Use published wording with no added delay for admissions, attached letters, cards and attendance. Uses registered numbers for future events. Student attendance stays in the portal. Birthday and campaign settings stay unchanged.'))
+  auto.append(el('p','Use published wording with no added delay for admissions, attached letters, cards and attendance. Applies to future events for opted-in recipients. Birthday and campaign settings stay unchanged.'))
   auto.append(btn('Enable admission and attendance alerts',async()=>{
    const result=await api('enable27');await view()
    return result.count+' templates updated.'+(result.paused?' Gateway is paused.':'')
@@ -139,10 +136,6 @@ export async function openCenter(request,initial=''){
  edit.replaceChildren()
  const history=field(edit,'Restore a version for editing','select',current?.id||'',[['','New'],...list.map(x=>[x.id,x.id+(x.published?' · published':' · draft')])])
  const body=field(edit,'Message','area'),delay=field(edit,'Delay in minutes','number'),enabled=field(edit,'Enable automation','checkbox')
- delay.step='0.5';delay.min='0';delay.max='10080'
- const shortcuts=el('div','','wa-short28')
- for(const [t,v] of [['Immediate',0],['30 seconds',0.5],['1 minute',1]])shortcuts.append(btn(t,()=>{delay.value=String(v);dirty=true}))
- edit.append(shortcuts)
  const preview=el('p','','bubble')
  function show(){preview.textContent=body.value;dirty=true}
  function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=t?.delay||0;enabled.checked=!!t?.enabled;show();dirty=false}
@@ -168,7 +161,7 @@ export async function openCenter(request,initial=''){
  }))
  }
  if(can(part,'settings'))main.append(btn('Link a registered school contact',async()=>{main.replaceChildren();await search(main,'directory',(rows,x)=>verify(box(rows,[x.name,x.cls,x.phone].join(' · ')),x,true))}))
- return search(main,'contacts',(rows,x)=>{const b=box(rows,x.name+' · '+x.phone);b.append(el('p',[x.ref||x.id,x.cls,x.eligible?(x.verified?'Verified':'Registered'):'On hold'].join(' · ')));if(can(part,'settings')){const advanced=el('details');advanced.append(el('summary','Contact settings'));b.append(advanced);verify(advanced,x,false)}})
+ return search(main,'contacts',(rows,x)=>{const b=box(rows,x.name+' · '+x.phone);b.append(el('p',[x.ref||x.id,x.cls,x.eligible?'Verified & consented':'On hold'].join(' · ')));if(can(part,'settings'))verify(b,x,false)})
  }
  if(['send','bulk','announcements','schedule','docs'].includes(part)&&can(part,'create')&&(part!=='schedule'||can('send','create'))){
  const b=box(main,'Send to WhatsApp'),bulk=['bulk','announcements'].includes(part)||part==='docs'&&can('bulk','create'),selected=new Set()
@@ -204,14 +197,10 @@ export async function openCenter(request,initial=''){
  }),btn('Save my draft',async()=>{await api('drafts',{save:true,text:text.value});dirty=false;return 'Draft saved'}),btn('Load my draft',async()=>{if(discard()){text.value=await api('drafts');text.dispatchEvent(new Event('input',{bubbles:true}))}}))
  let token=crypto.randomUUID()
  b.oninput=()=>{dirty=true;token=crypto.randomUUID();review.replaceChildren()}
- b.append(btn(part==='docs'?'Send PDF':'Preview',async()=>{
+ b.append(btn('Preview',async()=>{
  const data={notice:notice?.value||'',text:text.value,at:stamp(at?.value),expires:stamp(expires.value),ids:[...selected],request:token}
  if(kind&&kind.value!=='UPLOAD'){
  const args={ids:data.ids,request:token,kind:kind.value,month:month.value,text:data.text}
- if(args.ids.length===1&&args.kind!=='PAYSLIP'){
-  const r=await api('reports',{...args,direct:true})
-  dirty=false;await view();return r.duplicate?'Already requested':'Message queued'
- }
  const list=await api('reports',args)
  review.replaceChildren(el('p',args.text,'bubble'),el('p',list.map(x=>x.slice(0,4).join(' · ')).join(' / ')),btn('Queue individual PDFs',async()=>{
  if(!confirm('Queue one private document for each listed person?'))return
@@ -286,12 +275,7 @@ export async function openCenter(request,initial=''){
  const response=await request({mode:'menu',start26:initial||'auto',from:stamp(today+'T00:00'),to:stamp(today+'T23:59')+59999})
  catalog=response.catalog||response;preload=response.preload
  if(!catalog.length)return 'No released communication tools for this account'
- const quick=el('div','','wa-short28')
  for(const x of catalog)menu.add(new Option(x.name,x.key))
- for(const [key,title] of [['dashboard','Overview'],['chats','Chats'],['send','Send'],['docs','PDFs'],['history','History'],['failed','Failed']]){
-  if(can(key)){const b=btn(title,()=>go(key));b.dataset.quick28=key;quick.append(b)}
- }
- if(quick.childElementCount)bar.after(quick)
  if(can(initial))menu.value=initial
  await view()
  })

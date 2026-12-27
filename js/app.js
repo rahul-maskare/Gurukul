@@ -101,8 +101,6 @@ async function enter(u) {
   if(!u?.role||u.role==='STUDENT')throw Error('This account is not eligible to use the app.');
   role = u.role;
   signedInUser = u;
-  const logo28=logoFor(getBrand())
-  if(logo28&&/^(data:image\/png;base64,|https:|file:)/.test(logo28))document.documentElement.style.setProperty('--loader28','url("'+logo28+'")')
   if(u.snapshot)seedSnapshot(u.snapshot);
   const session=u.academicSession||'';const y=new Date().getFullYear();const sessions=[...new Set([session,...Array.from({length:5},(_,i)=>{const a=y-2+i;return a+'-'+String(a+1).slice(-2);})])].filter(Boolean);$('sessionChoice').replaceChildren(...sessions.map(v=>new Option(v,v)));$('sessionChoice').value=session;
   applyBrand(u.config?.BRAND_PROFILE||{...getBrand(),name:u.org||getBrand().name,dise:u.config?.DISE_CODE||getBrand().dise});
@@ -135,22 +133,6 @@ async function enter(u) {
   $('override').elements.date.value = today;
   $('report').elements.month.value = today.slice(0, 7);
   if(u.perms?.institution?.displayOnly===true){dispatchEvent(new CustomEvent('portalnavigate',{detail:'tv'}));return;}
-  // Warm only static module code, capped at two parallel downloads.
-  const warm=async()=>{
-   if(signedInUser!==u||navigator.connection?.saveData||document.hidden)return
-   const access=u.perms?.institution?.modules||{}
-   const files=[['exam','academic-exam-print'],['reports','group26'],['mail','email'],['cms','studio'],['admissions','admission-form'],['communication','communication']]
-   if(u.role==='ADMIN')files.push(['bulk','spreadsheet'])
-   const jobs=files.filter(([k])=>access[k]===true||k==='bulk').map(([,v])=>v)
-   const load=async()=>{while(jobs.length&&signedInUser===u&&!document.hidden){
-    const path=new URL('./'+jobs.shift()+'.js?v=2026.12.22',import.meta.url)
-    if(path.protocol!=='https:'||path.origin!==new URL(document.baseURI).origin)continue
-    if(performance.getEntriesByName(path.href).length)continue
-    try{await (await fetch(path,{cache:'default',credentials:'same-origin',priority:'low'})).arrayBuffer()}catch{}
-   }}
-   await Promise.all([load(),load()])
-  }
-  if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:4500});else setTimeout(warm,1800)
   renderReportUsers();
   // A valid session is enough to open the portal. Populate directory/roster data separately.
   if(u.attendance)renderAttendance(u.attendance);

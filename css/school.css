@@ -18,18 +18,3 @@
  dialog[open]:not(#drawer),[data-panel]:not([hidden]),.wa-action27:before,.wa27:before{animation:g27-show .22s var(--g27-snap)}
  button:active:not(:disabled){scale:.976;transition:scale .1s}
 }
-
-@media screen{
- html:has(dialog[open]),body:has(dialog[open]){overscroll-behavior-x:none;overflow-x:hidden}
- html body dialog[open]:not(#drawer):not(#staffPortal):not(.cms-window28){box-sizing:border-box!important;overflow-x:hidden!important;overscroll-behavior:contain!important;max-width:calc(100vw - 16px)!important;max-inline-size:calc(100% - 16px)!important;min-width:0!important;margin-inline:auto;overflow-wrap:anywhere}
- dialog[open]:not(#drawer) :where(form,fieldset,label,section,article,div,header,footer,summary,details,p){min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
- dialog[open] :is(form,fieldset,label,select,textarea,input:not([type=checkbox]):not([type=radio]),.ins-fields){min-inline-size:0!important;max-inline-size:100%!important;box-sizing:border-box!important}
- dialog[open] :is(input[type=date],input[type=file],select,textarea){width:100%!important;text-overflow:ellipsis}
- dialog[open] input[type=date]::-webkit-date-and-time-value{min-width:0;text-align:left}
- dialog[open] :is(iframe,img){max-width:100%}
- dialog.apply324,dialog.form28{touch-action:pan-y pinch-zoom!important;overflow-x:hidden!important;overscroll-behavior-x:none!important}
- dialog.form28 form,dialog.form28 label,dialog.form28 form>*,dialog.form28 .ins-fields{max-width:100%!important;width:100%!important;box-sizing:border-box!important}
- dialog.form28 button{white-space:normal;max-width:100%!important;overflow-wrap:anywhere}
- @media(max-width:580px){dialog.form28 .ins-fields{grid-template-columns:minmax(0,1fr)!important}dialog.form28{padding:14px!important;inset-inline:0!important;transform:none!important;translate:none!important}}
- @media(prefers-reduced-motion:no-preference){.form28[open]{animation:show28 .2s ease-out}@keyframes show28{from{opacity:0}to{opacity:1}}}
-}

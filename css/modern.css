@@ -264,39 +264,3 @@
  dialog[open]:not(#drawer),[data-panel]:not([hidden]),.wa-action27:before,.wa27:before{animation:g27-show .22s var(--g27-snap)}
  button:active:not(:disabled){scale:.976;transition:scale .1s}
 }
-
-@media screen{
- html:has(dialog[open]),body:has(dialog[open]){overscroll-behavior-x:none;overflow-x:hidden}
- html body dialog[open]:not(#drawer):not(#staffPortal):not(.cms-window28){box-sizing:border-box!important;overflow-x:hidden!important;overscroll-behavior:contain!important;max-width:calc(100vw - 16px)!important;max-inline-size:calc(100% - 16px)!important;min-width:0!important;margin-inline:auto;overflow-wrap:anywhere}
- dialog[open]:not(#drawer) :where(form,fieldset,label,section,article,div,header,footer,summary,details,p){min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
- dialog[open] :is(form,fieldset,label,select,textarea,input:not([type=checkbox]):not([type=radio]),.ins-fields){min-inline-size:0!important;max-inline-size:100%!important;box-sizing:border-box!important}
- dialog[open] :is(input[type=date],input[type=file],select,textarea){width:100%!important;text-overflow:ellipsis}
- dialog[open] input[type=date]::-webkit-date-and-time-value{min-width:0;text-align:left}
- dialog[open] :is(iframe,img){max-width:100%}
- dialog.apply324,dialog.form28{touch-action:pan-y pinch-zoom!important;overflow-x:hidden!important;overscroll-behavior-x:none!important}
- dialog.form28 form,dialog.form28 label,dialog.form28 form>*,dialog.form28 .ins-fields{max-width:100%!important;width:100%!important;box-sizing:border-box!important}
- dialog.form28 button{white-space:normal;max-width:100%!important;overflow-wrap:anywhere}
- @media(max-width:580px){dialog.form28 .ins-fields{grid-template-columns:minmax(0,1fr)!important}dialog.form28{padding:14px!important;inset-inline:0!important;transform:none!important;translate:none!important}}
- @media(prefers-reduced-motion:no-preference){.form28[open]{animation:show28 .2s ease-out}@keyframes show28{from{opacity:0}to{opacity:1}}}
-}
-
-@media screen{
- html body #quickRead26,html body #requestLoading,html body #requestLoading .loading-panel,html body #reportLoading:not([hidden]){padding:0!important;min-width:0!important;min-height:0!important;width:48px!important;height:48px!important;box-shadow:none!important;background:transparent!important;border:none!important;outline:none!important;backdrop-filter:none!important;overflow:visible!important;animation:none!important;font-size:0!important}
- body #requestLoading .loading-panel{inset:0!important;transform:none!important;position:relative!important}
- body #requestLoading .loading-panel::before,body #quickRead26:before,body #reportLoading:not([hidden]):before{display:block!important;content:""!important;position:static!important;box-sizing:border-box;width:46px!important;height:46px!important;transform:none!important;background:center/contain no-repeat var(--loader28,url('../assets/logo.webp'))!important;border:none!important;box-shadow:none!important;border-radius:50%;animation:pulse28 1.1s ease-in-out infinite!important}
- body #requestLoading:before,body #requestLoading:after,body #requestLoading .loading-panel:after{display:none!important}
- @keyframes pulse28{50%{scale:1.13;opacity:.7}}
- .wa-short28{display:flex;gap:6px;flex-wrap:wrap;margin:10px auto;justify-content:center}
- .wa-short28 button[aria-pressed=true]{background:#08674f!important;color:white!important}
- button.symbol28:before{content:"";display:inline-block;width:20px;height:20px;vertical-align:middle;margin-inline-end:6px;background:currentColor;-webkit-mask:var(--symbol28) center/contain no-repeat;mask:var(--symbol28) center/contain no-repeat}
- button.compact28{font-size:0!important;width:44px!important;min-width:44px!important;min-height:44px!important;padding:6px!important;flex:0 0 44px!important;line-height:1}
- button.compact28:before{margin:0}
- .ins-kpi:before,.tv-category-head:before{content:"";display:inline-block;background:linear-gradient(currentColor 0 0) left bottom/4px 44% no-repeat,linear-gradient(currentColor 0 0) center bottom/4px 98% no-repeat,linear-gradient(currentColor 0 0) right bottom/4px 68% no-repeat;width:17px;height:15px;margin-inline-end:6px;opacity:.8}
- #ins-tv[data-slide28] .tv-content{display:grid!important;grid-template-rows:minmax(0,1fr)!important}
- #ins-tv[data-slide28=overview] .tv-classes,#ins-tv[data-slide28=classes] #tvOverview{display:none!important}
- @media(prefers-reduced-motion:no-preference){.symbol28:hover:before,.symbol28:focus-visible:before{transition:transform .18s;transform:translateY(-2px)}#ins-tv[data-slide28] .tv-content>* ,.ins-kpi:before,.ins-ring,.tv-category-head:before{animation:show28 .45s ease-out}}
- @media(prefers-reduced-motion:reduce){html body #requestLoading .loading-panel:before,html body #quickRead26:before,html body #reportLoading:before{animation:none!important}}
-}
-
- .ins-results>[hidden]{display:none!important}
- @media screen and (prefers-reduced-motion:no-preference){.ins-results>:not([hidden]){animation:show28 .23s ease-out}}

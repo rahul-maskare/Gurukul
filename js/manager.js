@@ -7,6 +7,9 @@ export function openManager(){
  dialog.style.setProperty('translate','none','important')
  frame.title='Public Website Manager';dialog.className='cms-window28'
  const base=new URL('../',import.meta.url).href
+ // Start the authorized read in parallel with the editor bundle.
+ frame.__initialEdit=import('./connection.js').then(m=>m.request('edit',{},true))
+ frame.__initialEdit.catch(()=>{})
  frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=2026.12.28"></head><body><div id="editor">Loading…</div><script type="module" src="js/editor.js?v=2026.12.28"></script></body></html>'
  dialog.oncancel=e=>{if(!confirm('Close the editor? Unsaved changes will be lost.'))e.preventDefault()}
  const fit=()=>{

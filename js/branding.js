@@ -3,7 +3,7 @@ export const ORIGINAL_BRAND=Object.freeze({custom:false,name:'Gurukul School Dev
 let brand=ORIGINAL_BRAND,applied=false;
 export function safeLogo(value){return typeof value==='string'&&value.length<=30000&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value)?value:'';}
 export function getBrand(){return brand;}
-export function logoFor(b=brand){return b.custom===true?safeLogo(b.logoUrl):new URL('assets/logo.webp',document.baseURI).href;}
+export function logoFor(b=brand){return safeLogo(b.logoUrl)||new URL('assets/logo.webp',document.baseURI).href;}
 export function applyBrand(input,force=false){
  if(!input||typeof input.name!=='string'||!input.name.trim())return;
  const next={...ORIGINAL_BRAND,...input,logoUrl:safeLogo(input.logoUrl)},changed=!applied||JSON.stringify(next)!==JSON.stringify(brand);

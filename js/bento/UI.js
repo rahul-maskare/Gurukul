@@ -1,0 +1,114 @@
+// Presentation only. Actions stay with their original, permission-scoped controllers.
+const $=id=>document.getElementById(id)
+const paths={
+ web:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2Q4 12 12 22Q20 12 12 2',
+ menu:'M4 6h16M4 12h16M4 18h16',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ list:'M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12',send:'m3 3 18 9-18 9 4-9zM7 12h13',
+ up:'M12 21V4M4 12l8-8 8 8',share:'M5 11H3v10h18V11h-2M12 15V2m-6 6 6-6 6 6',
+ analytics:'M3 3v18h18M8 17v-5m5 5V5m5 12V9',mine:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+ class:'M2 9l10-5 10 5-10 5zM6 11v6q6 5 12 0v-6M22 9v8',
+ employee:'M8 9a4 4 0 1 0 0-8 4 4 0 1 0 0 8M1 21v-2a7 7 0 0 1 14 0v2M16 2a4 4 0 0 1 0 8m2 3q5 1 5 8',
+ exam:'M8 3H4v18h16V3h-4M8 2h8v4H8zM8 13l3 3 6-6',
+ reports:'M5 2h10l4 4v16H5zM9 11h6M9 16h6M14 2v5h5',tv:'M2 4h20v14H2zM8 22h8M12 18v4',
+ mail:'M2 5h20v14H2zM2 5l10 8L22 5',developer:'m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',
+ permissions:'M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6',live:'M3 5h12v14H3zM15 10l6-4v12l-6-4',
+ office:'M2 21h20M5 21V3h14v18M9 7h1m4 0h1M9 11h1m4 0h1M10 21v-5h4v5',
+ studio:'M3 3h18v18H3zM3 9h18M9 9v12',desk:'M3 4h18v13H3zM8 21h8M12 17v4M7 8h10M7 12h6',
+ operations:'M3 6h6m4 0h8M3 18h10m4 0h4M9 4h4v4H9zM13 16h4v4h-4z'
+}
+function icon(key){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path')
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.classList.add('softIcon')
+ path.setAttribute('d',paths[key]||paths.grid);svg.append(path);return svg
+}
+function button(label,key,fn){
+ const b=document.createElement('button')
+ b.type='button';b.title=label;b.setAttribute('aria-label',label);b.append(icon(key));b.onclick=fn;return b
+}
+export function publicTools(main,lang){
+ const hi=lang==='hi',bar=document.createElement('nav'),menu=document.createElement('dialog')
+ bar.className='softTools no-print';menu.className='softMenu';bar.ariaLabel=hi?'वेबसाइट':'Website'
+ const input=document.createElement('input')
+ input.type='search';input.placeholder=hi?'अनुभाग खोजें':'Find a section';input.setAttribute('aria-label',input.placeholder)
+ menu.append(button(hi?'बंद करें':'Close','up',()=>menu.close()),input)
+ const empty=document.createElement('p');empty.hidden=true;empty.textContent=hi?'कोई परिणाम नहीं':'No matching sections'
+ const links=[]
+ for(const part of main.querySelectorAll('[data-kind]')){
+  const title=part.querySelector('h1,h2,h3')?.textContent.trim()
+  if(!title||part.hidden)continue
+  const b=button(title,'list',()=>{menu.close();part.scrollIntoView({block:'center'})})
+  b.append(title);menu.append(b);links.push(b)
+ }
+ input.oninput=()=>{for(const b of links)b.hidden=!b.title.toLowerCase().includes(input.value.trim().toLowerCase());empty.hidden=links.some(b=>!b.hidden)}
+ menu.append(empty)
+ if(links.length)bar.append(button(input.placeholder,'list',()=>{menu.showModal();input.focus()}))
+ if(navigator.share||navigator.clipboard)bar.append(button(hi?'साझा करें':'Share website','share',async e=>{
+  const b=e.currentTarget,url=location.origin+location.pathname
+  try{if(navigator.share)return await navigator.share({url});await navigator.clipboard.writeText(url);b.textContent=hi?'कॉपी':'Copied'}
+  catch(err){if(err.name==='AbortError')return;b.textContent=hi?'पुनः':'Retry'}
+  setTimeout(()=>b.replaceChildren(icon('share')),1800)
+ }))
+ bar.append(button(hi?'ऊपर':'Back to top','up',()=>window.scrollTo(0,0)))
+ main.after(bar,menu)
+}
+export function cmsShortcut(link){
+ const title=link.textContent
+ link.title=title;link.setAttribute('aria-label',title);link.replaceChildren(icon('web'))
+ // Only static files. Never fetch staff data until the editor is opened.
+ const warm=()=>{
+  if(!link.isConnected||navigator.connection?.saveData||document.hidden||$('softWarm'))return
+  const tag=document.createElement('link')
+  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=2026.12.28',import.meta.url);document.head.append(tag)
+ }
+ if(window.requestIdleCallback)requestIdleCallback(warm);else setTimeout(warm,1200)
+}
+export function toolIcon(tile, fallback){
+ const key=tile.id==='websiteManager320'?'web':tile.dataset.tab||tile.dataset.open?.replace(/^m-/,'')
+ const alias={config:'operations',directory:'employee',user:'employee',pupil:'class',reset:'permissions',holiday:'mine',classes:'class',csv:'reports',promote:'class',leave:'mine','manage-users':'employee'}
+ return Object.hasOwn(paths,alias[key]||key)?icon(alias[key]||key):fallback
+}
+function dashboard(){
+ const root=$('portal'),home=root.querySelector('[data-panel=home]'),nav=$('bottomNav')
+ if(!home||!nav||$('softRail'))return
+ const rail=document.createElement('nav'),switcher=document.createElement('div'),command=document.createElement('form')
+ rail.id='softRail';rail.className='no-print';rail.ariaLabel=nav.ariaLabel||'Quick navigation'
+ const toggle=button('Toggle navigation labels','menu',()=>toggle.setAttribute('aria-expanded',String(root.classList.toggle('expandedRail'))))
+ toggle.setAttribute('aria-expanded','false');rail.append(toggle)
+ for(const source of nav.querySelectorAll('button')){
+  const text=source.title||source.ariaLabel||source.textContent.trim(),b=button(text,'grid',()=>source.click())
+  const label=document.createElement('span');label.textContent=text
+  const refresh=()=>{
+   b.hidden=source.hidden;b.disabled=source.disabled
+   b.dataset.on=source.dataset.active||String(source.getAttribute('aria-current')==='page')
+   const pic=$('me')
+   b.replaceChildren(source.id==='glassProfileOpen'&&pic&&!pic.hidden&&pic.src?Object.assign(new Image(),{src:pic.src,alt:''}):source.querySelector('svg')?.cloneNode(true)||icon('grid'),label)
+  }
+  refresh();rail.append(b)
+  const observe=new MutationObserver(refresh)
+  observe.observe(source,{attributes:true,attributeFilter:['hidden','disabled','data-active','aria-current']})
+  if(source.id==='glassProfileOpen'&&$('me'))observe.observe($('me'),{attributes:true,attributeFilter:['src','hidden']})
+ }
+ switcher.className='softView'
+ const view=list=>{
+  root.classList.toggle('softList',list)
+  Array.from(switcher.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===list)))
+ }
+ switcher.append(button('Grid view','grid',()=>view(false)),button('List view','list',()=>view(true)));view(false)
+ home.querySelector('.home-welcome')?.append(switcher)
+ home.querySelectorAll('.action-symbol').forEach(el=>{const b=el.closest('button');if(b)el.replaceChildren(icon(b.dataset.tab||b.dataset.open?.slice(2)))})
+ command.id='softCommand';command.className='no-print'
+ const q=document.createElement('input'),go=button('Search','send',null)
+ q.placeholder='Search tools and records…';q.setAttribute('aria-label',q.placeholder);q.type='search';go.type='submit'
+ command.append(q,go)
+ command.onsubmit=e=>{
+  e.preventDefault();$('uxSearchOpen').click()
+  if(!$('m-ux-search').open)return
+  $('uxQuery').value=q.value;$('uxQuery').dispatchEvent(new Event('input'));q.value=''
+ }
+ root.append(rail);home.append(command)
+}
+if(typeof document!=='undefined'){
+ const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('../../css/bento.css',import.meta.url)
+ document.head.append(style)
+ if($('portal'))dashboard()
+}

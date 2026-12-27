@@ -1,3 +1,4 @@
+import {toolIcon} from './bento/UI.js'
 import {scopedSearchRecords} from './liquid-ui.js?v=2026.12.22';
 import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=2026.12.22';
 import { logout } from './web.js?v=2026.12.22';
@@ -69,7 +70,7 @@ function finderButton(c){
  const copy=document.createElement('span'),title=document.createElement('b'),detail=document.createElement('small'),arrow=document.createElement('span');
  uiText(title,c.title);copy.append(title);if(c.detail){uiText(detail,c.detail);copy.append(detail);}
  arrow.textContent='›';arrow.className='liquid-row-arrow';arrow.setAttribute('aria-hidden','true');
- button.append(groupIcon(c.group),copy,arrow);if(c.tile.dataset.tab===currentSection)button.setAttribute('aria-current','page');
+ button.append(toolIcon(c.tile,groupIcon(c.group)),copy,arrow);if(c.tile.dataset.tab===currentSection)button.setAttribute('aria-current','page');
  button.onclick=()=>{if(isBusy()||!available(c.tile))return;closeDrawer();if($('m-ux-search').open)$('m-ux-search').close();collapseFab();c.tile.click();};return button;
 }
 // Compact only the Home shortcuts. Search and Modules retain all authorized destinations.
@@ -119,7 +120,7 @@ function updateHomeGroups(filtered=false){
 }
 function rebuildTools(){
  const tiles=[...all('[data-panel="home"] .tile').filter(available),...all('#admin .tile:not([data-open="m-promote"])').filter(available)];
- catalog=tiles.map(tile=>({tile,title:tr?.source(tile.querySelector('b'))||tile.querySelector('b')?.textContent||tile.textContent,detail:tr?.source(tile.querySelector('small')||tile.querySelector('span'))||tile.querySelector('small')?.textContent||tile.querySelector('span')?.textContent||'',group:toolGroup(tile.id,tile.dataset.tab,tile.dataset.open)}));
+ catalog=tiles.map(tile=>({tile,title:tr?.source(tile.querySelector('b'))||tile.querySelector('b')?.textContent||tile.getAttribute('aria-label')||tile.textContent,detail:tr?.source(tile.querySelector('small')||tile.querySelector('span'))||tile.querySelector('small')?.textContent||tile.querySelector('span')?.textContent||'',group:toolGroup(tile.id,tile.dataset.tab,tile.dataset.open)}));
  // Remove duplicate routes from the category collection, not the original DOM.
  catalog=catalog.filter((c,i,a)=>!c.tile.dataset.tab||a.findIndex(v=>v.tile.dataset.tab===c.tile.dataset.tab)===i);
  groupOptions($('homeCategory'));groupOptions($('drawerCategory'));$('drawerExtra').hidden=!catalog.length;
@@ -330,38 +331,15 @@ addEventListener('beforeunload',e=>{
   exit.textContent='Close';exit.onclick=()=>d.close();next.textContent='Next';next.onclick=()=>{i++;paint()}
   d.onclose=()=>d.remove();d.append(title,desc,next,exit);document.body.append(d);paint();d.showModal()
  }
- const strokes28={
-  send:'M3 4l18 8-18 8 3-8z M6 12h15',
-  file:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h5',
-  down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
-  save:'M5 12l4 4L19 6',close:'M6 6l12 12M6 18L18 6',
-  refresh:'M20 11a8 8 0 1 0-2 6 M20 4v7h-7',
-  print:'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7zM17 11h1',
-  chat:'M4 4h16v13H9l-5 4z M8 9h8M8 13h4',
-  chart:'M3 20h18M6 16v-5M12 16V4M18 16V8',
-  eye:'M2 12Q12-3 22 12Q12 27 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
-  alert:'M2 21L12 3l10 18z M12 10v4m0 3v.3',
-  play:'M6 4l13 8-13 8z',pause:'M8 5v14M16 5v14',plus:'M12 4v16M4 12h16'
- }
  function label27(b){
   const text=b.getAttribute('aria-label')||b.textContent.trim()
   if(!b.title&&text&&text.length<90)b.title=text
-  if(!text||text.length>95||b.closest('#bottomNav,.liquid-segment')||b.querySelector('svg,img'))return
-  if(/whatsapp|व्हाट्सऐप/i.test(text)){b.classList.add('wa-action27');return}
-  const k=Object.entries({down:/^download/i,print:/^print/i,refresh:/^(refresh|retry)$/i,eye:/^preview/i,file:/^(PDFs|documents|reports|marksheet)/i,save:/^(save|submit|publish|apply)/i,close:/^close$/i,chat:/^(chats|communication center)/i,alert:/^failed/i,clock:/^(history|attendance)/i,chart:/^(analytics|analytical|overview)/i,send:/^send/i,plus:/^(add|new) /i,play:/^slides$/i,pause:/^pause slides$/i}).find(([,rx])=>rx.test(text))?.[0]
-  if(!k)return
-  const image='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="'+strokes28[k]+'"/></svg>'
-  b.style.setProperty('--symbol28','url("data:image/svg+xml,'+encodeURIComponent(image)+'")')
-  b.classList.add('symbol28')
-  if(/^(Close|Refresh|Preview|History|Chats|Overview|Send|Failed|PDFs|Slides|Pause slides)$/i.test(text)&&b.closest('.wa-short28,.wa header,.tv-buttons')){
-   b.setAttribute('aria-label',text);b.title=text;b.classList.add('compact28')
-  }
+  if(/whatsapp|व्हाट्सऐप/i.test(text)&&text.length<90)b.classList.add('wa-action27')
  }
  document.querySelectorAll('button').forEach(label27)
  new MutationObserver(records=>{
   for(const r of records)for(const n of r.addedNodes){
-   if(n.nodeType===3&&n.parentElement?.matches('.tv-buttons button'))label27(n.parentElement);if(n.nodeType!==1)continue
+   if(n.nodeType!==1)continue
    if(n.matches('button'))label27(n)
    else if(n.childElementCount)n.querySelectorAll('button').forEach(label27)
   }

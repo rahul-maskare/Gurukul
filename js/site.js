@@ -1,3 +1,4 @@
+import {publicTools} from './bento/UI.js'
 // One entry point. The staff document is part of this build, never supplied by CMS.
 const portal=document.getElementById('staffPortal')
 const site=document.getElementById('publicSite')
@@ -116,7 +117,7 @@ async function start(){
   const model=render(data,lang)
   const main=model.querySelector('main'),settings=model.querySelector('#settings'),viewer=model.querySelector('#viewer')
   if(!main||!settings||!viewer)throw Error()
-  const school=data.schoolInfo||{},logo=pngSrc(school.logoUrl)||media(school.logoUrl,true)||media(data.doc.brand.logoUrl,true)||'assets/school325.png'
+  const school=data.schoolInfo||{},logo=pngSrc(school.logoUrl)||media(school.logoUrl,true)||pngSrc(data.doc.brand.logoUrl)||media(data.doc.brand.logoUrl,true)||'assets/school325.png'
   const name=data.doc.brand.schoolName[lang]||school.name
   const hero=data.doc.sections.find(s=>s.kind==='hero'&&s.enabled)
   const motto=hero?.fields?.find(x=>x.id==='f0')?.value?.[lang]||''
@@ -128,7 +129,7 @@ async function start(){
    const img=document.createElement('img')
    img.alt=name;img.className='w-full h-full object-contain'
    img.addEventListener('error',()=>{img.src='assets/logo.webp'},{once:true})
-   img.src=logo
+   img.src=pngSrc(logo)||'assets/school325.png'
    box.replaceChildren(img)
   }
   const admission=main.querySelector('[data-kind=admissions]')
@@ -146,7 +147,12 @@ async function start(){
    main.prepend(login)
   }
   const logos=[...main.querySelectorAll('[data-id=headerLogoBox] img,[data-id=heroEmblemBox] img')]
-  await Promise.race([Promise.allSettled(logos.map(img=>img.decode())),new Promise(r=>setTimeout(r,1600))])
+  if(!pngSrc(logo)&&logo!=='assets/school325.png'){
+   const candidate=new Image()
+   candidate.fetchPriority='high'
+   candidate.onload=()=>logos.forEach(img=>{img.src=logo})
+   candidate.src=logo
+  }
   while(portal.open)await new Promise(resolve=>portal.addEventListener('close',resolve,{once:true}))
   document.documentElement.lang=lang
   document.title=model.title
@@ -165,21 +171,9 @@ async function start(){
    if(area.childElementCount){area.style.cssText='padding:16px 5%;background:#104536;color:white;overflow-wrap:anywhere';main.prepend(area)}
   }
   site.replaceChildren(main,viewer,settings)
+  publicTools(main,lang)
   try{hydrate(false,data)}catch(err){site.replaceChildren(fallback);throw err}
   loaded=true
-  // Only cache static school resources here. Private data stays in the signed-in session.
-  const hints=()=>{
-   if(document.hidden||navigator.connection?.saveData||portal.open)return
-   const urls=['./js/branding.js?v=2026.12.22','./css/modern.css?v=2026.12.22']
-   if(open)urls.push('./js/admission-form.js?v=2026.12.22','./js/admission-print.js?v=2026.12.22')
-   const next=async()=>{while(urls.length&&!portal.open){
-    const url=new URL(urls.shift(),document.baseURI)
-    if(url.origin!==location.origin||performance.getEntriesByName(url.href).length)continue
-    try{await (await fetch(url,{priority:'low',cache:'default'})).arrayBuffer()}catch{}
-   }}
-   Promise.all([next(),next()]).catch(()=>{})
-  }
-  if(window.requestIdleCallback)window.requestIdleCallback(hints,{timeout:4000});else setTimeout(hints,1300)
   if(focusLogin)main.querySelector('[data-command=openLoginModal]')?.focus({preventScroll:true})
   if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
  }catch{
