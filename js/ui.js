@@ -129,8 +129,12 @@ function rebuildTools(){
 function searchRecords(q){
  return scopedSearchRecords(currentSnapshot(),q,{students:available($('studentManageTile')),staff:available(document.querySelector('#admin [data-open="m-manage-users"]')),classes:currentAccess.home===true&&currentAccess.class===true},matchesText);
 }
-function renderSearch(){
- const host=$('uxSearchResults'),q=$('uxQuery').value,tools=catalog.filter(x=>available(x.tile)&&matches(x,q,'')),records=searchRecords(q);
+const searchKind=document.createElement('select')
+ searchKind.setAttribute('aria-label','Search category')
+ for(const [id,title] of [['','All categories'],['tools','Modules'],['student','Students'],['staff','Staff'],['class','Classes']])searchKind.add(new Option(title,id))
+ $('uxSearchResults').before(searchKind);searchKind.onchange=renderSearch
+ function renderSearch(){
+ const host=$('uxSearchResults'),q=$('uxQuery').value,tools=searchKind.value&&searchKind.value!=='tools'?[]:catalog.filter(x=>available(x.tile)&&matches(x,q,'')),records=searchRecords(q).filter(x=>!searchKind.value||searchKind.value===x.kind);
  showGroups(host,tools);
  for(const kind of ['student','staff','class']){
   const matches=records.filter(r=>r.kind===kind);if(!matches.length)continue;
@@ -150,7 +154,7 @@ let searchTimer;
 $('uxQuery').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(renderSearch,100);});
 $('uxClear').onclick=()=>{$('uxQuery').value='';renderSearch();$('uxQuery').focus();};
 $('uxSearchOpen').onclick=()=>{if(isBusy()||currentAccess.home!==true)return;$('uxQuery').value='';renderSearch();$('m-ux-search').showModal();$('uxQuery').focus();};
-$('m-ux-search').addEventListener('close',()=>{clearTimeout(searchTimer);$('uxQuery').value='';$('uxSearchResults').replaceChildren();});
+$('m-ux-search').addEventListener('close',()=>{clearTimeout(searchTimer);searchKind.value='';$('uxQuery').value='';$('uxSearchResults').replaceChildren();});
 $('m-ux-search').addEventListener('keydown',e=>{
  if(!['ArrowDown','ArrowUp'].includes(e.key))return;
  const buttons=[...$('uxSearchResults').querySelectorAll('button')],idx=buttons.indexOf(document.activeElement);if(!buttons.length)return;
@@ -211,7 +215,7 @@ function renderSync(s){
  strip.dataset.state=s.state;
  const time=s.updatedAt?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'}).format(new Date(s.updatedAt)):'';
  const reason=/busy/i.test(s.error||'')?'Server busy':/internet|network|connection unavailable/i.test(s.error||'')?'Connection interrupted':/timed out/i.test(s.error||'')?'Sync timed out':'Sync delayed';
- const t=k=>tr?tr.t(k):k;label.textContent=s.state==='refreshing'?t('Syncing data…'):s.state==='updating'?(time?t('Last synced')+' '+time:t('Sync pending')):s.state==='stale'?(time?t(reason)+' · '+t('Last synced')+' '+time:t(reason)+' · '+t('Tap refresh')):s.state==='ready'?(time?t('Last synced')+' '+time:t('Up to date')):t('Waiting for sync');
+ const t=k=>tr?tr.t(k):k;label.textContent=s.state==='refreshing'?t('Syncing data…'):s.state==='updating'?(time?t('Last synced')+' '+time:t('Sync pending')):s.state==='stale'?(time?t(reason)+' · '+t('Last synced')+' '+time:t(reason)+' · '+t('Retrying automatically')):s.state==='ready'?(time?t('Last synced')+' '+time:t('Up to date')):t('Waiting for sync');
  strip.title=s.error||'';b.title=s.error||'Refresh data';
  $('syncInfo').hidden=s.state!=='stale';
  $('syncDiagnostic').textContent=label.textContent+(s.error?' — '+s.error:'');
@@ -256,7 +260,7 @@ window.gurukulBack=()=>{
 };
 
 $('backPage').onclick=()=>{
- if(history.state?.guard===guard26&&guard26&&history.state.level>0&&!isBusy())history.back()
+ if(routeHost.history.state?.guard===guard26&&guard26&&routeHost.history.state.level>0&&!isBusy())routeHost.history.back()
  else window.gurukulBack()
 };
 
@@ -267,14 +271,24 @@ let guard26='',level26=0
 function recordRoute26(replace=false){
  if(!guard26||currentAccess.home!==true)return
  const state={guard:guard26,level:level26+(replace?0:1),tab:navigation.current()}
- try{history[replace?'replaceState':'pushState'](state,'');level26=state.level}
+ try{
+  if(window!==top&&parent.document.getElementById('staffPortal')){
+   parent.history[replace?'replaceState':'pushState']({...state,staffShell:true},'',parent.location.pathname+parent.location.search+'#staff/'+state.tab)
+  }else history[replace?'replaceState':'pushState'](state,'')
+  level26=state.level
+ }
  catch{guard26=''} // restricted embed keeps native in-portal Back
 }
 addEventListener('signedin',()=>{
  guard26=Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-')
- level26=0;queueMicrotask(()=>recordRoute26(true))
+ level26=0;queueMicrotask(()=>{
+  const requested=routeHost.location.hash.match(/^#staff\/([a-z]+)$/)?.[1]
+  recordRoute26(true)
+  if(requested&&requested!=='home'&&currentAccess[requested]===true)go(requested)
+ })
 })
-addEventListener('popstate',event=>{
+const routeHost=(()=>{try{if(window!==top&&parent.document.getElementById('staffPortal'))return parent}catch{}return window})()
+ const onRoute27=event=>{
  const state=event.state
  if(!guard26||state?.guard!==guard26||currentAccess.home!==true||$('portal').hidden)return
  const old=navigation.current()
@@ -289,9 +303,43 @@ addEventListener('popstate',event=>{
   window.scrollTo(0,scrollPositions.get(tab)||0)
  }
  if(tab!==state.tab)recordRoute26(true)
-})
+}
+routeHost.addEventListener('popstate',onRoute27)
+addEventListener('pagehide',()=>routeHost.removeEventListener('popstate',onRoute27),{once:true})
 addEventListener('pagehide',e=>{if(guard26&&e.persisted)$('portal').hidden=true})
 addEventListener('pageshow',e=>{if(guard26&&e.persisted&&!document.documentElement.hasAttribute('data-registered-pc'))location.reload()})
 addEventListener('beforeunload',e=>{
  if(guard26&&isBusy()&&!$('portal').hidden){e.preventDefault();e.returnValue=true}
 })
+
+ // Work within the current permission-filtered catalogue.
+ addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&currentAccess.home===true&&!document.querySelector('dialog[open]')){
+   e.preventDefault();$('uxSearchOpen').click()
+  }
+ })
+ const help27=document.createElement('button')
+ help27.type='button';help27.textContent='Quick tour';help27.className='ghost'
+ $('m-glass-profile')?.append(help27)
+ help27.onclick=()=>{
+  const d=document.createElement('dialog'),title=document.createElement('h3'),desc=document.createElement('p'),next=document.createElement('button'),exit=document.createElement('button')
+  const slides=document.documentElement.lang==='hi'?[['मॉड्यूल','मॉड्यूल में आपके लिए उपलब्ध काम देखें।'],['खोज','खोज के लिए Ctrl + K दबाएँ।'],['गतिविधि','गतिविधि खोलकर नए संदेश देखें।']]:[['Modules','Open Modules to see the tools available to your account.'],['Search','Press Ctrl + K or tap Search to find a tool or a record.'],['Activity','Open Activity to check updates. Return to Profile to adjust appearance and language.']]
+  let i=0
+  const paint=()=>{title.textContent=(i+1)+' / 3 · '+slides[i][0];desc.textContent=slides[i][1];next.hidden=i===2;if(next.hidden)exit.focus()}
+  desc.setAttribute('aria-live','polite');d.setAttribute('aria-label','Quick tour')
+  exit.textContent='Close';exit.onclick=()=>d.close();next.textContent='Next';next.onclick=()=>{i++;paint()}
+  d.onclose=()=>d.remove();d.append(title,desc,next,exit);document.body.append(d);paint();d.showModal()
+ }
+ function label27(b){
+  const text=b.getAttribute('aria-label')||b.textContent.trim()
+  if(!b.title&&text&&text.length<90)b.title=text
+  if(/whatsapp|व्हाट्सऐप/i.test(text)&&text.length<90)b.classList.add('wa-action27')
+ }
+ document.querySelectorAll('button').forEach(label27)
+ new MutationObserver(records=>{
+  for(const r of records)for(const n of r.addedNodes){
+   if(n.nodeType!==1)continue
+   if(n.matches('button'))label27(n)
+   else if(n.childElementCount)n.querySelectorAll('button').forEach(label27)
+  }
+ }).observe(document.body,{childList:true,subtree:true})

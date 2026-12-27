@@ -42,18 +42,23 @@ function closeLogin(){
  portal.close();portal.classList.remove('workspace')
  portal.querySelector('iframe')?.remove()
  document.documentElement.style.overflow=''
- if(location.hash==='#staff')history.replaceState(null,'',location.pathname+location.search)
+ if(history.state?.staffShell||location.hash.startsWith('#staff'))history.replaceState(null,'',location.pathname+location.search)
  lastFocus?.focus()
  if(!loaded)start()
 }
 function openLogin(){
  if(portal.open)return
+ if(!history.state?.staffShell)history.pushState({staffShell:true},'')
  lastFocus=document.activeElement
  const frame=document.createElement('iframe')
  frame.title='Staff / Institute Login'
  frame.allow="microphone 'self'; geolocation 'self'; camera 'self'"
  frame.style.cssText='display:block;width:100%;height:100%;border:0'
  frame.onload=()=>{
+  if(!frame.contentDocument?.getElementById('login')&&!frame.contentDocument?.getElementById('portal')){
+   if(portal.open)closeLogin()
+   return
+  }
   const home=frame.contentDocument?.getElementById('returnSchool')
   if(home)home.onclick=closeLogin
   const workspace=frame.contentDocument?.getElementById('portal')
@@ -69,6 +74,11 @@ function openLogin(){
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
   frame.animate?.([{opacity:.5,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:200,easing:'ease-out'})
 }
+addEventListener('popstate',e=>{
+ if(portal.open&&!e.state?.staffShell)closeLogin()
+ else if(!portal.open&&e.state?.staffShell)openLogin()
+})
+addEventListener('pageshow',e=>{if(e.persisted&&portal.open)closeLogin()})
 portal.oncancel=e=>{
  e.preventDefault()
  if(portal.querySelector('iframe')?.contentDocument?.getElementById('landing')?.getClientRects().length)closeLogin()
@@ -78,7 +88,7 @@ site.addEventListener('click',e=>{
   e.preventDefault();openLogin()
  }
 })
-addEventListener('hashchange',()=>{if(location.hash==='#staff')openLogin()})
+addEventListener('hashchange',()=>{if(/^#staff(?:\/[a-z]+)?$/.test(location.hash))openLogin()})
 async function start(){
  if(loading||loaded)return
  attempts++
@@ -144,6 +154,16 @@ async function start(){
   document.body.className=model.body.className
   const fallback=site.firstElementChild
   const focusLogin=site.contains(document.activeElement)&&document.activeElement.closest('[data-command=openLoginModal]')
+  if(data.standaloneBanners){
+   const area=document.createElement('aside')
+   area.setAttribute('aria-label','School announcements')
+   for(const n of data.feed||[]){
+    if(!['banner','both'].includes(n.placement))continue
+    const title=document.createElement('strong'),text=document.createElement('p')
+    title.textContent=n.title;text.textContent=n.message;area.append(title,text)
+   }
+   if(area.childElementCount){area.style.cssText='padding:16px 5%;background:#104536;color:white;overflow-wrap:anywhere';main.prepend(area)}
+  }
   site.replaceChildren(main,viewer,settings)
   try{hydrate(false,data)}catch(err){site.replaceChildren(fallback);throw err}
   loaded=true
@@ -156,5 +176,5 @@ async function start(){
  }finally{loading=false}
 }
 retry.onclick=start
-if(location.hash==='#staff')openLogin()
+if(/^#staff(?:\/[a-z]+)?$/.test(location.hash))openLogin()
 else start()

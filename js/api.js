@@ -6,7 +6,10 @@ export const isBusy=()=>pending>0;
 function placeLoader(){
  if(!overlay)return;
  const host=[...document.querySelectorAll('dialog[open]')].pop()||document.body;
- if(overlay.parentNode!==host && overlay.parent!==host)host.append(overlay);
+ if(overlay.showPopover){
+  if(!overlay.isConnected)document.body.append(overlay)
+  if(!overlay.matches(':popover-open'))try{overlay.popover='manual';overlay.showPopover()}catch{overlay.removeAttribute('popover')}
+ }else if(overlay.parentNode!==host && overlay.parent!==host)host.append(overlay);
 }
 export function busy(){
  if(++pending!==1)return;
@@ -59,8 +62,10 @@ async function lightRead(fn){
   readTimer=setTimeout(()=>{
    if(!readCount||document.getElementById('quickRead26'))return;
    const n=document.createElement('div');n.id='quickRead26';n.className='no-print';n.setAttribute('role','status');n.textContent='Loading…';
-   n.style.cssText='position:fixed;bottom:calc(95px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2147483645;pointer-events:none;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:2rem;padding:8px 16px';
-   (document.querySelector('dialog[open]')||document.body).append(n);
+   n.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483645;pointer-events:none;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:2rem;padding:8px 16px';
+   document.body.append(n)
+   if(n.showPopover){try{n.popover='manual';n.showPopover()}catch{n.removeAttribute('popover')}}
+   else ([...document.querySelectorAll('dialog[open]')].pop()||document.body).append(n)
   },500)
  }
  try{return await fn()}finally{if(!--readCount){clearTimeout(readTimer);document.getElementById('quickRead26')?.remove()}}
@@ -95,6 +100,8 @@ function expire(e){if(message(e).startsWith('Session expired')){clearSnapshot();
 function failedSync(e){
  failures++;retryAfter=Date.now()+Math.min(120000,5000*2**Math.min(failures-1,5))+Math.floor(Math.random()*1500);
  publishSync('stale',message(e));
+ const failedAt=retryAfter
+ setTimeout(()=>{if(retryAfter===failedAt&&state==='stale')scheduledRefresh()},Math.max(0,failedAt-Date.now())+120)
  dispatchEvent(new CustomEvent('snapshoterror',{detail:message(e)}));
 }
 export async function refreshSnapshot({force=false}={}){
@@ -155,7 +162,7 @@ export async function api(action,body={},options={}){
  const examRead=action==='exam'&&examReads.has(body.op);
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
  const comm=action==='institution'&&body.op==='communication'
- const communicationRead=comm&&!body.save&&!body.commit&&['menu','messages','settings','stats','templates','chats','contacts','replies','reports','notices','pdf','drafts'].includes(body.mode)
+ const communicationRead=comm&&!body.save&&!body.commit&&!body.direct&&['menu','messages','settings','stats','templates','chats','contacts','replies','reports','notices','pdf','drafts'].includes(body.mode)
  const institutionRead=communicationRead||action==='institution'&&['wingSetup322','sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.

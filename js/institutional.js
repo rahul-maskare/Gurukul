@@ -187,7 +187,7 @@ function quickPermissionPanel(data,selected,afterSave){
  async function preview(enabled){const userId=selected();if(!userId||userId!==loaded||busy)return;const ids=picker.ids();if(!ids.length)return;busy=true;state();const version=++revision;review.replaceChildren(N('p','Checking permissions…'));try{const plan=await call('grantBatchPlan',{userId,ids,enabled});if(version!==revision||selected()!==userId)return;
  const box=N('div','','workflow-review');box.append(N('h3','Review access · '+plan.target.name),planList('Required main modules',plan.related,r=>r.name,true),planList('Permission changes',plan.changes,r=>r.name+' · '+(r.enabled?r.actions.join(', ')+' · '+r.scope:'Disabled')));
  if(!plan.changes.length)box.append(N('p','No grant changes are needed. Existing permissions are preserved.'));if(enabled&&ids.includes('reports'))box.append(N('p','New Reports grants use assigned classes by default. Existing scopes are preserved. Set a specific scope in Individual User ID permissions.'));if(!enabled)box.append(N('p','Dependent examination features may also become inaccessible.'));
- box.append(btn('Confirm permissions',async()=>{if(busy||version!==revision||selected()!==userId)return;busy=true;state();try{const result=await call('grantBatchApply',{userId,ids,enabled,revision:plan.revision,confirm:true});picker.clear();await afterSave(result,userId);}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;state();}}));review.replaceChildren(box);
+ box.append(btn('Confirm permissions',async()=>{if(busy||version!==revision||selected()!==userId)return;busy=true;state();try{const result=await call('grantBatchApply',{userId,ids,enabled,revision:plan.revision,confirm:true});picker.clear();await permissions();status('permissions','Permissions saved');}catch(e){review.replaceChildren(N('p',e.message+' · review again.'));throw e;}finally{busy=false;state();}}));review.replaceChildren(box);
  }finally{busy=false;state();}}
  controls.append(publish,remove);c.append(note,picker.root,controls,review);
  return {root:c,setUser(id,grants){loaded=id;picker.clear();const account=data.users.find(p=>p.id===id);const items=!id||grants?.tv_display?.displayOnly?[]:data.modules.filter(x=>x.released&&x.id!=='tv_display'&&(!x.adminOnly||account?.role==='ADMIN')).map(x=>({...x,grantText:grants?.[x.id]?.enabled?'Granted · '+(grants[x.id].actions||[]).join(', ')+' · '+grants[x.id].scope:account?.role==='ADMIN'&&!grants?.[x.id]?'Available to administrator':'Not granted'}));picker.setItems(items);note.textContent=grants?.tv_display?.displayOnly?'Dedicated TV account. Use the individual TV permission editor.':'Quick grants add view access only, preserve existing enabled grants and include required exam parents. Use the individual editor for further actions and scope.';state();}};
@@ -415,7 +415,7 @@ function accessGrid26(data,person){
     busy=true
     try{
      const data=await call('matrix26',{save:true,ids:chosen,revision:d.revision,patch,mode:mode.v(),pc:pcChanged?{method:pc.v(),devices:registry.filter(([,v])=>v.v()).map(([k])=>k)}:null})
-     if(person.v()===id){person.e.dispatchEvent(new Event('change'));show.textContent='Saved · '+data.saved}
+     if(person.v()===id){await permissions();status('permissions','Saved · '+data.saved)}
     }finally{busy=false}
    })
    pane.append(summary,save)
@@ -436,7 +436,7 @@ async function permissions(){
   copy.append(N('summary','Copy permissions from another employee'),from.l,N('p','Replaces editable module and action permissions, including report scopes. Keeps assignments, remote attendance, sensitive records, TV and WhatsApp access separate.'),btn('Save copied permissions',async()=>{
    const id=person.v();if(!id||!from.v()||id===from.v())throw Error('Choose a recipient first, then another staff member')
    if(!confirm('Replace permissions for '+id+' with permissions from '+from.v()+'?'))return
-   await call('copy323',{userId:id,from:from.v(),confirm:true});person.e.dispatchEvent(new Event('change'))
+   await call('copy323',{userId:id,from:from.v(),confirm:true});await permissions();status('permissions','Permissions copied')
   }));c.append(copy)
  }
 const methodBox=N('div','','permission-stage'),advanced=N('details');advanced.append(N('summary','Advanced module settings'),methodBox);methodBox.append(method.l);c.append(advanced);
@@ -482,7 +482,7 @@ const methodBox=N('div','','permission-stage'),advanced=N('details');advanced.ap
    if(tv&&body.displayOnly&&!confirm('Set this account to dedicated display-only access? All other module operations will be blocked.'))return;
    if(tv&&!body.displayOnly&&grants.tv_display?.displayOnly&&!confirm('Remove the dedicated display restriction? The account may regain its existing ordinary permissions.'))return;
    clearTimeout(timer);saving=true;person.e.disabled=roles.e.disabled=accountStatus.e.disabled=search.e.disabled=true;syncControls();
-   try{const result=await call('grantSave',body);grants=result.grants||await call('grantGet',{userId:body.userId});quick?.setUser(body.userId,grants);status('permissions','Permission saved. Backend access applies immediately.');}
+   try{const result=await call('grantSave',body);await permissions();status('permissions','Permission saved. Backend access applies immediately.');}
    finally{saving=false;person.e.disabled=roles.e.disabled=accountStatus.e.disabled=search.e.disabled=false;update();setTimeout(syncControls,0);}
  });
  let timer;search.e.oninput=()=>{clearTimeout(timer);timer=setTimeout(refreshPeople,120);};roles.e.onchange=accountStatus.e.onchange=refreshPeople;person.e.onchange=loadUser;module.e.onchange=update;level.e.onchange=()=>{module.e.value='';update();};method.e.onchange=syncControls;scope.e.onchange=syncControls;enabled.e.onchange=syncControls;actionMode.e.onchange=()=>{if(actionMode.v()!=='custom')for(const [a,f] of actions)f.e.checked=a==='view'||actionMode.v()==='print'&&a==='print'&&!f.e.disabled;syncControls();};refreshPeople();update();if(can('permissions','settings'))advanced.append(save);
@@ -569,11 +569,14 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();document.documentElement.classList.add('portal-concealed');setTimeout(conceal,900);
  }
  if(access.security?.inspect&&(e.key==='F12'||(e.ctrlKey||e.metaKey)&&((e.shiftKey||e.altKey)&&['i','c','j'].includes(e.key.toLowerCase())||e.key.toLowerCase()==='u')))e.preventDefault();});
+let noticeDraft27=null
+addEventListener('signedin',()=>noticeDraft27=null)
+addEventListener('signedout',()=>noticeDraft27=null)
 async function desk(){
  const d=await call('desk'),root=host('desk');root.replaceChildren();
  const titles={admission_call:'Admission call & student admission',public_results:'Published results',notices:'Announcement'};
  if(d.publish.length){
-  const c=section('Publish on the website and login screen'),kind=field('Type','select',d.publish[0],d.publish.map(k=>[k,titles[k]])),title=field('Title'),message=field('Message','textarea'),placement=field('Show as','select','banner',[['banner','Banner'],['popup','Popup'],['both','Both']]),from=field('From','date',schoolDate()),until=field('Through','date',schoolDate()),list=N('div');
+  const c=section('Publish on the school website'),kind=field('Type','select',d.publish[0],d.publish.map(k=>[k,titles[k]])),title=field('Title'),message=field('Message','textarea'),placement=field('Show as','select','banner',[['banner','Banner'],['popup','Popup'],['both','Both']]),from=field('From','date',schoolDate()),until=field('Through','date',schoolDate()),list=N('div');
   fields(c,[kind,title,message,placement,from,until]);let choices=[];
   function change(){
    list.replaceChildren();choices=[];if(kind.v()==='notices')return;
@@ -591,9 +594,12 @@ async function desk(){
    }
    all.e.onchange=()=>choices.forEach(x=>{x.box.e.checked=all.v();x.owner.l.hidden=!all.v()});
   }
+  const edits=[kind,title,message,placement,from,until]
+  if(noticeDraft27&&d.publish.includes(noticeDraft27[0]))edits.forEach((field,i)=>field.e.value=noticeDraft27[i])
+  c.addEventListener('input',()=>noticeDraft27=edits.map(x=>x.v()))
   kind.e.onchange=change;change();c.append(list,btn('Publish',async()=>{
-   if(!confirm('Display this notice publicly on the selected dates?'))return;
-   await call('postNotice',{kind:kind.v(),title:title.v(),message:message.v(),start:from.v(),end:until.v(),placement:placement.v(),reviewers:choices.filter(x=>x.box.v()).map(x=>[x.id,x.owner.v()]),choices:choices.filter(x=>x.box.v()).map(x=>x.id)});await desk();
+   if(!title.v().trim()||!from.v()||!until.v()||until.v()<from.v())throw Error('Enter a notice title and valid dates');
+   await call('postNotice',{kind:kind.v(),title:title.v(),message:message.v(),start:from.v(),end:until.v(),placement:placement.v(),reviewers:choices.filter(x=>x.box.v()).map(x=>[x.id,x.owner.v()]),choices:choices.filter(x=>x.box.v()).map(x=>x.id)});noticeDraft27=null;title.e.value='';message.e.value='';status('desk','Notice published');try{await desk()}catch{status('desk','Notice saved. Reopen to refresh the list.')} 
   }));root.append(c);
   if(d.notices.length)root.append(table(['Notice','From','Through','Action'],d.notices.map(n=>[n.title,n.start,n.end,btn('Close notice',async()=>{if(confirm('Remove this public notice?')){await call('closeNotice',{id:n.id});await desk();}},'ghost')])));
  }
@@ -693,12 +699,19 @@ addEventListener('institutionaccess',e=>{
   report.append(btn('My ID card · Print / Save PDF',async()=>{const card=await call('staffCard322');card.schoolInfo.logoUrl||=logoFor();await window.printStudentIDCard(card)},'ghost'))
  }
  if(can('wa_docs','create')&&allowed('communication')&&typeof location!=='undefined'){
+  if(uid!=='DEVELOPER')report.append(btn('Connect my WhatsApp',async()=>{
+   const x=await call('communication',{mode:'connect27',part:'docs'})
+   if(x.linked){report.prepend(N('p','WhatsApp connected'));return}
+   const b=N('div'),a=N('a','Open WhatsApp')
+   a.href='https://wa.me/'+x.school.slice(1)+'?text='+encodeURIComponent('VERIFY '+x.code)
+   a.target='_blank';a.rel='noopener noreferrer'
+   b.append(N('p','To receive attendance updates and private documents, send this once from your registered phone within 10 minutes. Send STOP to withdraw.'),N('strong','VERIFY '+x.code),N('p',x.school),a)
+   modal('Connect WhatsApp',b)
+  },'ghost'))
   const send322=async(kind,id,caption)=>{
    const args={mode:'reports',part:'docs',request:crypto.randomUUID(),ids:['U.'+id],kind,text:caption,month:kind==='ATTENDANCE'?$('report').elements.month.value:monthNow()}
-   const list=await call('communication',args)
-   if(!confirm('Queue '+caption+' for '+list[0][1]+' · '+list[0][2]+'?'))return
-   await call('communication',{...args,list,commit:true})
-   const n=N('p','Message queued. Check Communication History for delivery.');n.setAttribute('role','status');report.prepend(n)
+   const result=await call('communication',{...args,direct:true})
+   const n=N('p',result?.duplicate?'Already requested · '+result.status:'Message queued. Check Communication History for delivery.');n.setAttribute('role','status');report.prepend(n)
   }
   if(can('reports','print'))report.append(btn('Get on WhatsApp · Monthly report',()=>send322('ATTENDANCE',$('reportUser').value||uid,'Monthly attendance report'),'ghost'))
   if(can('cards','print')&&uid!=='DEVELOPER')report.append(btn('Get my ID on WhatsApp',()=>send322('ID_CARD',uid,'School ID card'),'ghost'))

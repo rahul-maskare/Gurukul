@@ -36,7 +36,7 @@ async function show(n){
 }
 let refreshing=false;const seen=new Set();
 async function refresh(){
- if(window.top!==window||document.documentElement.hasAttribute('data-registered-pc')||refreshing||landing.hidden||document.hidden)return;refreshing=true;
+ if(document.getElementById('login')||window.top!==window||document.documentElement.hasAttribute('data-registered-pc')||refreshing||landing.hidden||document.hidden)return;refreshing=true;
  try{
   const notices=await request('feed');if(landing.hidden)return;board.replaceChildren();
   for(const n of notices){

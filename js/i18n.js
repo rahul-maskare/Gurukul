@@ -2,6 +2,17 @@
    original print documents and dynamic unknown messages are never changed. */
 (()=>{
  const dictionary=new Map(`
+Quick tour|त्वरित परिचय
+Connect my WhatsApp|मेरा WhatsApp जोड़ें
+Get on WhatsApp|WhatsApp पर प्राप्त करें
+Enable admission and attendance alerts|प्रवेश और उपस्थिति सूचनाएँ चालू करें
+Download Excel template|एक्सेल प्रारूप डाउनलोड करें
+Publish on the school website|विद्यालय वेबसाइट पर प्रकाशित करें
+Notice published|सूचना प्रकाशित हुई
+Through|तक
+Show as|इस रूप में दिखाएँ
+Banner|बैनर
+Popup|पॉपअप
 School computers|विद्यालय के कंप्यूटर
 School shifts|विद्यालय की पालियाँ
 Weekly off paid|सवेतन साप्ताहिक अवकाश

@@ -147,12 +147,11 @@ async function examDelivery(studentId,kind){
  const {examId,classId,section}=ctx()
  const text=kind==='MARKSHEET'?'Published marksheet':'Examination admit card'
  const data={op:'communication',mode:'reports',part:'docs',ids:['U.'+studentId],kind,examId,classId,section,request:crypto.randomUUID(),month:new Date().toISOString().slice(0,7),text}
- const list=await api('institution',data,{fresh:true})
- if(!confirmMsg('Queue '+text+' for '+list[0][1]+' · '+list[0][2]+'?'))return
- await api('institution',{...data,list,commit:true},{fresh:true});notify('Message queued')
+ const result=await api('institution',{...data,direct:true},{fresh:true})
+ notify(result?.duplicate?'Already requested · '+result.status:'Message queued')
 }
 addEventListener('institutionaccess',e=>{
- waExam=e.detail.role==='ADMIN'&&e.detail.permissions?.modules?.communication&&e.detail.permissions?.capabilities?.wa_docs?.includes('create')
+ waExam=e.detail.permissions?.modules?.communication&&e.detail.permissions?.capabilities?.wa_docs?.includes('create')
 
  const p=e.detail.permissions,signature=JSON.stringify([e.detail.userId,Object.entries(p?.modules||{}).filter(([k])=>['exam','marks','timetable','permissions','reports'].includes(k)||k.startsWith('exam_')),Object.entries(p?.capabilities||{}).filter(([k])=>['exam','marks','timetable','permissions','reports'].includes(k)||k.startsWith('exam_'))]);
  const changed=examAccessSignature!==null&&examAccessSignature!==signature;examAccessSignature=signature;

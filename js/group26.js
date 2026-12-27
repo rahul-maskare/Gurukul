@@ -81,11 +81,34 @@ export function mount26(api,platformCall){
      prev.disabled=!page;next.disabled=page+50>=r.data.length;area.scrollTop=0
     }
     const prev=button(bar,'Previous',()=>{page-=50;render()}),next=button(bar,'Next',()=>{page+=50;render()})
-    prev.onclick=()=>{page-=50;render()};next.onclick=()=>{page+=50;render()};render()
+    if(r.data.length<=100){prev.onclick=()=>{page-=50;render()};next.onclick=()=>{page+=50;render()};render()}
+    else{
+     const step=52
+     table.className='window27';table.style.minWidth=r.head.length*145+'px';area.style.overflowAnchor='none';table.setAttribute('aria-rowcount',r.data.length+1)
+     const head=table.createTHead().insertRow(),body=table.createTBody()
+     for(const title of r.head)head.append(node('th',title))
+     let pos=-1,raf=0
+     function draw(){
+      raf=0
+      const start=Math.max(0,Math.floor(area.scrollTop/step)-6)
+      if(pos===start)return
+      pos=start;body.replaceChildren()
+      const space=n=>{if(n>0){const tr=body.insertRow(),td=tr.insertCell();tr.setAttribute('aria-hidden','true');td.colSpan=r.head.length;td.style.cssText='padding:0!important;border:0!important;height:'+step*n+'px!important'}}
+      space(start)
+      const end=Math.min(r.data.length,start+Math.ceil(area.clientHeight/step)+14)
+      for(let i=start;i<end;i++){const tr=body.insertRow();tr.setAttribute('aria-rowindex',i+2)
+       for(const val of r.data[i]){const td=node('td',val);td.title=String(val);tr.append(td)}
+      }
+      space(r.data.length-end);prev.disabled=area.scrollTop===0;next.disabled=area.scrollTop+area.clientHeight>=area.scrollHeight-1
+     }
+     area.tabIndex=0;area.setAttribute('aria-label',r.title)
+     prev.onclick=()=>area.scrollBy(0,-area.clientHeight);next.onclick=()=>area.scrollBy(0,area.clientHeight)
+     area.onscroll=()=>{if(!raf)raf=requestAnimationFrame(draw)};draw()
+    }
     const fresh=async mode=>{const x=await call({...query,mode,digest:r.digest});if(v!==generation)throw Error('Filters changed');return x}
     if(caps.reports?.includes('print')){
      button(bar,'Print / Save PDF',async()=>platformCall('print',[tableHTML26(await fresh('print')),'attendance'],30000))
-     if(caps.wa_docs?.includes('create'))button(bar,'Get on WhatsApp',async()=>{if(confirm('Send this report only to your verified staff number?'))msg.textContent=(await fresh('wa')).status})
+     if(caps.wa_docs?.includes('create'))button(bar,'Get on WhatsApp',async()=>{msg.textContent=(await fresh('wa')).status})
     }
     if(caps.reports?.includes('export'))button(bar,'Export CSV',async()=>{
      const x=await fresh('export')

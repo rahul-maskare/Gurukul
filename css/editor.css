@@ -4,3 +4,15 @@ body.previewOpen{overflow:hidden}
 .previewOpen iframe[title="Website preview"]{position:fixed;inset:calc(58px + env(safe-area-inset-top)) 0 0;width:100%;height:calc(100% - 58px - env(safe-area-inset-top));display:block;z-index:30;background:white}
 .previewClose{position:fixed;inset:0 0 auto;border-radius:0;width:100%;height:calc(58px + env(safe-area-inset-top));padding-top:calc(8px + env(safe-area-inset-top));z-index:31;background:#14533e;color:white}
 @media(max-width:600px){body:not(.previewOpen) header{position:static}main{margin:8px auto}header,article{padding:12px}fieldset{max-width:100%}header button,nav button{flex:1 1 auto}select{min-width:0}}
+
+body.previewOpen{overflow-y:auto;overflow-x:hidden;padding-right:50%;box-sizing:border-box}
+body.previewOpen main{max-width:100%;margin:0 auto;padding:10px}
+body.previewOpen header{position:static}
+body.previewOpen fieldset,body.previewOpen article,body.previewOpen .bar{min-width:0;max-width:100%;overflow-wrap:anywhere;flex-wrap:wrap}
+body.previewOpen .previewClose,body.previewOpen iframe[title="Website preview"]{left:50%;width:50%;right:auto}
+@media(max-width:760px){
+ body.previewOpen{padding:50dvh 0 0}
+ body.previewOpen .previewClose,body.previewOpen iframe[title="Website preview"]{left:0;width:100%}
+ body.previewOpen iframe[title="Website preview"]{height:calc(50dvh - 58px - env(safe-area-inset-top));bottom:auto}
+ html:has(.previewOpen){scroll-padding-top:51dvh}
+}

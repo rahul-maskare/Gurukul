@@ -41,7 +41,7 @@ function zipEntries(bytes){
   return new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
  };
 }
-export async function readWorkbook(file){
+export async function readWorkbook(file,strict=false){
  if(file.size>MAX)throw Error('Choose a workbook under 12 MB.');
  if(!/\.xlsx$/i.test(file.name))throw Error('Save legacy .xls as .xlsx or CSV first.');
  const get=zipEntries(new Uint8Array(await file.arrayBuffer()));
@@ -55,7 +55,7 @@ export async function readWorkbook(file){
  for(const row of doc.getElementsByTagNameNS('*','row')){
   const values=[];for(const cell of row.getElementsByTagNameNS('*','c')){
    const ref=cell.getAttribute('r')||'',letters=ref.match(/^[A-Z]+/)?.[0];if(!letters)continue;let index=0;for(const c of letters)index=index*26+c.charCodeAt(0)-64;index--;if(index>255)throw Error('Too many worksheet columns');
-   const type=cell.getAttribute('t');const v=textNodes(cell,'v');
+   if(strict&&cell.getElementsByTagNameNS('*','f').length)throw Error('Use values only. Remove formulas.');const type=cell.getAttribute('t');const v=textNodes(cell,'v');
    // IDs should be stored as text. Never evaluate formulas, only the stored value.
    values[index]=type==='s'?strings[Number(v)]??'':type==='inlineStr'?textNodes(cell,'t'):v;
   }

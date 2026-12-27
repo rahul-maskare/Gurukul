@@ -65,12 +65,22 @@ function application(d,n,o,request){
  const pf=o.fields?.find(x=>x.key==='photo');const photo=input(f,pf?.label||'Student photograph','file',!!pf?.required&&!!pf?.enabled);if(pf&&!pf.enabled)photo.parentElement.hidden=true;photo.accept='image/png,image/jpeg';
  const wa=o.wa?input(f,o.locale==='hi'?'मेरे सत्यापित WhatsApp नंबर पर प्रवेश संदेश और निजी दस्तावेज़ भेजें (वैकल्पिक)':'Send admission updates and private documents to my verified WhatsApp number (optional)','checkbox',false):null;
  const consent=input(f,o.consent||'I am authorized to submit this information for admission.','checkbox',true);
- const ref=crypto.randomUUID();f.oninput=()=>d.dataset.dirty='1';
+ const ref=crypto.randomUUID();
+ const opt=wa?input(f,o.locale==='hi'?'नामांकन के बाद उपस्थिति और स्कूल दस्तावेज़ WhatsApp पर प्राप्त करें':'After enrolment, receive attendance and school documents on the same registered mobile','checkbox',false):null
+ if(wa&&/^\+\d{8,15}$/.test(o.waNumber)){
+  const link=node('a',o.locale==='hi'?'WhatsApp जोड़ें':'Connect WhatsApp before submitting')
+  link.className='wa27';link.href='https://wa.me/'+o.waNumber.slice(1)+'?text='+encodeURIComponent('VERIFY JOIN-'+ref)
+  link.target='_blank';link.rel='noopener noreferrer'
+  const note=node('p',o.locale==='hi'?'स्वचालित PDF के लिए अपने WhatsApp नंबर से एक बार संदेश भेजें। ':'Send the prefilled message once from your WhatsApp number for automatic PDF delivery. ')
+  note.append(link);f.append(note)
+  wa.onchange=()=>{note.hidden=!wa.checked;opt.disabled=!wa.checked};wa.onchange()
+ }
+ f.oninput=()=>d.dataset.dirty='1';
  const save=button('Submit application',async()=>{
   if(!f.reportValidity())return;
   const values=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,v.value.trim()]));
   const student=values(s);for(const k in groups)if(k)student[k]=values(groups[k]);
-  const data={waConsent:wa?.checked===true,student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};
+  const data={schoolOpt:opt?.checked===true,waConsent:wa?.checked===true,student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};
   f.inert=true;d.dataset.saving='1';
   try{
    data.photo=await photoData(photo.files[0]);
@@ -78,15 +88,42 @@ function application(d,n,o,request){
    const receipt=await request('apply',data);
    if(!receipt?.applicationNo)throw Error('Application was not confirmed. Please check with the school.')
    delete d.dataset.dirty;f.remove();d.append(node('h3','Application received · '+receipt.applicationNo),node('p','Awaiting school review. Print a copy before closing this window.'));
-   if(data.waConsent)d.append(node('p',o.locale==='hi'?'अपने पंजीकृत WhatsApp से विद्यालय को यह संदेश भेजें। निजी दस्तावेज़ सत्यापन के बाद ही भेजे जाएंगे।':'To verify this number, send the following message from your registered WhatsApp to the school WhatsApp account. Documents are held until verification.'),node('strong','VERIFY '+receipt.applicationNo));
+   if(data.waConsent&&!receipt.waLinked)d.append(node('p',o.locale==='hi'?'अपने पंजीकृत WhatsApp से विद्यालय को यह संदेश भेजें। निजी दस्तावेज़ सत्यापन के बाद ही भेजे जाएंगे।':'To verify this number, send the following message from your registered WhatsApp to the school WhatsApp account. Documents are held until verification.'),node('strong','VERIFY '+receipt.applicationNo));
    if(data.waConsent&&/^\+\d{8,15}$/.test(o.waNumber)){
-    const a=node('a','WhatsApp · '+o.waNumber)
-    a.href='https://wa.me/'+o.waNumber.slice(1)+'?text='+encodeURIComponent('VERIFY '+receipt.applicationNo);a.target='_blank';a.rel='noopener noreferrer';d.append(a)
+    const a=node('a',o.locale==='hi'?'WhatsApp पर प्राप्त करें':'Get on WhatsApp')
+    a.href='https://wa.me/'+o.waNumber.slice(1)+'?text='+encodeURIComponent('VERIFY '+receipt.applicationNo);a.target='_blank';a.rel='noopener noreferrer';a.className='wa27';d.append(a)
    }
    const show=async()=>{const mod=await import('./admission-print.js?v=2026.12.22');preview(d,mod.admissionHTML({...o.schoolInfo,logoUrl:o.schoolInfo.logoUrl||logoFor()}, {...receipt,session:o.session,classApplyingFor:data.cls},student,data.photo));};
    const open=button('Prepare admission form',async()=>{await show();open.remove();});d.append(open);open.click();
   }finally{f.inert=false;delete d.dataset.saving;}
  });f.onsubmit=e=>{e.preventDefault();save.click();};f.append(save);d.append(f);
+ // Optional step mode keeps a single form and its original validation.
+ const hi=o.locale==='hi',parts=[...f.children],heads=parts.filter(x=>x.tagName==='H3')
+ if(heads.length>=4){
+  const split=[0,parts.indexOf(heads[1]),parts.indexOf(heads[3]),parts.length]
+  const back=button(hi?'पीछे':'Previous',()=>step(i-1))
+  const next=button(hi?'आगे':'Next',()=>{
+   for(const x of f.querySelectorAll('input,select,textarea'))if(x.closest('[data-fold27]')===null&&!x.reportValidity())return
+   step(i+1)
+  })
+  let i=-1
+  const title=node('strong'),mode=node('button');mode.type='button';mode.onclick=()=>step(i===-1?0:-1)
+  function step(k){
+   i=k
+   parts.forEach((x,m)=>{
+    if(i<0||m>=split[i]&&m<split[i+1]){
+     if(x.hasAttribute('data-fold27')){x.style.display=x.dataset.fold27;delete x.dataset.fold27}
+    }else if(!x.hasAttribute('data-fold27')){x.dataset.fold27=x.style.display;x.style.display='none'}
+   })
+   title.textContent=i===-1?'':' '+(i+1)+' / 3 '
+   mode.textContent=i===-1?(hi?'चरणों में भरें':'Fill in steps'):(hi?'सभी दिखाएँ':'Show entire form')
+   back.hidden=i<=0;next.hidden=i===-1||i===2;d.scrollTop=0
+  }
+  f.prepend(mode,title);f.append(back,next);step(-1)
+  f.addEventListener('keydown',e=>{if(i>=0&&i<2&&e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();next.click()}})
+  f.addEventListener('invalid',e=>{if(e.target.closest('[data-fold27]'))step(-1)},true)
+ }
+
 }
 
 export {node,button,sheet,input,preview,application};

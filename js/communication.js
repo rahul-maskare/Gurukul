@@ -108,6 +108,14 @@ export async function openCenter(request,initial=''){
  if(['templates','rules'].includes(part)){
  if(!can('templates')){main.append(el('p','Template access required'));return}
  const {defaults,versions,vars}=await api('templates')
+ if(can('templates','finalize')&&can('templates','update')&&can('rules','settings')){
+  const auto=box(main,'Automatic school alerts')
+  auto.append(el('p','Use published wording with no added delay for admissions, attached letters, cards and attendance. Applies to future events for opted-in recipients. Birthday and campaign settings stay unchanged.'))
+  auto.append(btn('Enable admission and attendance alerts',async()=>{
+   const result=await api('enable27');await view()
+   return result.count+' templates updated.'+(result.paused?' Gateway is paused.':'')
+  }))
+ }
  if(part==='templates'&&can('templates','update')&&can('templates','finalize')){
  const panel=el('details');panel.append(el('summary','Reusable manual replies'))
  const old=versions.filter(t=>t.name)
