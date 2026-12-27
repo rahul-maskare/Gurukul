@@ -547,7 +547,19 @@ async function mail(){const mod=await import('./email.js?v=2026.12.22');await mo
 function live(){
  if(!allowed('live'))throw Error('Live stream permission required');
  status('live','Opens an external website.');
- host('live').replaceChildren(btn('Open Live stream',async()=>{const r=await call('liveOpen');if(r.url!=='https://rahul-maskare.github.io/live/#admin')throw Error('Invalid broadcast link');location.assign(r.url);}));
+ host('live').replaceChildren(btn('Open Live stream',async()=>{
+  // Reserve the browsing context while this click has user activation.
+  const tab=window.open('about:blank','_blank')
+  if(!tab)throw Error('Allow pop-ups for this site and try again.')
+  try{
+   tab.opener=null
+   tab.document.title='Live stream'
+   tab.document.body.textContent='Opening live stream…'
+   const r=await call('liveOpen')
+   if(r?.url!=='https://rahul-maskare.github.io/live/#admin')throw Error('Invalid broadcast link')
+   if(!tab.closed)tab.location.replace(r.url)
+  }catch(error){if(!tab.closed)tab.close();throw error}
+ }));
 }
 function securityControls(root){
  const v=access.security;if(!v)return;
@@ -693,7 +705,7 @@ addEventListener('institutionaccess',e=>{
    const link=btn('Communication Center',()=>import('./communication.js?v=2026.12.22').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
    link.id='waCenter';document.querySelector('#portal .home-welcome')?.append(link)
   }
-  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=2026.12.22').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
+  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=2026.12.27r4').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
  }
  const report=$('insReportLinks');report.replaceChildren();
  if(can('cards','print')&&uid&&uid!=='DEVELOPER'&&typeof location!=='undefined'){

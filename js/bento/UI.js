@@ -48,8 +48,32 @@ export function publicTools(main,lang){
   catch(err){if(err.name==='AbortError')return;b.textContent=hi?'पुनः':'Retry'}
   setTimeout(()=>b.replaceChildren(icon('share')),1800)
  }))
+ const mode=button(hi?'रंग बदलें':'Change appearance','night',()=>{
+  const root=document.documentElement
+  const value=root.dataset.appearance==='dark'?'light':'dark'
+  root.dataset.appearance=value
+  try{localStorage.setItem('gurukul.appearance',value)}catch{}
+ })
+ bar.append(mode)
  bar.append(button(hi?'ऊपर':'Back to top','up',()=>window.scrollTo(0,0)))
+ const more=button(hi?'वेबसाइट टूल':'Website tools','menu',()=>expand(!bar.classList.contains('openTools')))
+ more.className='moreTools'
+ function expand(open){
+  more.setAttribute('aria-expanded',String(open))
+  bar.classList.toggle('openTools',open)
+  more.replaceChildren(icon(open?'close':'menu'))
+ }
+ expand(false)
+ bar.append(more)
+ bar.addEventListener('click',e=>{if(!more.contains(e.target)&&e.target!==more&&e.target.closest('button')!==more)expand(false)},true)
+ bar.addEventListener('keydown',e=>{if(e.key==='Escape'){expand(false);more.focus()}})
+ bar.addEventListener('focusout',e=>{if(e.relatedTarget&&!bar.contains(e.relatedTarget))expand(false)})
  main.after(bar,menu)
+ const symbols={philosophy:'office',wings:'class',admissions:'exam',notices:'reports',news:'web',gallery:'grid',media:'live',donate:'share',testimonials:'employee',contact:'mail'}
+ for(const section of main.querySelectorAll('[data-kind]')){
+  const h=section.querySelector('h2'),key=symbols[section.dataset.kind]
+  if(h&&key&&!h.querySelector('svg,i,img'))h.dataset.bentoIcon=key
+ }
 }
 export function cmsShortcut(link){
  const title=link.textContent
@@ -58,7 +82,7 @@ export function cmsShortcut(link){
  const warm=()=>{
   if(!link.isConnected||navigator.connection?.saveData||document.hidden||$('softWarm'))return
   const tag=document.createElement('link')
-  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=2026.12.28',import.meta.url);document.head.append(tag)
+  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=2026.12.27r4',import.meta.url);document.head.append(tag)
  }
  if(window.requestIdleCallback)requestIdleCallback(warm);else setTimeout(warm,1200)
 }
@@ -110,5 +134,70 @@ function dashboard(){
 if(typeof document!=='undefined'){
  const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('../../css/bento.css',import.meta.url)
  document.head.append(style)
- if($('portal'))dashboard()
 }
+
+// Shared icon masks leave button text, accessible names and event targets intact.
+Object.assign(paths,{
+ save:'M4 3h12l5 5v13H3V3zM8 3v6h8V3M7 21v-8h10v8',
+ add:'M12 4v16M4 12h16',close:'M5 5l14 14M5 19 19 5',
+ download:'M12 2v13M6 9l6 6 6-6M3 15v6h18v-6',print:'M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z',
+ search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',
+ refresh:'M21 3v6h-6M3 21v-6h6M21 9A9 9 0 0 0 4 8M3 15a9 9 0 0 0 17 1',
+ edit:'M3 21l2-6L17 3l4 4-12 12zM14 6l4 4',
+ trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+ ok:'M3 12l6 6L21 5',key:'M15 4h6v16h-6M2 12h14M10 6l6 6-6 6',
+ night:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z',back:'M21 12H3M10 5l-7 7 7 7'
+})
+const cues=[
+ [/delete|remove|हटाएँ/i,'trash'],[/cancel|close|बंद/i,'close'],[/sign in|login|log out|लॉगिन/i,'key'],
+ [/live stream/i,'live'],[/print|प्रिंट/i,'print'],[/upload|import|अपलोड/i,'up'],[/excel|download|export|डाउनलोड/i,'download'],
+ [/save|submit|apply|publish|सहेज|जमा/i,'save'],[/add|new |create|जोड़/i,'add'],[/edit|update|change|बदल/i,'edit'],
+ [/mark|approve|check.in|check.out|स्वीकृत/i,'ok'],[/whatsapp|send|share|भेज/i,'send'],[/back|previous|वापस/i,'back'],
+ [/retry|refresh|sync|reload/i,'refresh'],[/search|find|filter|खोज/i,'search'],[/setting|config|manage/i,'operations'],
+ [/student|class|admission|प्रवेश/i,'class'],[/report|pdf|view|preview/i,'reports'],[/permission|security/i,'permissions'],
+ [/attendance|shift|उपस्थिति/i,'mine'],[/employee|staff|teacher|user/i,'employee'],[/exam|marks/i,'exam'],[/dashboard|analytics/i,'analytics']
+]
+function decorate(root){
+ const sel='button,h2,h3'
+ for(const el of root.matches(sel)?[root]:root.querySelectorAll(sel)){
+  if(el.closest('#bottomNav,#softRail,.softTools,.softView,.tv-class-grid,.liquid-segment,.action-list,#uxHomeGroups,[data-kind],.print-only,[role="tablist"]')||el.querySelector('svg,img,i,.action-symbol')||el.matches('.nav-icon,.liquid-row,.previewClose,[role=switch]'))continue
+  const text=el.textContent.trim()
+  if(text.length<3||text.length>74)continue
+  const key=cues.find(([pattern])=>pattern.test(text))?.[1]||(el.tagName==='BUTTON'?null:'grid')
+  if(key)el.dataset.bentoIcon=key
+  else delete el.dataset.bentoIcon
+ }
+}
+function themeTools(){
+ const root=document.documentElement
+ if($('portal'))return // Staff appearance controller follows the saved preference.
+ const mq=matchMedia('(prefers-color-scheme: dark)')
+ const update=()=>{
+  let value='system'
+  try{value=localStorage.getItem('gurukul.appearance')||value}catch{}
+  root.dataset.appearance=['light','dark'].includes(value)?value:mq.matches?'dark':'light'
+ }
+ update();mq.addEventListener?.('change',update);window.addEventListener('storage',update)
+ window.addEventListener('pageshow',update)
+}
+function installSoft(){
+ themeTools()
+ const style=document.createElement('style')
+ style.textContent='@media screen{'+Object.keys(paths).map(key=>{
+  const svg=icon(key)
+  for(const [k,v] of Object.entries({xmlns:svg.namespaceURI,stroke:'black','stroke-width':1.9,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'}))svg.setAttribute(k,v)
+  return '[data-bento-icon="'+key+'"]{--symbol:url("data:image/svg+xml,'+encodeURIComponent(svg.outerHTML)+'")}'
+ }).join('')+'}'
+ document.head.append(style)
+ if($('portal'))dashboard()
+ decorate(document.body)
+ new MutationObserver(changes=>{
+  const targets=new Set()
+  for(const change of changes){
+   if(change.target.matches?.('button,h2,h3'))targets.add(change.target)
+   for(const node of change.addedNodes)if(node.nodeType===1&&!node.closest('[data-kind]')&&!node.matches('svg,path,option,td,th,img'))targets.add(node)
+  }
+  for(const node of targets)if(node.isConnected)decorate(node)
+ }).observe(document.body,{childList:true,subtree:true})
+}
+if(typeof document!=='undefined')installSoft()

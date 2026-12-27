@@ -127,6 +127,7 @@ async function start(){
   icon.href=safe(data.doc.brand.faviconUrl)||logo
   for(const box of main.querySelectorAll('[data-id=headerLogoBox],[data-id=heroEmblemBox]')){
    const img=document.createElement('img')
+   img.addEventListener('load',()=>{if(img.naturalWidth<4)img.src='assets/school325.png'})
    img.alt=name;img.className='w-full h-full object-contain'
    img.addEventListener('error',()=>{img.src='assets/logo.webp'},{once:true})
    img.src=pngSrc(logo)||'assets/school325.png'
@@ -150,7 +151,7 @@ async function start(){
   if(!pngSrc(logo)&&logo!=='assets/school325.png'){
    const candidate=new Image()
    candidate.fetchPriority='high'
-   candidate.onload=()=>logos.forEach(img=>{img.src=logo})
+   candidate.onload=()=>candidate.naturalWidth>3&&logos.forEach(img=>{img.src=logo})
    candidate.src=logo
   }
   while(portal.open)await new Promise(resolve=>portal.addEventListener('close',resolve,{once:true}))
