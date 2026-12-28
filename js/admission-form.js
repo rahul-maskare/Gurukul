@@ -1,4 +1,4 @@
-import {profileIssue13_} from "./validation13.js";
+import {profileIssue13_,checkPhoto15} from "./validation13.js?v=15";
 import {logoFor} from './branding.js?v=2026.12.22';
 const board=document.getElementById('bulletins');
 const node=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e;};
@@ -37,7 +37,7 @@ function dobWords(iso){
  if(!iso)return '';const [y,m,day]=iso.split('-').map(Number);return word(day)+' '+new Date(y,m-1,1).toLocaleString('en-IN',{month:'long'})+' '+word(y);
 }
 async function photoData(file){
- if(!file)return '';if(!['image/jpeg','image/png'].includes(file.type)||file.size>6000000)throw Error('Select a JPEG or PNG under 6 MB.');
+ if(!file)throw Error('Student photograph required.');await checkPhoto15(file);if(!['image/jpeg','image/png'].includes(file.type)||file.size>6000000)throw Error('Select a JPEG or PNG under 6 MB.');
  const img=await createImageBitmap(file);const c=node('canvas'),scale=Math.min(1,600/Math.max(img.width,img.height));c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();return c.toDataURL('image/jpeg',.78);
 }
 function application(d,n,o,request){
@@ -48,9 +48,11 @@ function application(d,n,o,request){
   const g=node('div');g.className='ins-fields';g.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px';f.append(node('h3',title),g);
   const map=groups[key]={};
   for(const [k,label] of Object.entries(fields)){
+   if(k==='whatsappNo')continue
+   const optional=['bankAccountNo','ifscCode','bankName','bplAplCardNo'].includes(k)
    const config=o.fields?.find(x=>x.key===(k==='villageCity'&&key!=='currentAddress'?'':k))
-   const e=map[k]=input(g,config?.label||label.replace(/^\d+\. /,''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',true,defaults[k]);
-   e.name=key?key+'.'+k:k;if(config?.required)e.required=true;
+   const e=map[k]=input(g,k==='mobile'?(o.locale==='hi'?'अभिभावक का WhatsApp नंबर':'Guardian WhatsApp number'):(config?.label||label.replace(/^\d+\. /,''))+(optional?(o.locale==='hi'?' (वैकल्पिक)':' (optional)'):''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',!optional,defaults[k]);
+   e.name=key?key+'.'+k:k;
    if(['name','fatherName','motherName','grandfatherName'].includes(k)){
     e.maxLength=100;e.addEventListener('input',()=>e.setCustomValidity(e.value&&(!/\p{L}/u.test(e.value)||/[<>]/.test(e.value))?'Enter a name using letters.':''))
    }
@@ -65,7 +67,7 @@ function application(d,n,o,request){
  }
  const s=group('Student & family','',family);s.motherTongue.value='Hindi';s.nationality.value='Indian';s.birthState.value='Madhya Pradesh';s.dob.max=o.date;
  s.dob.onchange=()=>s.dobInWords.value=dobWords(s.dob.value);s.dobInWords.readOnly=true;
- if(!o.wa)f.append(button('Use mobile for WhatsApp',()=>s.whatsappNo.value=s.mobile.value));
+
  const perm=group('Permanent address','permanentAddress',address),now=group('Current address','currentAddress',address);
  f.append(button('Copy permanent address',()=>{for(const k in perm)if(now[k]&&perm[k])now[k].value=perm[k].value;}));
  const flags={}
@@ -81,11 +83,14 @@ function application(d,n,o,request){
  const prior=group('Previous examination','previousExam',previous)
  exception('firstSchool',o.locale==='hi'?'यह पहला स्कूल है':'This is my first school',Object.values(prior))
  const pf=o.fields?.find(x=>x.key==='photo'),photo=input(f,pf?.label||'Student photograph','file',true)
- photo.name='photo';photo.accept='image/png,image/jpeg'
+ photo.name='photo';photo.accept='.jpg,.jpeg,.png,image/png,image/jpeg'
  const check=()=>{
   if(s.dob.value&&!s.dobInWords.value)s.dob.onchange()
+  const bank=[s.bankName,s.ifscCode,s.bankAccountNo],started=bank.some(e=>e.value.trim())
+  for(const el of bank)el.required=started
   for(const el of f.elements){
-   if(!el.name||el.disabled||el===photo||!el.required)continue
+   if(!el.name||el.disabled||el===photo)continue
+   if(!el.required&&!el.value.trim()){el.setCustomValidity("");continue}
    el.setCustomValidity(profileIssue13_(el.name,el.value,o.date))
   }
   const file=photo.files[0]
@@ -97,12 +102,12 @@ function application(d,n,o,request){
  const ref=crypto.randomUUID()
  if(o.wa)f.append(node('p',o.locale==='hi'?'प्रवेश फ़ॉर्म, निर्णय और स्कूल दस्तावेज़ आपके मोबाइल पर WhatsApp से भेजे जाएँगे। नंबर सही भरें।':'Your form, admission updates and school documents will go to the mobile number above on WhatsApp. Use your own number.'))
  const consent=input(f,o.consent||'I am authorized to submit this information for admission.','checkbox',true)
- if(o.wa&&s.whatsappNo){s.whatsappNo.required=false;s.whatsappNo.parentElement.hidden=true}
+
  f.oninput=()=>d.dataset.dirty='1';
  const save=button('Submit application',async()=>{
   check();if(!f.reportValidity())return;
   const values=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,v.value.trim()]));
-  const student=values(s);for(const [key,el] of Object.entries(flags))if(el.checked)student[key]=true;if(o.wa)student.whatsappNo=student.mobile;for(const k in groups)if(k)student[k]=values(groups[k]);
+  const student=values(s);for(const [key,el] of Object.entries(flags))if(el.checked)student[key]=true;student.whatsappNo=student.mobile;for(const k in groups)if(k)student[k]=values(groups[k]);
   const data={registration28:!!o.wa,schoolOpt:!!o.wa,waConsent:!!o.wa,student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};
   const stop=globalThis.gActivity?.();f.inert=true;d.dataset.saving='1';
   try{

@@ -29,3 +29,11 @@ function profileIssue13_(key,value,today){
 }
 
 export {profileIssue13_}
+
+export async function checkPhoto15(file){
+ const jpg=/\.jpe?g$/i.test(file.name)&&file.type==='image/jpeg'
+ const png=/\.png$/i.test(file.name)&&file.type==='image/png'
+ if(!(jpg||png)||file.size>6000000||file.size<16)throw Error('Choose a valid JPG, JPEG or PNG photograph up to 6 MB.')
+ const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer())
+ if(!(jpg?[255,216,255]:[137,80,78,71,13,10,26,10]).every((v,i)=>bytes[i]===v))throw Error('Photograph content does not match its file type.')
+}

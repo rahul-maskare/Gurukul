@@ -103,3 +103,22 @@ html body #publicSite #sectionsContainer .schoolPaths{grid-template-columns:1fr 
 html body #publicSite #sectionsContainer .schoolPaths a{padding:12px;gap:8px;font-size:14px;flex-direction:column;align-items:start}
 .schoolPaths a:after{display:none}}
 }
+
+@media screen and (max-width:820px){
+ body.schoolPage .schoolNav,html body #publicSite :is(#sectionsContainer,#home325) header.schoolNav{
+  box-sizing:border-box!important;width:100%!important;max-width:100%!important;display:flex!important;flex-wrap:wrap!important;
+  gap:6px!important;align-items:center!important;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))!important;isolation:isolate;overflow:visible!important
+ }
+ .schoolNav>nav{display:none!important}
+ .schoolNav>*{min-width:0!important;box-sizing:border-box!important;flex:0 0 auto!important}
+ .schoolNav .schoolSeal{flex:1 1 38px!important;min-width:38px!important;padding:0!important}
+ .schoolNav .schoolSeal strong{overflow-wrap:anywhere;line-height:1.2}
+ .schoolNav details{position:static!important;width:40px!important}
+ .schoolNav details summary{display:grid!important;width:40px!important;min-width:0!important;height:44px!important;place-items:center;padding:0!important}
+ .schoolNav details nav{box-sizing:border-box!important;position:absolute!important;top:100%!important;right:8px!important;left:auto!important;width:min(330px,calc(100vw - 16px))!important;max-height:68vh;max-height:68dvh;overflow-y:auto;overscroll-behavior:contain;z-index:99}
+ .schoolNav details nav a{white-space:normal!important;overflow-wrap:anywhere}
+ .schoolNav .schoolMode{width:66px!important;max-width:66px!important;padding:0 2px!important;font-size:14px!important}
+ .schoolNav>button{padding:0 5px!important;min-width:40px!important;min-height:44px!important}
+ html body #publicSite :is(#home325,#sectionsContainer) header.schoolNav a.schoolAction,body.schoolPage .schoolNav a.schoolAction{padding:8px 10px!important;font-size:14px!important;white-space:normal!important;text-align:center}
+}
+@media screen and (max-width:620px){.schoolNav .schoolSeal strong{display:none!important}}

@@ -1,4 +1,4 @@
-import {profileIssue13_} from './validation13.js';
+import {profileIssue13_,checkPhoto15} from './validation13.js?v=15';
 import './ui.js?v=28u7'
 import './glass.js?v=2026.12.27r5'
 import {applyBrand,getBrand,logoFor} from './branding.js?v=2026.12.22';
@@ -439,6 +439,7 @@ $('sessionSwitch').onclick=()=>{if(confirm('Sign out of this device and use anot
 if(document.readyState==='complete')queueMicrotask(resume);
 else document.addEventListener('DOMContentLoaded',resume,{once:true});
 async function shrink(file) {
+  await checkPhoto15(file);
   const img = await createImageBitmap(file), scale = Math.min(1, 320 / Math.max(img.width, img.height));
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -747,7 +748,7 @@ addEventListener('institutionaccess',({detail})=>{
 
 ;// Validate active record fields only. Password, access switches, filters and generated IDs have separate rules.
 (()=>{
- const rules={manageUserForm:'',studentPatchForm:'name dob gender father mother phone email address category caste bank ifsc health bloodGroup photoFile',user:'userId name email phone staffDob staffAadhaar staffAddress photoFile gender role password',pupil:'sssm name dob category caste classes father mother phone email address bank ifsc bloodGroup health enrollmentDate photoFile gender',leave:'type reason',holiday:'date type note',override:'userId date status reason',studentAdminForm:'classes active reason',load:'cls',reset:'userId'}
+ const rules={manageUserForm:'',studentPatchForm:'name dob gender father mother phone email address category caste bank ifsc health bloodGroup photoFile',user:'userId name email phone staffDob staffAadhaar staffAddress photoFile gender role password',pupil:'sssm name dob category caste classes father mother grandfatherName phone email address bloodGroup health enrollmentDate photoFile gender',leave:'type reason',holiday:'date type note',override:'userId date status reason',studentAdminForm:'classes active reason',load:'cls',reset:'userId'}
  function update(f){
   if(!f||!Object.prototype.hasOwnProperty.call(rules,f.id))return
   const tv=f.id==='user'&&f.elements.tvOnly?.checked
@@ -755,15 +756,23 @@ addEventListener('institutionaccess',({detail})=>{
   for(const e of f.elements){
    if(!e.name||!e.setCustomValidity||e.type==='hidden'||e.type==='checkbox'||e.type==='radio')continue
    if(keys.includes(e.name))e.required=!tv||['name','role','userId','password'].includes(e.name)
+   if(f.id==='pupil'&&['bank','ifsc'].includes(e.name))e.required=!!(f.elements.bank.value.trim()||f.elements.ifsc.value.trim())
    if(f.id==='user'&&e.name==='classes')e.required=f.elements.role.value==='TEACHER'
    if(e.disabled||e.readOnly||e.type==='password'||e.name==='userId')continue
    const file=e.files?.[0]
    if(e.type==='file')e.setCustomValidity(file&&(!['image/jpeg','image/png'].includes(file.type)||!file.size||file.size>6291456)?'Choose a JPEG or PNG up to 6 MB.':'')
-   else if(keys.includes(e.name)||['aadhaar','pen','apaar','email','phone','name','staffDob','staffAddress','staffAadhaar'].includes(e.name))e.setCustomValidity(e.value?profileIssue13_(e.name,e.value,new Date(Date.now()+19800000).toISOString().slice(0,10)):'')
+   else if(keys.includes(e.name)||['bank','ifsc','aadhaar','pen','apaar','email','phone','name','staffDob','staffAddress','staffAadhaar'].includes(e.name))e.setCustomValidity(e.value?profileIssue13_(e.name,e.value,new Date(Date.now()+19800000).toISOString().slice(0,10)):'')
   }
  }
  const pupil=document.getElementById('pupil')
  if(pupil){
+  const mobile=pupil.elements.phone
+  mobile.closest('label').firstChild.textContent='Guardian WhatsApp number *'
+  const grandfather=document.createElement('label')
+  grandfather.textContent='Grandfather’s name *'
+  grandfather.append(Object.assign(document.createElement('input'),{name:'grandfatherName',maxLength:100,required:true}))
+  pupil.elements.father.closest('label').after(grandfather)
+  pupil.elements.bank.closest('fieldset').querySelector('legend').textContent='Bank details · leave both blank if unavailable'
   for(const e of pupil.querySelectorAll('legend,label'))for(const t of e.childNodes)if(t.nodeType===3)t.nodeValue=t.nodeValue.replace(/ \(optional[^)]*\)/i,'').replace('Optional sensitive','Sensitive')
   for(const key of ['aadhaar','pen','apaar','casteCertificate','domicileCertificate']){
    const input=pupil.elements[key];if(!input)continue
