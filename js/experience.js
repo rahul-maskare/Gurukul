@@ -110,3 +110,35 @@
   }
  })
 })()
+
+// Keep the outer page in place for nested dialogs, including older WebViews.
+document.addEventListener('DOMContentLoaded',()=>{
+ let restore=null
+ function update(){
+  const locked=!!document.querySelector('dialog[open],[aria-modal="true"]:not([hidden]):not(dialog)')
+  if(locked&&!restore){
+   const body=document.body,x=scrollX,y=scrollY,keys=['position','top','left','width'],values=keys.map(k=>[k,body.style.getPropertyValue(k),body.style.getPropertyPriority(k)])
+   body.dataset.modal10=''
+   if(!CSS.supports('selector(:has(dialog))')||/iPhone|iPad|iPod/.test(navigator.userAgent)){
+    for(const [k,v] of Object.entries({position:'fixed',top:-y+'px',left:-x+'px',width:'100%'}))body.style.setProperty(k,v,'important')
+   }
+   restore=()=>{delete body.dataset.modal10;for(const [k,v,priority] of values)body.style.setProperty(k,v,priority);window.scrollTo({top:y,left:x,behavior:'instant'})}
+  }else if(!locked&&restore){restore();restore=null}
+ }
+ new MutationObserver(records=>{
+  if(records.some(r=>r.type==='attributes'?r.target.matches('dialog,[aria-modal]')||r.attributeName==='aria-modal':[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches('dialog,[aria-modal]')||n.querySelector('dialog,[aria-modal]')))))update()
+ }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-modal','hidden']})
+ update()
+})
+
+// Apply validation to existing staff and student forms without changing field names.
+document.addEventListener('DOMContentLoaded',()=>{
+ for(const f of document.querySelectorAll('#m-pupil form,#m-user form,#m-manage-users form')){
+  for(const e of f.querySelectorAll('input[name]')){
+   const len={phone:10,sssm:9,apaar:12,staffAadhaar:12,aadhaar:12}[e.name]
+   if(len){e.inputMode='numeric';e.pattern='[0-9]{'+len+'}';e.title='Enter '+len+' digits'}
+   if(e.name==='email')e.type='email'
+   if(['name','father','mother'].includes(e.name))e.addEventListener('input',()=>e.setCustomValidity(e.value&&(!/\p{L}/u.test(e.value)||/[<>]/.test(e.value))?'Enter a name using letters.':''))
+  }
+ }
+})

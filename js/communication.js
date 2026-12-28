@@ -135,10 +135,22 @@ export async function openCenter(request,initial=''){
  const list=versions.filter(x=>x.event===event.value&&x.lang===lang.value),current=list.find(x=>x.published)
  edit.replaceChildren()
  const history=field(edit,'Restore a version for editing','select',current?.id||'',[['','New'],...list.map(x=>[x.id,x.id+(x.published?' · published':' · draft')])])
- const body=field(edit,'Message','area'),delay=field(edit,'Delay in minutes','number'),enabled=field(edit,'Enable automation','checkbox')
+ const body=field(edit,'Message','area'),enabled=field(edit,'Enable automation','checkbox')
+ const timing=field(edit,'Send','select','now',[['now','Immediately'],['minute','After 1 minute'],['fixed','Fixed date and time (IST)'],['custom','Other delay']])
+ const delay=field(edit,'Delay in minutes','number'),fixed=field(edit,'Send on (IST)','datetime-local')
+ delay.min='0';delay.max='10080';delay.step='0.5'
+ const note=el('small','After the selected time, new events send immediately. Sending hours still apply.')
+ edit.append(note)
+ function timingUI(){
+  const birthday=event.value==='BIRTHDAY'
+  timing.parentNode.hidden=birthday
+  delay.parentNode.hidden=birthday||timing.value!=='custom'
+  fixed.parentNode.hidden=note.hidden=birthday||timing.value!=='fixed'
+ }
+ timing.onchange=timingUI
  const preview=el('p','','bubble')
  function show(){preview.textContent=body.value;dirty=true}
- function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=event.value==='BIRTHDAY'?0:t?.delay||0;enabled.checked=t?.actor==='INSTALL'&&event.value==='BIRTHDAY'?true:!!t?.enabled;show();dirty=false}
+ function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=event.value==='BIRTHDAY'?0:t?.delay||0;timing.value=event.value==='BIRTHDAY'?'now':t?.fixedAt>Date.now()?'fixed':t?.delay===1?'minute':t?.delay?'custom':'now';fixed.value=t?.fixedAt?new Date(t.fixedAt+19800000).toISOString().slice(0,16):'';timingUI();enabled.checked=t?.actor==='INSTALL'&&event.value==='BIRTHDAY'?true:!!t?.enabled;show();dirty=false}
  if(event.value==='BIRTHDAY'){delay.parentNode.hidden=true;edit.append(el('p','12:05 AM IST · Five minutes after midnight. No added delay.'))}
  history.onchange=restore;body.oninput=show;restore()
  enabled.disabled=!can('rules','settings')
@@ -146,8 +158,11 @@ export async function openCenter(request,initial=''){
  edit.append(preview,el('p',({ADMISSION_SUBMITTED:'Application PDF',ADMISSION_APPROVED:'Confirmation letter PDF',ADMIT_CARD_READY:'Admission card PDF',STUDENT_ID_READY:'Student ID card PDF'})[event.value]||'Text only'))
  if(lang.value==='en')edit.append(btn('Use default',()=>{body.value=defaults[event.value];show()}))
  for(const published of [false,true])if(can('templates','update')&&(!published||can('templates','finalize')))edit.append(btn(published?'Publish version':'Save draft',async()=>{
+ const fixedAt=timing.value==='fixed'?stamp(fixed.value):0
+ if(timing.value==='fixed'&&!(fixedAt>Date.now()))throw Error('Choose a future date and time in India.')
+ if(timing.value==='custom'&&(!delay.value||!delay.reportValidity()))throw Error('Enter a delay between 0 and 10080 minutes.')
  if(published&&!confirm('Apply to future events?'))return
- await api('template',{event:event.value,lang:lang.value,body:body.value,delay:+delay.value,enabled:enabled.checked,published});await view();return 'Version saved'
+ await api('template',{event:event.value,lang:lang.value,body:body.value,delay:timing.value==='minute'?1:timing.value==='custom'?+delay.value:0,fixedAt,enabled:enabled.checked,published});await view();return 'Version saved'
  }))
  }
  event.onchange=lang.onchange=load;load();return

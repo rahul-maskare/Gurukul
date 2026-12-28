@@ -51,9 +51,15 @@ function application(d,n,o,request){
    if(config&&!config.enabled&&!['name','fatherName','motherName','dob','mobile','childId'].includes(k))continue
    const e=map[k]=input(g,config?.label||label.replace(/^\d+\. /,''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',['name','fatherName','motherName','dob','mobile','childId'].includes(k),defaults[k]);
    e.name=key?key+'.'+k:k;if(config?.required)e.required=true;
+   if(['name','fatherName','motherName','grandfatherName'].includes(k)){
+    e.maxLength=100;e.addEventListener('input',()=>e.setCustomValidity(e.value&&(!/\p{L}/u.test(e.value)||/[<>]/.test(e.value))?'Enter a name using letters.':''))
+   }
+   if(k==='ifscCode'){e.pattern='[A-Za-z]{4}0[A-Za-z0-9]{6}';e.title='Use 4 letters, zero and 6 letters or digits'}
+   if(k==='bankAccountNo'){e.pattern='[0-9]{6,20}';e.inputMode='numeric'}
+   if(k==='percentage'){e.type='number';e.min='0';e.max='100';e.step='any'}
    if(k==='caste')e.setAttribute('list','communities');
    if(key)e.maxLength=80;
-   const size={mobile:10,whatsappNo:10,childId:9,aadhaarNo:12,apaarId:12}[k];
+   const size={familyId:8,mobile:10,whatsappNo:10,childId:9,aadhaarNo:12,apaarId:12}[k];
    if(size){e.pattern='[0-9]{'+size+'}';e.maxLength=size;e.inputMode='numeric';}
   }return map;
  }

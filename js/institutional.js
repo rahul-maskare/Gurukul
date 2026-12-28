@@ -545,22 +545,30 @@ function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const
 setInterval(tickSchoolClock,15000);
 async function mail(){const mod=await import('./email.js?v=2026.12.22');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
 function live(){
- if(!allowed('live'))throw Error('Live stream permission required');
- status('live','Opens an external website.');
- host('live').replaceChildren(btn('Open Live stream',async()=>{
-  // Reserve the browsing context while this click has user activation.
-  const tab=window.open('about:blank','_blank')
-  if(!tab)throw Error('Allow pop-ups for this site and try again.')
-  try{
-   tab.opener=null
-   tab.document.title='Live stream'
-   tab.document.body.textContent='Opening live stream…'
-   const r=await call('liveOpen')
-   if(r?.url!=='https://rahul-maskare.github.io/live/#admin')throw Error('Invalid broadcast link')
-   if(!tab.closed)tab.location.replace(r.url)
-  }catch(error){if(!tab.closed)tab.close();throw error}
- }));
+ if(!allowed('live'))throw Error('Live stream permission required')
+ const box=host('live')
+ function reset(){
+  box.replaceChildren(btn('Start live studio',start))
+  status('live','Share the viewer link only with your intended audience.')
+ }
+ async function start(){
+  const {room}=await call('liveOpen',{embedded:true})
+  if(active!=='live'||!allowed('live'))return
+  if(!/^[a-f0-9-]{36}$/.test(room))throw Error('Update the live backend and try again.')
+  const f=N('iframe')
+  f.title='Gurukul Live studio'
+  f.allow='camera; microphone; fullscreen; autoplay; clipboard-write; display-capture'
+  f.allowFullscreen=true
+  f.style.cssText='display:block;width:100%;height:76vh;height:76dvh;max-width:100%;border:0;border-radius:18px;background:#0b1323'
+  f.src=new URL('live/#host='+room,document.baseURI).href
+  box.replaceChildren(btn('Close live studio',reset,'ghost'),f)
+  requestAnimationFrame(()=>f.scrollIntoView({block:'center',behavior:'instant'}))
+ }
+ reset()
 }
+addEventListener('sectionchange',e=>{
+ if(e.detail!=='live'&&document.querySelector('#ins-live iframe')){host('live').replaceChildren();loaded.delete('live')}
+})
 function securityControls(root){
  const v=access.security;if(!v)return;
  const box=section('Security & screen privacy'),screen=field('Block Android screen capture and discourage Print Screen on web','checkbox',v.screen),
@@ -703,7 +711,13 @@ addEventListener('institutionaccess',e=>{
   document.getElementById('waCenter')?.remove()
   if(allowed('communication')){
    const link=btn('Communication Center',()=>import('./communication.js?v=28u7').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
-   link.id='waCenter';document.querySelector('#portal .home-welcome')?.append(link)
+   link.id='waCenter';link.title='Communication Center';link.setAttribute('aria-label',link.title)
+   link.textContent=''
+   const ico=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   ico.setAttribute('aria-hidden','true');ico.setAttribute('viewBox','0 0 24 24')
+   const path=document.createElementNS(ico.namespaceURI,'path')
+   path.setAttribute('d','M6 18 3 21V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5H6ZM7 9h10M7 13h6')
+   ico.append(path);link.append(ico);document.querySelector('#portal .home-welcome')?.append(link)
   }
   if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=28u7').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
  }

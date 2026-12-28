@@ -98,3 +98,23 @@ html body #portal #ins-tv .tv-metrics .leave b{color:var(--tone-indigo)!importan
  html body #portal .g-chat .g-compose button[data-bento-icon]{min-width:40px!important;width:40px!important;height:42px;padding:0!important;font-size:0!important}
  html body #portal .g-chat .g-compose button[data-bento-icon]::before{font-size:18px;margin:0}
 }
+
+@media screen{
+ html:has(dialog[open]),html:has(dialog[open]) body,body[data-modal10],html:has([aria-modal=true]:not([hidden])) body{overflow:hidden!important;overscroll-behavior:none!important}
+ html body dialog[open]{overscroll-behavior:contain;max-inline-size:100%;box-sizing:border-box}
+ html body dialog[open] :is(form,fieldset,section,label,article,div,header,footer),#portal :is(.ins-card,.ins-content,.ins-fields,fieldset,label){min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+ html body :is(dialog[open],#portal .ins-card,.ins-content) :is(input:not([type=checkbox]):not([type=radio]),select,textarea,button){box-sizing:border-box;max-inline-size:100%;min-inline-size:0}
+ html body :is(dialog[open],#portal .ins-card) button{white-space:normal;overflow-wrap:anywhere}
+ html body dialog.wa[open] :is(article,header,section,label){max-width:100%}
+ html body dialog.wa[open] header{flex-wrap:wrap;gap:8px}
+ html body dialog.wa[open] label[hidden],html body dialog.wa[open] small[hidden]{display:none!important}
+ html body dialog[open] :is(.ins-table-wrap,.table-wrap,.g-thread){overscroll-behavior:contain;overflow:auto}
+ html body #portal #waCenter{display:inline-grid!important;place-items:center!important;width:48px!important;height:48px!important;min-width:48px!important;padding:0!important;border-radius:50%!important;color:var(--tone-green)!important;background:var(--wash-green)!important}
+ html body #portal #waCenter[hidden]{display:none!important}
+ html body #portal #waCenter svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none}
+ html body dialog input:invalid:focus{outline:2px solid var(--tone-red,#b22)}
+ @media(max-width:610px){
+  html body dialog.wa[open] :is(.pair,.fields,.ins-fields),html body #portal .ins-card .ins-fields{grid-template-columns:minmax(0,1fr)!important}
+  html body dialog[open] :is(input,textarea,select){font-size:16px}
+ }
+}
