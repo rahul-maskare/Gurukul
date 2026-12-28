@@ -130,11 +130,17 @@ function dashboard(){
   if(source.id==='glassProfileOpen'&&$('me'))observe.observe($('me'),{attributes:true,attributeFilter:['src','hidden']})
  }
  switcher.className='softView'
+ switcher.setAttribute('role','group')
+ switcher.setAttribute('aria-label','Module layout')
  const view=list=>{
+  try{localStorage.setItem('gurukul.moduleView',list?'list':'grid')}catch{}
   root.classList.toggle('softList',list)
   Array.from(switcher.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(Boolean(i)===list)))
  }
- switcher.append(button('Grid view','grid',()=>view(false)),button('List view','list',()=>view(true)));view(false)
+ switcher.append(button('Grid view','grid',()=>view(false)),button('List view','list',()=>view(true)));
+ let listMode=false
+ try{listMode=localStorage.getItem('gurukul.moduleView')==='list'}catch{}
+ view(listMode)
  home.querySelector('.home-welcome')?.append(switcher)
  home.querySelectorAll('.action-symbol').forEach(el=>{const b=el.closest('button');if(b)el.replaceChildren(icon(b.dataset.tab||b.dataset.open?.slice(2)))})
  command.id='softCommand';command.className='no-print'
@@ -160,6 +166,12 @@ if(typeof document!=='undefined'){
 
 // Shared icon masks leave button text, accessible names and event targets intact.
 Object.assign(paths,{
+ spark:'M10 3Q10 12 2 12Q10 12 10 21Q10 12 18 12Q10 12 10 3ZM19 2v6M16 5h6',
+ voice:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
+ calendar:'M4 5h16v16H4zM8 2v6M16 2v6M4 11h16M8 16h3',
+ money:'M5 4h14M5 9h14M9 4a5 5 0 0 1 0 10H6l9 8',
+ chat:'M4 3h16v14H10l-6 4zM8 8h8M8 12h5',
+ photo:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h1',
  save:'M4 3h12l5 5v13H3V3zM8 3v6h8V3M7 21v-8h10v8',
  add:'M12 4v16M4 12h16',close:'M5 5l14 14M5 19 19 5',
  download:'M12 2v13M6 9l6 6 6-6M3 15v6h18v-6',print:'M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z',
@@ -171,6 +183,10 @@ Object.assign(paths,{
  night:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z',back:'M21 12H3M10 5l-7 7 7 7'
 })
 const cues=[
+ [/^stop$|^clear conversation/i,'close'],[/microphone|^mic$|listen|voice|speak|read aloud|audio/i,'voice'],[/\bai\b|assistant|intelligence|smart/i,'spark'],
+ [/photo|gallery|image|ocr|scan/i,'photo'],[/payroll|salary|payslip|fees|payment/i,'money'],
+ [/calendar|timetable|date|schedule|holiday|leave/i,'calendar'],[/conversation|chat|message|notice|announcement|reply/i,'chat'],
+ [/email|inbox/i,'mail'],[/tools|advanced|preferences|options/i,'operations'],[/next|continue|open/i,'send'],
  [/delete|remove|हटाएँ/i,'trash'],[/cancel|close|बंद/i,'close'],[/sign in|login|log out|लॉगिन/i,'key'],
  [/live stream/i,'live'],[/print|प्रिंट/i,'print'],[/upload|import|अपलोड/i,'up'],[/excel|download|export|डाउनलोड/i,'download'],
  [/save|submit|apply|publish|सहेज|जमा/i,'save'],[/add|new |create|जोड़/i,'add'],[/edit|update|change|बदल/i,'edit'],
@@ -180,12 +196,12 @@ const cues=[
  [/attendance|shift|उपस्थिति/i,'mine'],[/employee|staff|teacher|user/i,'employee'],[/exam|marks/i,'exam'],[/dashboard|analytics/i,'analytics']
 ]
 function decorate(root){
- const sel='button,h2,h3'
+ const sel='button,h2,h3,#portal summary,dialog summary'
  for(const el of root.matches(sel)?[root]:root.querySelectorAll(sel)){
-  if(el.closest('#bottomNav,#softRail,.softTools,.softView,.tv-class-grid,.liquid-segment,.action-list,#uxHomeGroups,[data-kind],.print-only,[role="tablist"]')||el.querySelector('svg,img,i,.action-symbol')||el.matches('.nav-icon,.liquid-row,.previewClose,[role=switch]'))continue
+  if(el.closest('#bottomNav,#softRail,.softTools,.softView,.tv-class-grid,#uxHomeGroups,[data-kind],.print-only')||el.querySelector('svg,img,i,.action-symbol')||el.matches('.nav-icon,.previewClose,[role=switch]'))continue
   const text=el.textContent.trim()
-  if(text.length<3||text.length>74)continue
-  const key=cues.find(([pattern])=>pattern.test(text))?.[1]||(el.tagName==='BUTTON'?null:'grid')
+  if(text.length<2||text.length>74||!/[a-zA-Z\u0900-\u097f]/.test(text))continue
+  const key=el.closest('.g-compose')&&el.getAttribute('aria-label')==='Microphone'?'voice':cues.find(([pattern])=>pattern.test(text))?.[1]||(el.closest('#portal,dialog')?'grid':el.tagName==='BUTTON'?null:'grid')
   if(key)el.dataset.bentoIcon=key
   else delete el.dataset.bentoIcon
  }
@@ -216,7 +232,7 @@ function installSoft(){
  new MutationObserver(changes=>{
   const targets=new Set()
   for(const change of changes){
-   if(change.target.matches?.('button,h2,h3'))targets.add(change.target)
+   if(change.target.matches?.('button,h2,h3,summary'))targets.add(change.target)
    for(const node of change.addedNodes)if(node.nodeType===1&&!node.closest('[data-kind]')&&!node.matches('svg,path,option,td,th,img'))targets.add(node)
   }
   for(const node of targets)if(node.isConnected)decorate(node)

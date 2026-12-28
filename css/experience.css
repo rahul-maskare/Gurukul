@@ -38,3 +38,63 @@ html body #portal #ins-tv .tv-metrics .leave b{color:var(--tone-indigo)!importan
 @media(prefers-reduced-motion:reduce){#gActivity img{content:url('../assets/logo.webp')}}
 }
 @media print{#gActivity,#gHint{display:none!important}}
+
+/* Compact tool tiles and expanded list rows use the same permission-filtered buttons. */
+@media screen and (max-width:760px){
+ html body #portal .home-welcome{flex-wrap:wrap!important}
+ html body #portal .softView{display:flex!important;flex:0 0 auto;max-width:100%;position:relative;gap:5px}
+ html body #portal .softView button{touch-action:manipulation;width:44px;height:44px}
+ html body #portal:not(.softList) :is(#uxHomeGroups,#homeMatches) .tool-category-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+ html body #portal:not(.softList) :is(#uxHomeGroups,#homeMatches) .liquid-row:not([hidden]){min-width:0!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:8px!important;text-align:center!important;padding:10px 5px!important;background:var(--wash-blue)!important;border-radius:17px!important;min-height:102px}
+ html body #portal:not(.softList) :is(#uxHomeGroups,#homeMatches) .liquid-row:nth-child(3n+2){background:var(--wash-green)!important}
+ html body #portal:not(.softList) :is(#uxHomeGroups,#homeMatches) .liquid-row:nth-child(3n){background:var(--wash-purple)!important}
+ html body #portal:not(.softList) :is(#uxHomeGroups,#homeMatches) .liquid-row :is(small,.liquid-row-arrow){display:none!important}
+ html body #portal:not(.softList) :is(#uxHomeGroups,#homeMatches) .liquid-row :is(span:not(.liquid-row-arrow),b){white-space:normal!important;overflow-wrap:anywhere;max-width:100%;text-align:center!important;font-size:.89rem!important;line-height:1.3}
+ html body #portal.softList :is(#uxHomeGroups,#homeMatches) .tool-category-list{grid-template-columns:minmax(0,1fr)!important}
+}
+@media screen{
+ #portal [data-bento-icon]:is(h2,h3,summary)::before{color:var(--tone-blue)}
+ #portal [data-bento-icon=spark]::before,.g-chat [data-bento-icon=voice]::before{color:var(--tone-purple)}
+ #portal .g-chat{border-color:var(--tone-purple)!important;background:var(--mat)!important;box-shadow:var(--rise)}
+ #portal .g-chat>.g-bar{background:var(--wash-purple)!important;border-radius:16px;padding:8px}
+ #portal .g-chat .g-answer{background:var(--wash-blue)!important;color:var(--ink3)!important;border-radius:18px 18px 18px 5px!important}
+ #portal .g-chat .g-ask{background:var(--wash-purple)!important;color:var(--ink3)!important;border-radius:18px 18px 5px 18px!important}
+ #portal .g-chat .g-compose{border-radius:18px;box-shadow:var(--sink);padding:6px;min-width:0}
+ #portal .g-chat .g-compose textarea{min-width:0}
+ html body #portal #ins-tv .tv-class{gap:.36em;box-shadow:none!important;border-radius:1em!important}
+ html body #portal #ins-tv .tv-class-head b{color:var(--key)!important;font-size:1.08em;font-variant-numeric:tabular-nums}
+ html body #portal #ins-tv .tv-rail{height:clamp(6px,1vh,15px);border-radius:99px;overflow:hidden}
+ html body #portal #ins-tv :is(.tv-metrics,.tv-class-stats)>div:is(.present,.absent,.pending,.conflict,.leave,.off) b{font-variant-numeric:tabular-nums;color:var(--number,var(--ink3))!important}
+ #ins-tv :is(.tv-metrics,.tv-class-stats) .present{--number:var(--tone-green)}
+ #ins-tv :is(.tv-metrics,.tv-class-stats) :is(.absent,.conflict){--number:var(--tone-red)}
+ #ins-tv :is(.tv-metrics,.tv-class-stats) .pending{--number:var(--tone-orange)}
+ html body #portal #ins-tv .tv-class-stats{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:3px}
+ html body #portal #ins-tv .tv-class-stats>div{background:var(--mat);justify-content:center;border-radius:.6em;min-height:0;height:100%}
+ html body #portal #ins-tv .tv-class-stats b{font-size:1.2em;line-height:1}
+ html body #portal #ins-tv .tv-class-stats small{font-size:.72em;line-height:1.08;color:var(--ink3)!important}
+ html body #portal #ins-tv .tv-metrics small{font-size:clamp(9px,1.27vh,26px)}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ @keyframes rise9{from{transform:translateY(5px);opacity:.45}to{transform:translateY(0);opacity:1}}
+ @keyframes speak9{50%{transform:scale(1.16);opacity:.72}}
+ #portal .g-chat :is(.g-answer,.g-ask),#portal .g-chat,#portal .softView button[aria-pressed=true],#portal .tv-class-stats{animation:rise9 .26s ease-out}
+ #portal .g-chat button:is(:active,:hover)::before,#portal [data-bento-icon=spark]::before{animation:speak9 .45s ease-out}
+ #portal .tv-rail{animation:rise9 .36s ease-out}
+}
+@media screen{
+ html body #portal #ins-tv .tv-class{font-size:var(--tv-fit9,1em)}
+ html body #portal #ins-tv .tight9 .tv-class{padding:3px!important;gap:2px!important}
+ html body #portal #ins-tv .tight9 .tv-rail{height:4px}
+ html body #portal #ins-tv .tight9 .tv-class-stats{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+ html body #portal #ins-tv .tight9 .tv-class-stats small{font-size:1em}
+ html body #portal #ins-tv .tight9 .tv-class-stats b{font-size:1.1em}
+ #portal .g-chat .g-thread[aria-busy=true]::after{display:block;content:"•••";width:3em;text-align:center;letter-spacing:.16em;font-weight:700;color:var(--tone-purple)}
+ #portal .g-chat .g-compose button[aria-pressed=true]{background:var(--wash-purple)!important;color:var(--tone-purple)!important}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ #portal .g-chat .g-thread[aria-busy=true]::after,#portal .g-chat .g-compose button[aria-pressed=true]::before{animation:speak9 1s ease-in-out infinite}
+}
+@media screen and (max-width:520px){
+ html body #portal .g-chat .g-compose button[data-bento-icon]{min-width:40px!important;width:40px!important;height:42px;padding:0!important;font-size:0!important}
+ html body #portal .g-chat .g-compose button[data-bento-icon]::before{font-size:18px;margin:0}
+}

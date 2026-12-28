@@ -39,7 +39,7 @@ function rail(v){
 }
 function metricList(v,compact=false){
  const list=n('div',undefined,compact?'tv-class-stats':'tv-metrics');
- for(const [label,key,cls,abbr] of metrics){const item=n('div',undefined,cls);item.setAttribute('title',label+': '+v[key]);item.append(n('b',v[key]),n('small',compact?abbr:label));list.append(item);}
+ for(const [label,key,cls,abbr] of metrics){const item=n('div',undefined,cls);item.setAttribute('title',label+': '+v[key]);item.append(n('b',v[key]),n('small',compact?({leave:'Leave/½',off:'Off',Pending:'Pending'}[key]||label):label));if(compact){item.children[1].dataset.short=abbr;item.children[1].dataset.long=item.children[1].textContent}list.append(item);}
  return list;
 }
 function card(title,total,c,flow){
@@ -59,6 +59,13 @@ function fitClasses(){
  if(!data)return;
  const layout=gridLayout(data.groups.length,grid.clientWidth||panel.clientWidth,grid.clientHeight||Math.max(1,panel.clientHeight*.48));
  grid.style.gridTemplateColumns='repeat('+layout.cols+', minmax(0, 1fr))';grid.style.gridTemplateRows='repeat('+layout.rows+', minmax(0, 1fr))';grid.style.gap=layout.gap+'px';grid.style.fontSize=layout.font+'px';grid.dataset.density=layout.density;
+ grid.style.setProperty?.('--tv-fit9',Math.max(7,Math.min(layout.font,layout.cellH/7.55,layout.cellW/12))+'px');
+ const condensed=layout.cellH<96||layout.cellW<168
+ grid.classList.toggle('tight9',condensed)
+ for(const label of grid.querySelectorAll?.('small[data-short]')||[]){
+  const value=condensed?label.dataset.short:label.dataset.long
+  if(label.textContent!==value)label.textContent=value
+ }
 }
 function renderClasses(){
  grid.replaceChildren();legend();
@@ -66,8 +73,8 @@ function renderClasses(){
  if(!data.groups.length){grid.append(n('p','No class attendance in your authorized scope','tv-empty'));return;}
  for(const g of data.groups){
   const tile=n('article',undefined,'tv-class'),header=n('div',undefined,'tv-class-head'),v=displayValues(g),name=n('h3');
-  name.textContent=g.name;name.setAttribute('title',g.name);const rate=attendanceRate(v.Present,g.people),count=n('b',g.people+' · '+(rate===null?'—':rate+'%'));count.setAttribute('title','Active students: '+g.people+' · Present: '+(rate===null?'not applicable':rate+'%'));
-  header.append(name,count);tile.append(header,rail(v),metricList(v,true));grid.append(tile);
+  name.textContent=g.name;name.setAttribute('title',g.name);const rate=attendanceRate(v.Present,g.people),count=n('b',(g.people?v.Present+'/':'')+g.people+' · '+(rate===null?'—':rate+'%'));count.setAttribute('title','Active students: '+g.people+' · Present: '+(rate===null?'not applicable':rate+'%'));
+  tile.dataset.state=v.Conflict?'conflict':v.Pending?'pending':'ready';header.append(name,count);tile.append(header,rail(v),metricList(v,true));grid.append(tile);
  }
  fitClasses();
 }

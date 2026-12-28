@@ -138,7 +138,8 @@ export async function openCenter(request,initial=''){
  const body=field(edit,'Message','area'),delay=field(edit,'Delay in minutes','number'),enabled=field(edit,'Enable automation','checkbox')
  const preview=el('p','','bubble')
  function show(){preview.textContent=body.value;dirty=true}
- function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=t?.delay||0;enabled.checked=t?.actor==='INSTALL'&&event.value==='BIRTHDAY'?true:!!t?.enabled;show();dirty=false}
+ function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=event.value==='BIRTHDAY'?0:t?.delay||0;enabled.checked=t?.actor==='INSTALL'&&event.value==='BIRTHDAY'?true:!!t?.enabled;show();dirty=false}
+ if(event.value==='BIRTHDAY'){delay.parentNode.hidden=true;edit.append(el('p','12:05 AM IST · Five minutes after midnight. No added delay.'))}
  history.onchange=restore;body.oninput=show;restore()
  enabled.disabled=!can('rules','settings')
  for(const k of vars[event.value])edit.append(btn(k,()=>{body.setRangeText('{{'+k+'}}',body.selectionStart,body.selectionEnd,'end');show()}))
