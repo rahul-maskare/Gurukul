@@ -82,7 +82,7 @@ export function cmsShortcut(link){
  const warm=()=>{
   if(!link.isConnected||navigator.connection?.saveData||document.hidden||$('softWarm'))return
   const tag=document.createElement('link')
-  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=2026.12.27r4',import.meta.url);document.head.append(tag)
+  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=2026.12.27r5',import.meta.url);document.head.append(tag)
  }
  if(window.requestIdleCallback)requestIdleCallback(warm);else setTimeout(warm,1200)
 }
@@ -96,8 +96,25 @@ function dashboard(){
  if(!home||!nav||$('softRail'))return
  const rail=document.createElement('nav'),switcher=document.createElement('div'),command=document.createElement('form')
  rail.id='softRail';rail.className='no-print';rail.ariaLabel=nav.ariaLabel||'Quick navigation'
- const toggle=button('Toggle navigation labels','menu',()=>toggle.setAttribute('aria-expanded',String(root.classList.toggle('expandedRail'))))
- toggle.setAttribute('aria-expanded','false');rail.append(toggle)
+ // Reparent the single control without cloning its listeners.
+ const toggle=$('menu'), slot=document.createComment('compact navigation')
+ toggle.before(slot)
+ const original=[...toggle.childNodes],wide=matchMedia('(min-width:940px)')
+ function layout(){
+  const desktop=wide.matches
+  if(desktop)rail.prepend(toggle)
+  else slot.after(toggle)
+  toggle.dataset.mode=desktop?'rail':'drawer'
+  toggle.classList.toggle('nav-icon',!desktop)
+  toggle.replaceChildren(...(desktop?[icon('menu')]:original))
+  toggle.title=desktop?'Toggle navigation labels':'Open navigation menu'
+  toggle.setAttribute('aria-label',toggle.title)
+  toggle.setAttribute('aria-controls',desktop?'softRail':'drawer')
+  toggle.setAttribute('aria-expanded',String(desktop?root.classList.contains('expandedRail'):$('drawer').open))
+ }
+ layout()
+ if(wide.addEventListener)wide.addEventListener('change',layout)
+ else wide.addListener(layout)
  for(const source of nav.querySelectorAll('button')){
   const text=source.title||source.ariaLabel||source.textContent.trim(),b=button(text,'grid',()=>source.click())
   const label=document.createElement('span');label.textContent=text
@@ -125,14 +142,19 @@ function dashboard(){
  q.placeholder='Search tools and records…';q.setAttribute('aria-label',q.placeholder);q.type='search';go.type='submit'
  command.append(q,go)
  command.onsubmit=e=>{
-  e.preventDefault();$('uxSearchOpen').click()
-  if(!$('m-ux-search').open)return
-  $('uxQuery').value=q.value;$('uxQuery').dispatchEvent(new Event('input'));q.value=''
+  e.preventDefault()
+  dispatchEvent(new CustomEvent('bentosearch',{detail:q.value}))
+  if($('m-ux-search').open)q.value=''
  }
  root.append(rail);home.append(command)
+ addEventListener('navigationaccess',e=>{
+  const enabled=e.detail?.home===true
+  rail.hidden=command.hidden=!enabled
+  document.body.classList.toggle('hasBentoNav',enabled)
+ })
 }
 if(typeof document!=='undefined'){
- const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('../../css/bento.css',import.meta.url)
+ const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('../../css/bento.css?v=2026.12.27r5',import.meta.url)
  document.head.append(style)
 }
 
@@ -201,3 +223,27 @@ function installSoft(){
  }).observe(document.body,{childList:true,subtree:true})
 }
 if(typeof document!=='undefined')installSoft()
+
+// Contrast is resolved against the tinted surface and worst-case glass backdrops.
+function adaptivePalette(){
+ const html=document.documentElement
+ const rgb=h=>h.match(/[a-f0-9]{2}/gi).map(x=>parseInt(x,16))
+ const mix=(a,b,t)=>a.map((x,i)=>Math.round(x*(1-t)+b[i]*t))
+ const lum=c=>c.reduce((s,v,i)=>s+[.2126,.7152,.0722][i]*(v<=10?v/3294.6:((v/255+.055)/1.055)**2.4),.05)
+ const ratio=(a,b)=>Math.max(lum(a)/lum(b),lum(b)/lum(a))
+ function update(){
+  const dark=html.dataset.appearance==='dark',base=rgb(dark?'252931':'eceef1'),end=rgb(dark?'ffffff':'000000')
+  for(const [key,hex] of Object.entries({blue:'1167ca',green:'13834e',red:'ce3146',orange:'d95a1b',purple:'8548df',teal:'00837c',indigo:'5255c9',pink:'c22c7c',amber:'bf7500',cyan:'0084ad'})){
+   const raw=rgb(hex),wash=mix(base,raw,dark?.19:.09)
+   const surfaces=[base,wash,mix(base,end,.12),mix(wash,end,.06)]
+   let ink=raw
+   for(let step=1;step<=20&&surfaces.some(c=>ratio(c,ink)<4.6);step++)ink=mix(raw,end,step/20)
+   html.style.setProperty('--tone-'+key,'rgb('+ink+')')
+   html.style.setProperty('--wash-'+key,'rgb('+wash+')')
+  }
+ }
+ update()
+ new MutationObserver(update).observe(html,{attributes:true,attributeFilter:['data-appearance']})
+ document.addEventListener('visibilitychange',()=>html.classList.toggle('motionPaused',document.hidden))
+}
+if(typeof document!=='undefined'&&document.getElementById('portal'))adaptivePalette()

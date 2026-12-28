@@ -1,7 +1,7 @@
-import {cmsShortcut} from './bento/UI.js'
+import {cmsShortcut} from './bento/UI.js?v=2026.12.27r5'
 import {allowedTabs,TAB_LABELS} from './navigation.js?v=2026.12.22';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=2026.12.22';
-import {api} from './api.js?v=2026.12.22';
+import {api} from './api.js?v=2026.12.27r5';
 import {platformCall} from './web.js?v=2026.12.22';
 import {schoolDate} from './intelligence.js?v=2026.12.22';
 import {matchesText} from './organization.js?v=2026.12.22';
@@ -705,7 +705,7 @@ addEventListener('institutionaccess',e=>{
    const link=btn('Communication Center',()=>import('./communication.js?v=2026.12.22').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
    link.id='waCenter';document.querySelector('#portal .home-welcome')?.append(link)
   }
-  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=2026.12.27r4').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
+  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=2026.12.27r5').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
  }
  const report=$('insReportLinks');report.replaceChildren();
  if(can('cards','print')&&uid&&uid!=='DEVELOPER'&&typeof location!=='undefined'){

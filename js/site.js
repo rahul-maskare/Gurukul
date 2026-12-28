@@ -1,4 +1,4 @@
-import {publicTools} from './bento/UI.js'
+import {publicTools} from './bento/UI.js?v=2026.12.27r5'
 // One entry point. The staff document is part of this build, never supplied by CMS.
 const portal=document.getElementById('staffPortal')
 const site=document.getElementById('publicSite')
@@ -11,13 +11,6 @@ const icon=document.getElementById('schoolIcon')
 const pngSrc=s=>typeof s==='string'&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(s)?s:''
 const opening=document.getElementById('home325')
 document.documentElement.lang=lang
-// Show the same public sections while live data is negotiated. Exclude all actions and notices.
-Promise.all([import('./home.js?v=2026.12.22'),import('./opening322.js')]).then(([{render},{default:doc}])=>{
- if(loaded||!opening.isConnected)return
- const m=render({doc,feed:[],choices:[],writable:false,session:''},lang).querySelector('main')
- m.querySelectorAll('form,button,iframe,script,[data-command],a[href^="#"]').forEach(x=>x.remove())
- for(const el of [...m.children]){el.removeAttribute('data-kind');el.dataset.static322='';opening.querySelector('footer')?.before(el)}
-}).catch(()=>{})
 if(lang==='hi')for(const el of opening.querySelectorAll('[data-hi325]'))el.textContent=el.dataset.hi325
 opening.querySelector('[data-command=toggleLanguage]').onclick=()=>{
  location.search='?lang='+(lang==='en'?'hi':'en')
@@ -104,7 +97,7 @@ async function start(){
   ])
   if(!data){
    try{localStorage.removeItem(identityKey)}catch{}
-   opening.querySelector('#hero').hidden=true;opening.querySelectorAll('[data-static322]').forEach(x=>x.remove());loaded=true
+   opening.querySelector('#hero').hidden=true;opening.querySelectorAll('[data-static322]').forEach(x=>x.remove());loaded=false
    msg.textContent=lang==='hi'?'विद्यालय की वेबसाइट प्रकाशित नहीं है।':'The school website is not published.'
    retry.hidden=false
    return
@@ -156,8 +149,47 @@ async function start(){
   }
   while(portal.open)await new Promise(resolve=>portal.addEventListener('close',resolve,{once:true}))
   document.documentElement.lang=lang
-  document.title=model.title
-  for(const el of model.head.querySelectorAll('style,meta[name=description],meta[property],link[rel=icon],script[type="application/ld+json"]'))document.head.append(el)
+  if(lang==='hi'&&model.title)document.title=model.title
+  const nav=opening.querySelector('.schoolNav').cloneNode(true)
+  nav.querySelector('[data-id=headerSchoolName]').textContent=name
+  const prior=main.querySelector('[data-kind=navigation]')
+  // Keep school-configured section links available in the compact menu.
+  const drawer=nav.querySelector('details nav')
+  const seen=new Set()
+  for(const el of prior?.querySelectorAll('a[href]')||[]){
+   const href=el.getAttribute('href')
+   if(seen.has(href)||href==='#staff'||!el.textContent.trim()||!safe(href,true))continue
+   seen.add(href)
+   const link=document.createElement('a');link.href=href;link.textContent=el.textContent.trim()
+   drawer.append(link)
+  }
+  const seal=prior?.querySelector('[data-id=headerLogoBox] img')
+  if(seal)nav.querySelector('img').replaceWith(seal)
+  nav.querySelector('select').value=opening.querySelector('select.schoolMode').value
+  if(prior){nav.id=prior.id;nav.dataset.kind='navigation';prior.replaceWith(nav)}
+  else main.prepend(nav)
+  const banner=main.querySelector('[data-kind=hero]')
+  if(banner){
+   banner.classList.add('schoolHero')
+   const cols=banner.querySelector(':scope > div.max-w-7xl')
+   if(cols){
+    const explore=document.createElement('a')
+    explore.href='about/';explore.className='schoolExplore';explore.textContent=lang==='hi'?'विद्यालय का परिचय →':'Explore our school →'
+    cols.firstElementChild.lastElementChild.append(explore)
+    const art=document.createElement('div');art.className='schoolArt'
+    const photo=banner.querySelector(':scope > img')
+    if(photo){photo.className='';photo.alt=name;photo.fetchPriority='high';art.append(photo)}
+    const identity=cols.lastElementChild
+    cols.append(art)
+    if(identity!==cols.firstElementChild){identity.className='schoolIdentity';banner.after(identity)}
+   }
+  }
+  const bottom=opening.querySelector('.schoolFoot').cloneNode(true)
+  if(main.querySelector('[data-kind=contact]'))bottom.querySelector('div p:last-of-type').remove()
+  bottom.querySelector('strong').textContent=name
+  bottom.querySelector('.schoolYear').textContent=new Date().getFullYear()
+  main.append(bottom)
+  for(const el of model.head.querySelectorAll('style'))document.head.append(el)
   document.body.className=model.body.className
   const fallback=site.firstElementChild
   const focusLogin=site.contains(document.activeElement)&&document.activeElement.closest('[data-command=openLoginModal]')

@@ -10,7 +10,7 @@ export function openManager(){
  // Start the authorized read in parallel with the editor bundle.
  frame.__initialEdit=import('./connection.js').then(m=>m.request('edit',{},true))
  frame.__initialEdit.catch(()=>{})
- frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=2026.12.28"></head><body><div id="editor"><div class="loading-panel" role="status">Loading…</div></div><script type="module" src="js/bento/UI.js"></script><script type="module" src="js/editor.js?v=2026.12.27r4"></script></body></html>'
+ frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="'+base+'"><link rel="stylesheet" href="css/editor.css?v=2026.12.28"></head><body><div id="editor"><div class="loading-panel" role="status">Loading…</div></div><script type="module" src="js/bento/UI.js?v=2026.12.27r5"></script><script type="module" src="js/editor.js?v=2026.12.27r5"></script></body></html>'
  dialog.oncancel=e=>{if(!confirm('Close the editor? Unsaved changes will be lost.'))e.preventDefault()}
  const fit=()=>{
   const v=window.visualViewport

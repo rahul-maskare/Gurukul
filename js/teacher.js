@@ -1,6 +1,6 @@
 import {matchesText} from './organization.js?v=2026.12.22';
 import {receipt} from './feedback.js?v=2026.12.22';
-import { api,withBusy } from './api.js?v=2026.12.22';
+import { api,withBusy } from './api.js?v=2026.12.27r5';
 import {platformCall} from './web.js?v=2026.12.22';
 import {canRemote,attendanceBody} from './attendance-access.js?v=2026.12.22';
 const $ = id => document.getElementById(id);

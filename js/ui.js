@@ -1,8 +1,8 @@
-import {toolIcon} from './bento/UI.js'
+import {toolIcon} from './bento/UI.js?v=2026.12.27r5'
 import {scopedSearchRecords} from './liquid-ui.js?v=2026.12.22';
 import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=2026.12.22';
 import { logout } from './web.js?v=2026.12.22';
-import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=2026.12.22';
+import { isBusy, refreshSnapshot, syncState, currentSnapshot } from './api.js?v=2026.12.27r5';
 import { createNavigation,TAB_LABELS } from './navigation.js?v=2026.12.22';
 const $ = id => document.getElementById(id);
 const all = q => [...document.querySelectorAll(q)];
@@ -24,9 +24,14 @@ all('dialog:not(#ask):not(#drawer)').forEach(d => {
 });
 all('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).showModal());
 function closeDrawer(){if(drawer.open)drawer.close();}
-$('menu').onclick=()=>{if(drawer.open){closeDrawer();return;}$('drawerSearch').value='';$('drawerCategory').value='';filterTools();drawer.showModal();$('menu').setAttribute('aria-expanded','true');};
+const menuControl=$('menu')
+menuControl.onclick=()=>{
+ if(menuControl.dataset.mode!=='rail')return menuControl.openDrawer()
+ menuControl.setAttribute('aria-expanded',String($('portal').classList.toggle('expandedRail')))
+}
+menuControl.openDrawer=()=>{if(drawer.open){closeDrawer();return;}$('drawerSearch').value='';$('drawerCategory').value='';filterTools();drawer.showModal();if(menuControl.dataset.mode!=='rail')$('menu').setAttribute('aria-expanded','true');};
 $('drawerClose').onclick=closeDrawer;
-drawer.addEventListener('close',()=> $('menu').setAttribute('aria-expanded','false'));
+drawer.addEventListener('close',()=> menuControl.dataset.mode!=='rail'&&$('menu').setAttribute('aria-expanded','false'));
 drawer.addEventListener('click',e=>{
  if(e.target!==drawer)return;
  const r=drawer.getBoundingClientRect();
@@ -43,7 +48,8 @@ function renderTab(){
  all('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==name);
  uiText($('pageTitle'),TAB_LABELS[name]||'Home');
  dispatchEvent(new CustomEvent('sectionchange',{detail:name}));
- $('backPage').hidden=name==='home';
+ if($('backPage'))$('backPage').hidden=name==='home'||currentAccess.home!==true;
+
 }
 function go(name){
  closeDrawer();
@@ -74,11 +80,11 @@ function finderButton(c){
  button.onclick=()=>{if(isBusy()||!available(c.tile))return;closeDrawer();if($('m-ux-search').open)$('m-ux-search').close();collapseFab();c.tile.click();};return button;
 }
 // Compact only the Home shortcuts. Search and Modules retain all authorized destinations.
-let compactHome=true,homeKey=''
+let compactHome=false,homeKey=''
 addEventListener('institutionaccess',e=>{
  homeKey='gurukul.compact.'+(e.detail?.userId||'')
- try{compactHome=localStorage.getItem(homeKey)!=='no'}catch{}
- if($('uxHomeGroups'))showGroups($('uxHomeGroups'),catalog)
+ try{compactHome=localStorage.getItem(homeKey)==='yes'}catch{}
+ queueMicrotask(rebuildTools)
 })
 function showGroups(host,results){
  const home=host.id==='uxHomeGroups'
@@ -90,6 +96,14 @@ function showGroups(host,results){
   const tools=results.filter(x=>x.group===group);if(!tools.length)continue;
   const section=document.createElement('section'),title=document.createElement('h3'),items=document.createElement('div');
   section.className='liquid-group';title.className='tool-category-title';uiText(title,group);items.className='tool-category-list';items.append(...tools.map(finderButton));section.append(title,items);host.append(section);
+  section.dataset.tone=[[/attendance/i,'green'],[/student/i,'blue'],[/academic|exam/i,'indigo'],[/staff|employee/i,'teal'],[/analyt|intel/i,'purple'],[/communi/i,'pink'],[/setting/i,'orange'],[/live/i,'cyan']].find(([re])=>re.test(group))?.[1]||'blue'
+  if(host.id==='drawerTools'){
+   const control=document.createElement('button')
+   control.type='button';control.className='groupTrigger';control.textContent=title.textContent
+   control.setAttribute('aria-expanded','true')
+   control.onclick=()=>control.setAttribute('aria-expanded',String(!(items.hidden=!items.hidden)))
+   title.replaceChildren(control)
+  }
  }
  if(toggle){
   const more=document.createElement('button');more.type='button';more.className='ghost'
@@ -154,6 +168,15 @@ const searchKind=document.createElement('select')
 let searchTimer;
 $('uxQuery').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(renderSearch,100);});
 $('uxClear').onclick=()=>{$('uxQuery').value='';renderSearch();$('uxQuery').focus();};
+addEventListener('bentosearch',event=>{
+ if(isBusy()||!currentAccess.home)return
+ const query=$('uxQuery'),modal=$('m-ux-search')
+ clearTimeout(searchTimer);searchKind.value=''
+ query.value=String(event.detail||'')
+ renderSearch()
+ if(!modal.open)modal.showModal()
+ query.focus()
+})
 $('uxSearchOpen').onclick=()=>{if(isBusy()||currentAccess.home!==true)return;$('uxQuery').value='';renderSearch();$('m-ux-search').showModal();$('uxQuery').focus();};
 $('m-ux-search').addEventListener('close',()=>{clearTimeout(searchTimer);searchKind.value='';$('uxQuery').value='';$('uxSearchResults').replaceChildren();});
 $('m-ux-search').addEventListener('keydown',e=>{
@@ -243,13 +266,31 @@ document.addEventListener('focusout',()=>setTimeout(editing,0));
 
 let timer;
 const toast = $('msg');
+toast.setAttribute('aria-live','polite');
+toast.setAttribute('aria-atomic','true');
+function hideNotification(){
+ if(toast.matches?.('[popover]')&&typeof toast.hidePopover==='function'){
+  try{toast.hidePopover()}catch{}
+ }
+ toast.classList.remove('notification-fallback')
+}
 new MutationObserver(() => {
   clearTimeout(timer);
-  if(typeof toast.hidePopover==='function'&&toast.matches(':popover-open'))toast.hidePopover();
-  const text = toast.textContent;
-  if (!text) return;
-  if(typeof toast.showPopover==='function'){toast.showPopover();if(!text.endsWith('…'))timer=setTimeout(()=>toast.hidePopover(),6000);}else{toast.classList.add('notification-fallback');timer=setTimeout(()=>toast.classList.remove('notification-fallback'),6000);}
-}).observe(toast, { childList: true });
+  hideNotification()
+  const text=toast.textContent.trim()
+  toast.dataset.tone=/error|failed|cannot|could not|invalid|denied|offline|unable|wrong/i.test(text)?'red':/saved|success|completed|updated|sent|recorded/i.test(text)?'green':/pending|wait|retry/i.test(text)?'amber':'blue'
+  if(!text)return
+  try{
+   if(typeof toast.showPopover!=='function')throw Error()
+   toast.popover='manual'
+   toast.showPopover()
+  }catch{
+   toast.removeAttribute('popover')
+   toast.classList.add('notification-fallback')
+  }
+  timer=setTimeout(hideNotification,6500)
+}).observe(toast,{childList:true,characterData:true,subtree:true});
+toast.addEventListener('click',hideNotification)
 
 window.gurukulBack=()=>{
  if(isBusy())return true;
@@ -344,3 +385,5 @@ addEventListener('beforeunload',e=>{
    else if(n.childElementCount)n.querySelectorAll('button').forEach(label27)
   }
  }).observe(document.body,{childList:true,subtree:true})
+
+document.documentElement.dataset.controlsReady='true'

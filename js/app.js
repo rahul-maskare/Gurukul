@@ -1,3 +1,5 @@
+import './ui.js?v=2026.12.27r5'
+import './glass.js?v=2026.12.27r5'
 import {applyBrand,getBrand,logoFor} from './branding.js?v=2026.12.22';
 import {createReportView,reportPhoto} from './report-view.js?v=2026.12.22';
 import {recordChoices,matchesText} from './organization.js?v=2026.12.22';
@@ -24,7 +26,7 @@ for(const form of [document.getElementById('user'),document.querySelector('#mana
 }
 import { createSessionRestorer } from './startup.js?v=2026.12.22';
 import { allowedTabs,nextAction,sameSchoolDay } from './navigation.js?v=2026.12.22';
-import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=2026.12.22';
+import { api, seedSnapshot, withBusy, refreshSnapshot, currentSnapshot, syncState } from './api.js?v=2026.12.27r5';
 import { platformCall, consumeInitial, hasSession, logout, rememberedId, publicBrand, warmLogin } from './web.js?v=2026.12.22';
 import { parseDelimited, readWorkbook } from './spreadsheet.js?v=2026.12.22';
 import { hasUnsavedRoll,setRollActor } from './teacher.js?v=2026.12.22';
@@ -73,9 +75,9 @@ $('passwordToggle').onclick=()=>{
  $('passwordToggle').textContent=show?'Hide':'Show';$('passwordToggle').setAttribute('aria-pressed',String(show));$('passwordToggle').setAttribute('aria-label',show?'Hide password':'Show password');
 };
 $('login').onsubmit=async e=>{
- e.preventDefault();if(loginInFlight)return;loginInFlight=true;clearTimeout(brandTimer);$('loginError').hidden=true;
+ e.preventDefault();if(loginInFlight)return;loginInFlight=true;const submit=$('login').querySelector('[type=submit]');submit.disabled=true;submit.setAttribute('aria-busy','true');clearTimeout(brandTimer);$('loginError').hidden=true;
  try{const u=await api('login',{...form($('login')),sessionOnly:true,rememberDevice:$('rememberDevice').checked});$('login').elements.password.value='';await enter(u);}
- catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}finally{loginInFlight=false;}
+ catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}finally{submit.disabled=false;submit.removeAttribute('aria-busy');loginInFlight=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
 import {mount26} from './group26.js';

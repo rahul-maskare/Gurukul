@@ -1,4 +1,4 @@
-import {api} from './api.js?v=2026.12.22';
+import {api} from './api.js?v=2026.12.27r5';
 import {logout} from './web.js?v=2026.12.22';
 const $=id=>document.getElementById(id),tr=globalThis.GurukulI18n;
 const text=(el,v)=>tr?tr.text(el,v):(el.textContent=v,el);
@@ -71,6 +71,7 @@ function renderClasses(){
  }
  fitClasses();
 }
+let lastSummary;
 function render(){
  if(data.branding)dispatchEvent(new CustomEvent('schoolbranding',{detail:data.branding}));
  const c=data.counts,b=data.breakdown,total=c.students+c.teachers+c.employees,f=data.staffFlow;
@@ -101,7 +102,9 @@ async function refresh(){
  const current=epoch;busy=true;$('tvRefresh').disabled=true;state(data?'Refreshing…':'Loading…');
  try{const d=await api('institution',{op:'tvSummary'},{fresh:true,silent:true});if(!active||current!==epoch)return;if(!valid(d))throw Error('Invalid display response');
   if(d.date!==day()){clearData();state('Waiting for confirmed current-day attendance','warning');return;}
-  text($('tvAccessTitle'),'TV Analytical Dashboard');panel.setAttribute('aria-label','TV Analytical Dashboard');data=d;verifiedAt=Date.now();render();state('Live · Refreshes every minute','live');
+  text($('tvAccessTitle'),'TV Analytical Dashboard');panel.setAttribute('aria-label','TV Analytical Dashboard');const signature=value=>JSON.stringify({...value,time:undefined});
+  const nextSummary=signature(d),changed=!data||lastSummary!==nextSummary;lastSummary=nextSummary;data=d;verifiedAt=Date.now();
+  if(changed)render();else $('tvVerified').textContent='Last verified: '+d.date+' · '+d.time+' IST';state('Live · Refreshes every minute','live');
  }catch(e){if(!active||current!==epoch)return;
   // Access errors clear the previous counts immediately. Network errors retain
   // only recently confirmed same-day aggregate data, visibly marked stale.

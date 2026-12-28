@@ -1,5 +1,5 @@
 import {examGroups,matchesText} from './organization.js?v=2026.12.22';
-import {api,withBusy} from './api.js?v=2026.12.22';
+import {api,withBusy} from './api.js?v=2026.12.27r5';
 import {platformCall} from './web.js?v=2026.12.22';
 import {parseDelimited,readWorkbook} from './spreadsheet.js?v=2026.12.22';
 import {options,range,TT_TYPES,EXAM_TYPES,COMPONENT_NAMES,ASSESSMENT_NAMES,GRADE_NAMES,REMARKS,REASONS,ACTION_GROUPS,ACTION_LABELS,allowedActions,scopedSections,markOptions,validateAnnual,validateBands,createMetaLoader} from './academic-controls.js?v=2026.12.22';

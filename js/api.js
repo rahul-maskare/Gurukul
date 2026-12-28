@@ -18,7 +18,7 @@ export function busy(){
   overlay=document.createElement('div');overlay.id='requestLoading';overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
   overlay.style.cssText='pointer-events:none;touch-action:auto';
   const panel=document.createElement('div');panel.className='loading-panel';
-  const label=t=>{if(globalThis.GurukulI18n)GurukulI18n.text(panel,t);else panel.textContent=t;};
+  const label=t=>overlay?.setAttribute('aria-label',t);
   label('Loading…');overlay.append(panel);const current=overlay;setTimeout(()=>{if(overlay===current)placeLoader()},180);
   // Reparent if a workflow closes or opens a dialog while awaiting its result.
   if(typeof MutationObserver==='function'){observer=new MutationObserver(placeLoader);observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});}
@@ -61,12 +61,12 @@ async function lightRead(fn){
  if(++readCount===1){
   readTimer=setTimeout(()=>{
    if(!readCount||document.getElementById('quickRead26'))return;
-   const n=document.createElement('div');n.id='quickRead26';n.className='no-print';n.setAttribute('role','status');n.textContent='Loading…';
-   n.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483645;pointer-events:none;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:2rem;padding:8px 16px';
+   const n=document.createElement('div');n.id='quickRead26';n.className='no-print';n.setAttribute('role','status');n.setAttribute('aria-label','Loading…');
+   n.style.cssText='z-index:2147483645;pointer-events:none';
    document.body.append(n)
    if(n.showPopover){try{n.popover='manual';n.showPopover()}catch{n.removeAttribute('popover')}}
    else ([...document.querySelectorAll('dialog[open]')].pop()||document.body).append(n)
-  },500)
+  },180)
  }
  try{return await fn()}finally{if(!--readCount){clearTimeout(readTimer);document.getElementById('quickRead26')?.remove()}}
 }
@@ -195,7 +195,7 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=comm?work():options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['mailSend','guide'].includes(body.op))?work():share&&action!=='bootstrap'?lightRead(work):withBusy(work);
+  const callPromise=comm?(options.silent?work():lightRead(work)):options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['mailSend','guide'].includes(body.op))?work():share&&action!=='bootstrap'?lightRead(work):withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;

@@ -1,4 +1,4 @@
-import {requestHealth,isBusy} from './api.js?v=2026.12.22';
+import {requestHealth,isBusy} from './api.js?v=2026.12.27r5';
 import {installNavigationGesture} from './navigation-gesture.js?v=2026.12.22';
 const $=id=>document.getElementById(id);
 let access={},section='home',role='';
@@ -24,7 +24,7 @@ for(const [id] of dialogDestinations){
  modal.addEventListener('close',navState);
  new MutationObserver(navState).observe(modal,{attributes:true,attributeFilter:['open']});
 }
-$('glassModulesOpen').onclick=()=>{if(access.home===true)$('menu').click();};
+$('glassModulesOpen').onclick=()=>{if(access.home===true)$('menu').openDrawer ? $('menu').openDrawer() : $('menu').click();};
 $('glassProfileOpen').onclick=()=>{
  if(access.home!==true)return;
  $('glassProfileName').textContent=$('drawerName').textContent;
