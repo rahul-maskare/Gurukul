@@ -102,3 +102,8 @@ body.watching:not(.admin) #hud{display:none}
  .tabs button,.row button{padding:.5rem .22rem;min-width:0;overflow-wrap:anywhere}
  .slot{padding:.5rem}
 }
+
+@media screen{
+ html,body,*,*::before,*::after{scrollbar-width:none!important;-ms-overflow-style:none!important}
+ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+}

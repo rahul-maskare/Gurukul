@@ -19,9 +19,9 @@ export function busy(){
   overlay.style.cssText='pointer-events:none;touch-action:auto';
   const panel=document.createElement('div');panel.className='loading-panel';
   const label=t=>overlay?.setAttribute('aria-label',t);
-  label('Loading…');overlay.append(panel);const current=overlay;setTimeout(()=>{if(overlay===current)placeLoader()},180);
+  label('Loading…');overlay.append(panel);const current=overlay;setTimeout(()=>{if(overlay===current)placeLoader()},420);
   // Reparent if a workflow closes or opens a dialog while awaiting its result.
-  if(typeof MutationObserver==='function'){observer=new MutationObserver(placeLoader);observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});}
+  if(typeof MutationObserver==='function'){observer=new MutationObserver(()=>{if(overlay?.isConnected)placeLoader()});observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});}
   slowTimer=setTimeout(()=>{if(pending)label('Still working… Please wait');},8000);
  }catch(_){/* An optional indicator cannot trap the operation or skip cleanup. */}
 }
@@ -56,6 +56,12 @@ async function request(action,body={},silent=false){
 // All data is in memory, scoped to the current validated session. Never persist snapshots.
 let snapshot=null, stamp=0, generation=0, refreshPromise=null, writeDepth=0, foreground=0, refreshRequested=false,examGeneration=0,institutionGeneration=0;
 const ttl=60000;
+// Only cache admission choices and school branding. Never cache documents or submissions.
+let options11,refreshTimer11,context11=0
+globalThis.addEventListener?.('institutionaccess',()=>{context11++;options11=undefined})
+function eligible11(){
+ return canSync()&&online()&&!writeDepth&&!document.hidden&&Date.now()>=retryAfter
+}
 let readCount=0,readTimer;
 async function lightRead(fn){
  if(++readCount===1){
@@ -66,7 +72,7 @@ async function lightRead(fn){
    document.body.append(n)
    if(n.showPopover){try{n.popover='manual';n.showPopover()}catch{n.removeAttribute('popover')}}
    else ([...document.querySelectorAll('dialog[open]')].pop()||document.body).append(n)
-  },180)
+  },420)
  }
  try{return await fn()}finally{if(!--readCount){clearTimeout(readTimer);document.getElementById('quickRead26')?.remove()}}
 }
@@ -92,10 +98,11 @@ function validateSnapshot(value){
 export function seedSnapshot(value){
  if(!value)return;
  validateSnapshot(value);
+ clearTimeout(refreshTimer11);refreshTimer11=setTimeout(scheduledRefresh,ttl-4900);
  snapshot=value;stamp=lastSuccess=Date.now();cacheDate=dateKey();failures=0;retryAfter=0;publishSync('ready');
 }
 export function currentSnapshot(){return snapshot;}
-export function clearSnapshot(){generation++;snapshot=null;stamp=0;}
+export function clearSnapshot(){clearTimeout(refreshTimer11);options11=undefined;generation++;snapshot=null;stamp=0;}
 function expire(e){if(message(e).startsWith('Session expired')){clearSnapshot();logout();}throw e;}
 function failedSync(e){
  failures++;retryAfter=Date.now()+Math.min(120000,5000*2**Math.min(failures-1,5))+Math.floor(Math.random()*1500);
@@ -151,6 +158,9 @@ function refreshAfterWrite(){
  refreshSnapshot().catch(()=>{});
 }
 export async function api(action,body={},options={}){
+ const scope11=context11
+ const choices=action==='institution'&&body.op==='staffOptions'&&Object.keys(body).length===1
+ if(choices&&!options.fresh&&options11&&eligible11()&&options11.day===dateKey()&&options11.until>Date.now())return structuredClone(options11.value)
  const reuse=!options.fresh&&reusableReads.has(action);
  if(reuse){
   let value=cached(action,body);
@@ -171,6 +181,7 @@ export async function api(action,body={},options={}){
  if(mutation){writeDepth++;clearSnapshot();publishSync('updating');}
  if(action==='exam'&&!examRead)examGeneration++;
  if(action==='institution'&&!institutionRead)institutionGeneration++;
+ if(!read||options.fresh&&choices)options11=undefined;
  // Fresh directory/status/roster reads still bypass saved data, but identical
  // concurrent reads share one authorized request within the same generation.
  const share=action==='bootstrap'||reads.has(action)||action==='report'||institutionRead||(action==='exam'&&examShare.has(body.op));
@@ -199,6 +210,7 @@ export async function api(action,body={},options={}){
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;
+  if(choices&&scope11===context11&&eligible11()&&isCurrent()&&result?.choices?.length)options11={value:structuredClone(result),day:dateKey(),until:Date.now()+45000};
   if(directAttendance&&result?.attendance){
     generation++;
     if(snapshot){snapshot={...snapshot,attendance:result.attendance,syncRevision:''};}
@@ -212,9 +224,19 @@ export async function api(action,body={},options={}){
  }
 }
 function scheduledRefresh(){
- if(canSync()&&online()&&!document.hidden&&!globalThis.GurukulMotion?.isScrolling()&&!pending&&!foreground&&!writeDepth&&Date.now()>=retryAfter&&(state==='stale'||!snapshot||Date.now()-stamp>=ttl||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
+ if(canSync()&&online()&&!document.hidden&&!globalThis.GurukulMotion?.isScrolling()&&!pending&&!foreground&&!writeDepth&&Date.now()>=retryAfter&&(state==='stale'||!snapshot||Date.now()-stamp>=ttl-6000||cacheDate!==dateKey()))refreshSnapshot().catch(()=>{});
 }
 setInterval(scheduledRefresh,20000+Math.floor(Math.random()*3000));
 document.addEventListener('visibilitychange',scheduledRefresh);
 globalThis.addEventListener?.('online',()=>{retryAfter=0;scheduledRefresh();});
 globalThis.addEventListener?.('offline',()=>{if(canSync())publishSync('stale','No internet connection. Sync will resume when online.');});
+
+let lastIntent11=0
+function prepare11(event){
+ if(!event.target?.closest?.('#admissionTile,[data-liquid-id="admissionTile"],#uxFabToggle')||!eligible11()||foreground||pending||Date.now()-lastIntent11<8000)return
+ const tile=document.getElementById('admissionTile')
+ if(!tile||tile.hidden||!snapshot?.permissions?.institution?.modules?.admission_call)return
+ lastIntent11=Date.now()
+ api('institution',{op:'staffOptions'},{silent:true}).catch(()=>{})
+}
+for(const type of ['pointerover','focusin','touchstart'])document.addEventListener(type,prepare11,{passive:true})

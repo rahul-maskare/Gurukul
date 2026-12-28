@@ -118,3 +118,47 @@ html body #portal #ins-tv .tv-metrics .leave b{color:var(--tone-indigo)!importan
   html body dialog[open] :is(input,textarea,select){font-size:16px}
  }
 }
+
+@media screen{
+ /* R11. The artwork behind the left half is not the background of the login copy. */
+ html[data-appearance=light] body #landing:not([hidden]) :is(h1,h1 *,p:not(#loginError),.staffHelp a,.loginPrefs summary,.loginPrefs label,.loginPrefs summary *,#loginBrand){
+  color:#243d49!important;-webkit-text-fill-color:currentColor!important;opacity:1!important;text-shadow:none!important
+ }
+ html[data-appearance=light] body #landing:not([hidden]) :is(h1,.staffHelp a){color:#064848!important}
+ html[data-appearance] body #portal .home-welcome #waCenter:not([hidden]){
+  display:flex!important;justify-content:center!important;align-items:center!important;gap:0!important;
+  flex:0 0 48px!important;box-sizing:border-box!important;line-height:0!important;position:relative!important
+ }
+ html body #portal #waCenter::before,html body #portal #waCenter::after,
+ html body #uxFab #uxFabActions button::before,html body #uxFab #uxFabActions button::after{display:none!important;content:none!important}
+ html[data-appearance] body #portal #waCenter svg{position:static!important;flex:none!important;margin:0!important;padding:0!important;transform:none!important}
+ html body #uxFab:not([hidden]){max-width:calc(100vw - 32px - env(safe-area-inset-right) - env(safe-area-inset-left))}
+ html[data-appearance] body #uxFab #uxFabActions:not([hidden]){
+  width:min(330px,calc(100vw - 32px - env(safe-area-inset-right) - env(safe-area-inset-left)))!important;
+  max-height:calc(100vh - 190px);max-height:min(420px,calc(100dvh - 190px - env(safe-area-inset-bottom) - env(safe-area-inset-top)));
+  display:block!important;overflow:auto;box-sizing:border-box;padding:6px;background:var(--mat,var(--ui-surface))!important;
+  box-shadow:0 12px 36px #07182b33,inset 0 0 0 1px var(--ui-divider);border-radius:22px
+ }
+ html[data-appearance] body #uxFab #uxFabActions button.liquid-row{
+  display:grid!important;grid-template-columns:36px minmax(0,1fr) 16px!important;gap:10px!important;
+  align-items:center!important;justify-items:stretch!important;width:100%!important;min-width:0!important;
+  padding:9px 10px!important;min-height:54px!important;height:auto!important;box-sizing:border-box!important;
+  color:var(--ink3,var(--ui-text))!important;background:transparent!important;box-shadow:none!important;
+  text-align:start!important;border:0!important;border-radius:15px!important;white-space:normal!important
+ }
+ html[data-appearance] body #uxFab #uxFabActions button.liquid-row:is(:hover,:focus-visible,:active){background:var(--wash-blue,var(--accent-soft))!important}
+ html body #uxFab #uxFabActions .liquid-row svg{
+  display:block!important;box-sizing:border-box!important;width:36px!important;height:36px!important;
+  margin:0!important;padding:7px!important;border-radius:12px;background:var(--wash-blue,var(--accent-soft))!important;
+  color:var(--tone-blue,var(--ui-text))!important;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round
+ }
+ html body #uxFab #uxFabActions .liquid-row :is(b,span){min-width:0;line-height:1.3;overflow-wrap:anywhere;white-space:normal}
+ html body #uxFab #uxFabActions .liquid-row b{font-size:15px!important}
+ html body #uxFab #uxFabActions .liquid-row small{display:none!important}
+ html body #uxFab #uxFabActions .liquid-row-arrow{margin:auto!important}
+}
+
+@media screen{
+ html,body,*,*::before,*::after{scrollbar-width:none!important;-ms-overflow-style:none!important}
+ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+}

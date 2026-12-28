@@ -20,7 +20,7 @@
  }
  window.gActivity=()=>{
   const key={};tasks.add(key)
-  if(tasks.size===1)timer=setTimeout(place,120)
+  if(tasks.size===1)timer=setTimeout(place,420)
   const end=()=>{
    clearTimeout(timeout)
    if(!tasks.delete(key)||tasks.size)return
@@ -54,8 +54,9 @@
    for(const e of pending){
     pending.delete(e)
     if(++count>160){pending.add(e);break}
-    if(!e.isConnected||e.closest(ignored)||!e.getClientRects().length||e.closest('.schoolArt'))continue
+    if(!e.isConnected||e.closest(ignored)||e.closest('.schoolArt'))continue
     if(!e.matches('select,input,textarea')&&![...e.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim()))continue
+    if(!e.getClientRects().length)continue
     const style=getComputedStyle(e),fg=rgb(style.color)
     if(!fg||fg.length<3||style.backgroundImage.includes('url('))continue
     const bg=surface(e),L=lum(bg)
@@ -70,7 +71,7 @@
   function scan(node){
    if(node?.nodeType!==1||node.closest(ignored))return
    if(node.matches(pick))pending.add(node)
-   node.querySelectorAll(pick).forEach(e=>pending.add(e))
+   if(node.childElementCount)node.querySelectorAll(pick).forEach(e=>pending.add(e))
    if(!frame&&pending.size)frame=requestAnimationFrame(flush)
   }
   const observer=new MutationObserver(entries=>{

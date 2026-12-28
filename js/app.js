@@ -508,7 +508,7 @@ $('admissionTile').addEventListener('click',async e=>{
  e.preventDefault();e.stopImmediatePropagation();
  const b=$('admissionTile');if(b.disabled)return;b.disabled=true;
  try{
-  const [ui,o]=await Promise.all([import('./admission-form.js?v=2026.12.22'),api('institution',{op:'staffOptions'},{fresh:true})]);
+  const [ui,o]=await Promise.all([import('./admission-form.js?v=2026.12.22'),api('institution',{op:'staffOptions'})]);
   if(!o.choices.length)throw Error('No eligible class. Check the class assignment.');
   const d=ui.sheet('Student Admission Form');
   ui.application(d,{id:'staff'},o,async(_,data)=>{
@@ -728,3 +728,17 @@ for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',()
 for(const f of document.querySelectorAll('form'))f.addEventListener('input',()=>clearReceipt(f));
 
 addEventListener('admissionapproved',()=>refreshSnapshot().catch(()=>say('Refresh the student directory.')));
+
+const warmed11=new Set()
+addEventListener('institutionaccess',({detail})=>{
+ const modules=detail.permissions?.modules
+ if(!modules||detail.permissions.displayOnly||navigator.connection?.saveData)return
+ const files=[modules.communication&&'communication.js?v=28u7',modules.admission&&'admission-form.js?v=2026.12.22',modules.terminal&&'studio.js?v=28u7']
+ for(const file of files.filter(Boolean)){
+  if(warmed11.has(file))continue
+  warmed11.add(file)
+  const link=document.createElement('link')
+  link.rel='modulepreload';link.fetchPriority='low';link.href=new URL('js/'+file,document.baseURI).href
+  document.head.append(link)
+ }
+})

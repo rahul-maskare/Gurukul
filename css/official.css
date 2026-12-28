@@ -76,3 +76,8 @@ html body #publicSite #sectionsContainer header.schoolNav details:not([open]) na
 html body #publicSite :is(#home325,#sectionsContainer) header.schoolNav>nav{display:none!important}
 html body #publicSite :is(#home325,#sectionsContainer) header.schoolNav details{position:static!important}
 }
+
+@media screen{
+ html,body,*,*::before,*::after{scrollbar-width:none!important;-ms-overflow-style:none!important}
+ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+}

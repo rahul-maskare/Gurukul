@@ -191,16 +191,26 @@ $('uxActivityOpen').onclick=()=>{if(isBusy()||currentAccess.home!==true)return;a
 $('uxActivityRefresh').onclick=()=>{if(!$('syncButton').disabled)$('syncButton').click();};
 $('uxActivityAction').onclick=()=>{if(isBusy()||$('smartCard').hidden||$('smartAction').hidden)return;$('m-ux-activity').close();if(currentSection!=='home')$('bottomNav').querySelector('[data-tab=home]').click();if(currentSection==='home')$('smartAction').click();};
 function collapseFab(){$('uxFabActions').hidden=true;$('uxFabToggle').setAttribute('aria-expanded','false');}
-let aiAccess=false
+let lastQuick=[];let aiAccess=false
 addEventListener('institutionaccess',e=>{aiAccess=e.detail.permissions?.modules?.terminal===true;queueMicrotask(renderFab)})
 function renderFab(){
- const host=$('uxFabActions');collapseFab();host.replaceChildren();
+ const host=$('uxFabActions');
  const ids=['admissionTile','studentManageTile','promotionTile','studentBulkTile'];
  const tools=currentSection==='home'?catalog.filter(c=>ids.includes(c.tile.id)&&available(c.tile)):currentSection==='office'?catalog.filter(c=>c.tile.closest('#admin')&&available(c.tile)):[];
  const ai=aiAccess&&currentAccess.studio===true&&['home','office'].includes(currentSection)
+ const visible=currentAccess.home===true&&(ai||tools.length>=2)
+ const signature=JSON.stringify([currentSection,visible,ai,tools.map(c=>[c.tile.id,c.title,c.detail])])
+ if(host.dataset.layout===signature&&tools.every((c,i)=>lastQuick[i]===c.tile))return
+ host.dataset.layout=signature
+ lastQuick=tools.map(c=>c.tile)
+ if(!visible)collapseFab()
+ host.replaceChildren()
  $('uxFab').hidden=(!ai&&tools.length<2)||currentAccess.home!==true
  if(ai&&!$('uxFab').hidden){
-  const chat=document.createElement('button');chat.type='button';chat.className='liquid-row';chat.textContent='Gurukul AI'
+  const chat=document.createElement('button');chat.type='button';chat.className='liquid-row';chat.title='Gurukul AI';chat.setAttribute('aria-label',chat.title)
+  const icon=groupIcon('Analytics'),copy=document.createElement('span'),name=document.createElement('b'),arrow=document.createElement('span')
+  icon.firstChild.setAttribute('d','M10 3l2.7 6.3L19 12l-6.3 2.7L10 21l-2.7-6.3L1 12l6.3-2.7zM19 2v6m-3-3h6')
+  name.textContent=chat.title;copy.append(name);arrow.className='liquid-row-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';chat.append(icon,copy,arrow)
   chat.onclick=()=>{if(aiAccess&&currentAccess.studio&&!isBusy()){collapseFab();go('studio')}}
   host.append(chat)
  }
@@ -209,7 +219,7 @@ function renderFab(){
 $('uxFabToggle').onclick=()=>{if(isBusy())return;const open=$('uxFabActions').hidden;$('uxFabActions').hidden=!open;$('uxFabToggle').setAttribute('aria-expanded',String(open));};
 document.addEventListener('click',e=>{if(!$('uxFab').contains(e.target))collapseFab();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('uxFabActions').hidden){collapseFab();$('uxFabToggle').focus();}});
-addEventListener('sectionchange',e=>{currentSection=e.detail;renderFab();});
+addEventListener('sectionchange',e=>{if(currentSection!==e.detail)collapseFab();currentSection=e.detail;renderFab();});
 addEventListener('syncstate',()=>{if($('m-ux-activity').open)queueMicrotask(activity);});
 addEventListener('snapshotrefresh',()=>{if($('m-ux-search').open)renderSearch();if($('m-ux-activity').open)queueMicrotask(activity);});
 addEventListener('navigationaccess',e=>{
