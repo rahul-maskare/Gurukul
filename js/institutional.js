@@ -1,4 +1,4 @@
-import {cmsShortcut} from './bento/UI.js?v=2026.12.27r5'
+import {cmsShortcut} from './bento/UI.js?v=28u7'
 import {allowedTabs,TAB_LABELS} from './navigation.js?v=2026.12.22';
 import {getBrand,applyBrand,logoFor,logoFromFile,safeLogo} from './branding.js?v=2026.12.22';
 import {api} from './api.js?v=2026.12.27r5';
@@ -11,7 +11,7 @@ const monthNow=()=>schoolDate().slice(0,7),money=x=>x==null?'Not available':new 
 let access={},role='',uid='',active='home',loaded=new Set(),opening=new Set(),recognitionLoaded=false,accessEpoch=0,recognitionTimer=null,recognitionLoader=null,syncReady=false;
 const allowed=k=>access.modules?.[k]===true,can=(k,a)=>allowed(k)&&(access.capabilities?.[k]||[]).includes(a),admin=()=>role==='ADMIN',call=(op,body={})=>api('institution',{op,...body},{fresh:true,silent:['pendingCount','guide','findRecords','grantGet','grantBatchPlan','releasePlan'].includes(op)});
 const panel=k=>$('ins-'+k),host=k=>panel(k).querySelector('.ins-content'),status=(k,t,error=false)=>{const e=panel(k).querySelector('.ins-status');e.textContent=t;e.classList.toggle('error',error);};
-const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{b.disabled=false;}};return b;};
+const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const done=globalThis.gActivity?.();try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{done?.();b.disabled=false;}};return b;};
 function field(name,type='text',value='',options=[]){
  const l=N('label',name),e=N(type==='select'?'select':type==='textarea'?'textarea':'input');
  if(type==='select'){e.replaceChildren(...options.map(o=>Array.isArray(o)?new Option(o[1],o[0]):uiOption(o,o)));if(['Ranking basis','Compare by','Status','Role'].includes(name)&&options.length>=2&&options.length<=6)e.dataset.liquidSegment='';}
@@ -311,7 +311,7 @@ async function operations(){
 }
 
 async function studioTools(){
- const {studio319}=await import('./studio.js?v=2026.12.22');
+ const {studio319}=await import('./studio.js?v=28u7');
  return studio319({N,field,fields,btn,section,table,call,can,allowed,status,host,modal,printDoc,schoolDate,money,access,refresh:developer,uid,platformCall});
 }
 async function studio(){
@@ -678,11 +678,11 @@ function slipPicker(){
  call('mySlips').then(months=>{
   if(!months.length){body.append(N('p','No finalized payslips yet.'));return;}
   const m=field('Salary month','select',months[0],months),result=N('div');body.append(m.l,result);let seq=0;
-  async function load(){const ticket=++seq,month=m.v();result.replaceChildren(N('p','Loading…'));
+  async function load(){const ticket=++seq,month=m.v(),endLoad=globalThis.gActivity?.();result.replaceChildren();
    try{const d=await call('mySlip',{month});if(ticket!==seq||!allowed('payslip'))return;
     result.replaceChildren(table(['Salary details','Value'],salaryRows(d)));
     if(can('payslip','print'))result.append(btn('Print payslip',async()=>{try{const slip=await call('mySlip',{month,print:true});await printDoc('Salary slip',slip.school,salaryRows(slip));}catch(e){result.append(N('p',e.message));}}));
-   }catch(e){if(seq===ticket)result.textContent=e.message;}
+   }catch(e){if(seq===ticket)result.textContent=e.message;}finally{endLoad?.()}
   }m.e.onchange=load;load();
  }).catch(e=>body.textContent=e.message);
 }
@@ -695,17 +695,17 @@ async function badge319(evt){
 }
 addEventListener('snapshotrefresh',badge319);addEventListener('applicationreceived',()=>{badge319();if(active==='desk')desk().catch(e=>status('desk',e.message,true));});
 const routes={studio,desk,live,analytics,developer,permissions,employee,mail,operations};
-async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;status(tab,'Loading…');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
+async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;const done=globalThis.gActivity?.();status(tab,'');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{done?.();opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
  const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;if(previousUid!==uid||!can('admission_call','finalize')){badgeRequest++;if($('pending319'))$('pending319').hidden=true;}if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
  if(typeof location!=='undefined'&&document.body.hasAttribute('data-staff321')){
   document.getElementById('websiteManager320')?.remove();
   document.getElementById('waCenter')?.remove()
   if(allowed('communication')){
-   const link=btn('Communication Center',()=>import('./communication.js?v=2026.12.22').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
+   const link=btn('Communication Center',()=>import('./communication.js?v=28u7').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
    link.id='waCenter';document.querySelector('#portal .home-welcome')?.append(link)
   }
-  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=2026.12.27r5').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
+  if(admin()&&allowed('cms')){const link=btn('Public Website Manager (CMS)',()=>import('./manager.js?v=28u7').then(m=>m.openManager()),'tile action-row');link.id='websiteManager320';cmsShortcut(link);document.querySelector('#portal .home-welcome')?.append(link);}
  }
  const report=$('insReportLinks');report.replaceChildren();
  if(can('cards','print')&&uid&&uid!=='DEVELOPER'&&typeof location!=='undefined'){
@@ -729,7 +729,7 @@ addEventListener('institutionaccess',e=>{
   if(can('reports','print'))report.append(btn('Get on WhatsApp · Monthly report',()=>send322('ATTENDANCE',$('reportUser').value||uid,'Monthly attendance report'),'ghost'))
   if(can('cards','print')&&uid!=='DEVELOPER')report.append(btn('Get my ID on WhatsApp',()=>send322('ID_CARD',uid,'School ID card'),'ghost'))
  }
- if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=2026.12.22').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
+ if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=28u7').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));

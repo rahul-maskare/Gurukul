@@ -15,7 +15,7 @@ export function mount26(api,platformCall){
  const call=x=>api('institution',{op:'collective26',...x},{fresh:true,silent:true})
  function button(parent,label,fn){
   const b=node('button',label);b.type='button';parent.append(b)
-  b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn()}catch(e){msg.textContent=e.message}finally{b.disabled=false}}
+  b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const done=globalThis.gActivity?.();try{await fn()}catch(e){msg.textContent=e.message}finally{done?.();b.disabled=false}}
   return b
  }
  const invalidate=()=>{generation++;out.replaceChildren();msg.textContent=''}
@@ -26,7 +26,7 @@ export function mount26(api,platformCall){
  addEventListener('navigationaccess',e=>{if(!e.detail.reports){frame.open=false;invalidate();valid=false;main.replaceChildren()}})
  frame.ontoggle=async()=>{
   if(!frame.open||valid||loading)return
-  loading=true;const nonce=++generation;msg.textContent='Loading…'
+  loading=true;const endLoad=globalThis.gActivity?.();const nonce=++generation;msg.textContent=''
   try{
    const d=await call({mode:'options'})
    if(nonce!==generation)return
@@ -64,7 +64,7 @@ export function mount26(api,platformCall){
     if(t==='monthly'){start=a+'-01';end=new Date(Date.UTC(+a.slice(0,4),+a.slice(5),0)).toISOString().slice(0,10)}
     if(t==='yearly'){start=a+'-01-01';end=a+'-12-31'}
     const query={kind:kind.value,classes:boxes.filter(x=>x.checked).map(x=>x.value),lang:current(),from:start,to:end>d.today?d.today:end,filter:filter.value}
-    msg.textContent='Loading…'
+    msg.textContent=''
     const r=await call({...query,mode:'view'})
     if(generation!==v)return
     msg.textContent=r.data.length?r.data.length+' · '+r.title:'No matching records'
@@ -116,6 +116,6 @@ export function mount26(api,platformCall){
      const a=node('a');a.download='attendance-'+x.from+'-'+x.to+'.csv';a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
     })
    })
-  }catch(e){msg.textContent=e.message}finally{loading=false}
+  }catch(e){msg.textContent=e.message}finally{endLoad?.();loading=false}
  }
 }

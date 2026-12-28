@@ -1,4 +1,4 @@
-import './ui.js?v=2026.12.27r5'
+import './ui.js?v=28u7'
 import './glass.js?v=2026.12.27r5'
 import {applyBrand,getBrand,logoFor} from './branding.js?v=2026.12.22';
 import {createReportView,reportPhoto} from './report-view.js?v=2026.12.22';
@@ -80,7 +80,7 @@ $('login').onsubmit=async e=>{
  catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}finally{submit.disabled=false;submit.removeAttribute('aria-busy');loginInFlight=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
-import {mount26} from './group26.js';
+import {mount26} from './group26.js?v=28u7';
 mount26(api,platformCall);
 let recommendation=null;
 let reportUsers = [], reportClasses = [];

@@ -99,7 +99,7 @@ function clock(){
 async function refresh(){
  if(!active||busy||document.hidden||!access)return;
  if(access.modules?.tv_display!==true){clearData();text($('tvAccessTitle'),'Access unavailable');panel.setAttribute('aria-label','Access unavailable');state('Contact administrator to restore authorized access','warning');return;}
- const current=epoch;busy=true;$('tvRefresh').disabled=true;state(data?'Refreshing…':'Loading…');
+ const endLoad=data?null:globalThis.gActivity?.();const current=epoch;busy=true;$('tvRefresh').disabled=true;state(data?'Refreshing…':'');
  try{const d=await api('institution',{op:'tvSummary'},{fresh:true,silent:true});if(!active||current!==epoch)return;if(!valid(d))throw Error('Invalid display response');
   if(d.date!==day()){clearData();state('Waiting for confirmed current-day attendance','warning');return;}
   text($('tvAccessTitle'),'TV Analytical Dashboard');panel.setAttribute('aria-label','TV Analytical Dashboard');const signature=value=>JSON.stringify({...value,time:undefined});
@@ -112,7 +112,7 @@ async function refresh(){
   if(denied||!data||Date.now()-verifiedAt>120000||data.date!==day())clearData();
   if(denied){text($('tvAccessTitle'),'Access unavailable');panel.setAttribute('aria-label','Access unavailable');}
   state(denied?'Access unavailable — contact administrator':data?'Connection interrupted · Last verified data':'Unable to refresh · Retrying automatically','warning');
- }finally{busy=false;$('tvRefresh').disabled=false;if(active&&current!==epoch)queueMicrotask(refresh);}
+ }finally{endLoad?.();busy=false;$('tvRefresh').disabled=false;if(active&&current!==epoch)queueMicrotask(refresh);}
 }
 async function holdScreen(){
  if(!active||document.hidden)return;

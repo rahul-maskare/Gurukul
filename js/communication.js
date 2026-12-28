@@ -26,10 +26,10 @@ export async function openCenter(request,initial=''){
  dlg.addEventListener('close',()=>clearInterval(live),{once:true})
  async function run(fn){
  if(busy)return
- busy=true;status.textContent='Working…';main.inert=menu.disabled=true
+ const done=globalThis.gActivity?.();busy=true;status.textContent='';main.inert=menu.disabled=true
  try{const result=await fn();status.textContent=typeof result==='string'?result:''}
  catch(e){status.textContent=e.message||'Request interrupted. Check history before retrying.'}
- finally{busy=false;main.inert=menu.disabled=false}
+ finally{done?.();busy=false;main.inert=menu.disabled=false}
  }
  const btn=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=()=>run(fn);return b}
  const field=(host,label,type='text',value='',options=[])=>{
@@ -138,7 +138,7 @@ export async function openCenter(request,initial=''){
  const body=field(edit,'Message','area'),delay=field(edit,'Delay in minutes','number'),enabled=field(edit,'Enable automation','checkbox')
  const preview=el('p','','bubble')
  function show(){preview.textContent=body.value;dirty=true}
- function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=t?.delay||0;enabled.checked=!!t?.enabled;show();dirty=false}
+ function restore(){const t=list.find(x=>x.id===history.value);body.value=t?.body||'';delay.value=t?.delay||0;enabled.checked=t?.actor==='INSTALL'&&event.value==='BIRTHDAY'?true:!!t?.enabled;show();dirty=false}
  history.onchange=restore;body.oninput=show;restore()
  enabled.disabled=!can('rules','settings')
  for(const k of vars[event.value])edit.append(btn(k,()=>{body.setRangeText('{{'+k+'}}',body.selectionStart,body.selectionEnd,'end');show()}))
@@ -155,13 +155,13 @@ export async function openCenter(request,initial=''){
  async function verify(b,x,user){
  const birth=user&&x.staff?field(b,'Staff birthday (optional)','date'):null
  const proof=field(b,'Verification & consent evidence reference')
- for(const yes of [true,false])if(yes||!user)b.append(btn(yes?'Confirm verified opt-in':'Withdraw consent',async()=>{
+ for(const yes of [true,false])if(yes?!x.eligible&&!x.stopped:!user&&x.eligible)b.append(btn(yes?'Confirm verified opt-in':'Withdraw consent',async()=>{
  if(!confirm('Confirm '+(yes?'verified consent':'withdrawal')+' for '+x.phone+'?'))return
  await api('verify',{birthday:birth?.value,id:x.id,user:user?x.id:'',phone:x.phone,proof:proof.value,yes});await view();return 'Contact updated'
  }))
  }
- if(can(part,'settings'))main.append(btn('Link a registered school contact',async()=>{main.replaceChildren();await search(main,'directory',(rows,x)=>verify(box(rows,[x.name,x.cls,x.phone].join(' · ')),x,true))}))
- return search(main,'contacts',(rows,x)=>{const b=box(rows,x.name+' · '+x.phone);b.append(el('p',[x.ref||x.id,x.cls,x.eligible?'Verified & consented':'On hold'].join(' · ')));if(can(part,'settings'))verify(b,x,false)})
+ if(can(part,'settings'))main.append(btn('Manage unlinked contacts',async()=>{main.replaceChildren();await search(main,'directory',(rows,x)=>verify(box(rows,[x.name,x.cls,x.phone].join(' · ')),x,true))}))
+ return search(main,'contacts',(rows,x)=>{const b=box(rows,x.name+' · '+x.phone);b.append(el('p',[x.ref||x.id,x.cls,x.stopped?'Stopped by recipient':x.eligible?'Connected':x.serviceOnly?'Service alerts only':'On hold'].join(' · ')));if(can(part,'settings')&&!x.stopped)verify(b,x,false)})
  }
  if(['send','bulk','announcements','schedule','docs'].includes(part)&&can(part,'create')&&(part!=='schedule'||can('send','create'))){
  const b=box(main,'Send to WhatsApp'),bulk=['bulk','announcements'].includes(part)||part==='docs'&&can('bulk','create'),selected=new Set()

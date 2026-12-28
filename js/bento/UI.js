@@ -82,7 +82,7 @@ export function cmsShortcut(link){
  const warm=()=>{
   if(!link.isConnected||navigator.connection?.saveData||document.hidden||$('softWarm'))return
   const tag=document.createElement('link')
-  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=2026.12.27r5',import.meta.url);document.head.append(tag)
+  tag.id='softWarm';tag.rel='modulepreload';tag.href=new URL('../editor.js?v=28u7',import.meta.url);document.head.append(tag)
  }
  if(window.requestIdleCallback)requestIdleCallback(warm);else setTimeout(warm,1200)
 }
@@ -107,10 +107,10 @@ function dashboard(){
   toggle.dataset.mode=desktop?'rail':'drawer'
   toggle.classList.toggle('nav-icon',!desktop)
   toggle.replaceChildren(...(desktop?[icon('menu')]:original))
-  toggle.title=desktop?'Toggle navigation labels':'Open navigation menu'
+  toggle.title='Open navigation menu'
   toggle.setAttribute('aria-label',toggle.title)
-  toggle.setAttribute('aria-controls',desktop?'softRail':'drawer')
-  toggle.setAttribute('aria-expanded',String(desktop?root.classList.contains('expandedRail'):$('drawer').open))
+  toggle.setAttribute('aria-controls','drawer')
+  toggle.setAttribute('aria-expanded',String($('drawer').open))
  }
  layout()
  if(wide.addEventListener)wide.addEventListener('change',layout)

@@ -1,4 +1,5 @@
-import {publicTools} from './bento/UI.js?v=2026.12.27r5'
+import {applySchoolLayout} from './school-layout.js?v=7'
+import {publicTools} from './bento/UI.js?v=28u7'
 // One entry point. The staff document is part of this build, never supplied by CMS.
 const portal=document.getElementById('staffPortal')
 const site=document.getElementById('publicSite')
@@ -37,6 +38,7 @@ function closeLogin(){
  portal.querySelector('iframe')?.remove()
  document.documentElement.style.overflow=''
  if(history.state?.staffShell||location.hash.startsWith('#staff'))history.replaceState(null,'',location.pathname+location.search)
+ if(portal.dataset.published==='yes'){location.reload();return}
  lastFocus?.focus()
  if(!loaded)start()
 }
@@ -87,6 +89,7 @@ async function start(){
  if(loading||loaded)return
  attempts++
  loading=true
+ const done=globalThis.gActivity?.()
  retry.hidden=true
  const msg=document.getElementById('message')
  msg.textContent=''
@@ -147,48 +150,11 @@ async function start(){
    candidate.onload=()=>candidate.naturalWidth>3&&logos.forEach(img=>{img.src=logo})
    candidate.src=logo
   }
+  done?.()
   while(portal.open)await new Promise(resolve=>portal.addEventListener('close',resolve,{once:true}))
   document.documentElement.lang=lang
   if(lang==='hi'&&model.title)document.title=model.title
-  const nav=opening.querySelector('.schoolNav').cloneNode(true)
-  nav.querySelector('[data-id=headerSchoolName]').textContent=name
-  const prior=main.querySelector('[data-kind=navigation]')
-  // Keep school-configured section links available in the compact menu.
-  const drawer=nav.querySelector('details nav')
-  const seen=new Set()
-  for(const el of prior?.querySelectorAll('a[href]')||[]){
-   const href=el.getAttribute('href')
-   if(seen.has(href)||href==='#staff'||!el.textContent.trim()||!safe(href,true))continue
-   seen.add(href)
-   const link=document.createElement('a');link.href=href;link.textContent=el.textContent.trim()
-   drawer.append(link)
-  }
-  const seal=prior?.querySelector('[data-id=headerLogoBox] img')
-  if(seal)nav.querySelector('img').replaceWith(seal)
-  nav.querySelector('select').value=opening.querySelector('select.schoolMode').value
-  if(prior){nav.id=prior.id;nav.dataset.kind='navigation';prior.replaceWith(nav)}
-  else main.prepend(nav)
-  const banner=main.querySelector('[data-kind=hero]')
-  if(banner){
-   banner.classList.add('schoolHero')
-   const cols=banner.querySelector(':scope > div.max-w-7xl')
-   if(cols){
-    const explore=document.createElement('a')
-    explore.href='about/';explore.className='schoolExplore';explore.textContent=lang==='hi'?'विद्यालय का परिचय →':'Explore our school →'
-    cols.firstElementChild.lastElementChild.append(explore)
-    const art=document.createElement('div');art.className='schoolArt'
-    const photo=banner.querySelector(':scope > img')
-    if(photo){photo.className='';photo.alt=name;photo.fetchPriority='high';art.append(photo)}
-    const identity=cols.lastElementChild
-    cols.append(art)
-    if(identity!==cols.firstElementChild){identity.className='schoolIdentity';banner.after(identity)}
-   }
-  }
-  const bottom=opening.querySelector('.schoolFoot').cloneNode(true)
-  if(main.querySelector('[data-kind=contact]'))bottom.querySelector('div p:last-of-type').remove()
-  bottom.querySelector('strong').textContent=name
-  bottom.querySelector('.schoolYear').textContent=new Date().getFullYear()
-  main.append(bottom)
+  applySchoolLayout(main,opening,name,lang,safe)
   for(const el of model.head.querySelectorAll('style'))document.head.append(el)
   document.body.className=model.body.className
   const fallback=site.firstElementChild
@@ -213,7 +179,7 @@ async function start(){
   msg.textContent=lang==='hi'?'सहेजी गई जानकारी दिखाई गई है। नई सूचनाएँ अभी उपलब्ध नहीं हैं।':'Showing saved school information. Live notices and forms are unavailable.'
   if(attempts<2)setTimeout(()=>{if(!portal.open&&!loaded&&attempts===1)start()},3500)
   retry.hidden=false
- }finally{loading=false}
+ }finally{done?.();loading=false}
 }
 retry.onclick=start
 if(/^#staff(?:\/[a-z]+)?$/.test(location.hash))openLogin()

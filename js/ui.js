@@ -1,4 +1,4 @@
-import {toolIcon} from './bento/UI.js?v=2026.12.27r5'
+import {toolIcon} from './bento/UI.js?v=28u7'
 import {scopedSearchRecords} from './liquid-ui.js?v=2026.12.22';
 import {TOOL_GROUPS,matchesText,toolGroup} from './organization.js?v=2026.12.22';
 import { logout } from './web.js?v=2026.12.22';
@@ -25,13 +25,10 @@ all('dialog:not(#ask):not(#drawer)').forEach(d => {
 all('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).showModal());
 function closeDrawer(){if(drawer.open)drawer.close();}
 const menuControl=$('menu')
-menuControl.onclick=()=>{
- if(menuControl.dataset.mode!=='rail')return menuControl.openDrawer()
- menuControl.setAttribute('aria-expanded',String($('portal').classList.toggle('expandedRail')))
-}
-menuControl.openDrawer=()=>{if(drawer.open){closeDrawer();return;}$('drawerSearch').value='';$('drawerCategory').value='';filterTools();drawer.showModal();if(menuControl.dataset.mode!=='rail')$('menu').setAttribute('aria-expanded','true');};
+menuControl.onclick=()=>menuControl.openDrawer()
+menuControl.openDrawer=()=>{if(drawer.open){closeDrawer();return;}$('drawerSearch').value='';$('drawerCategory').value='';filterTools();drawer.showModal();$('menu').setAttribute('aria-expanded','true');};
 $('drawerClose').onclick=closeDrawer;
-drawer.addEventListener('close',()=> menuControl.dataset.mode!=='rail'&&$('menu').setAttribute('aria-expanded','false'));
+drawer.addEventListener('close',()=> $('menu').setAttribute('aria-expanded','false'));
 drawer.addEventListener('click',e=>{
  if(e.target!==drawer)return;
  const r=drawer.getBoundingClientRect();
@@ -74,7 +71,7 @@ function groupIcon(group){
 function finderButton(c){
  const button=Object.assign(document.createElement('button'),{type:'button',className:'liquid-row'});if(c.tile.id)button.dataset.liquidId=c.tile.id;if(c.tile.dataset.tab)button.dataset.liquidTab=c.tile.dataset.tab;
  const copy=document.createElement('span'),title=document.createElement('b'),detail=document.createElement('small'),arrow=document.createElement('span');
- uiText(title,c.title);copy.append(title);if(c.detail){uiText(detail,c.detail);copy.append(detail);}
+ button.setAttribute('aria-label',c.title);button.title=c.title;uiText(title,c.title);copy.append(title);if(c.detail){uiText(detail,c.detail);copy.append(detail);}
  arrow.textContent='›';arrow.className='liquid-row-arrow';arrow.setAttribute('aria-hidden','true');
  button.append(toolIcon(c.tile,groupIcon(c.group)),copy,arrow);if(c.tile.dataset.tab===currentSection)button.setAttribute('aria-current','page');
  button.onclick=()=>{if(isBusy()||!available(c.tile))return;closeDrawer();if($('m-ux-search').open)$('m-ux-search').close();collapseFab();c.tile.click();};return button;

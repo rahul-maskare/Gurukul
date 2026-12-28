@@ -5,7 +5,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
  function error(e){status('studio',e.message||'Please refresh and retry.',true);}
  function attach(root,fn){
   let seq=0;
-  return async(...args)=>{const id=++seq;root.replaceChildren(N('p','Loading…'));const target=N('div');try{await fn(target,...args);if(id===seq)root.replaceChildren(target);}catch(e){if(id===seq)root.replaceChildren(N('p',e.message));}};
+  return async(...args)=>{const id=++seq,stopLoad=globalThis.gActivity?.();root.replaceChildren();const target=N('div');try{await fn(target,...args);if(id===seq)root.replaceChildren(target);}catch(e){if(id===seq)root.replaceChildren(N('p',e.message));}finally{stopLoad?.()}};
  }
  async function controls(root,list){
   const d=await call('policyInfo'),p=d.policy,c=section('School release boundary');
@@ -246,7 +246,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
     const words=spoken.join('. ')
     results(out,words,d.hi);say(words,d.hi)
    }catch(e){if(seq===ticket){live=false;out.textContent=e.message||'Search unavailable.';hint.textContent='';if(!input.value)input.value=v}}
-   finally{if(seq===ticket){busy=false;state();scroll()}}
+   finally{finish7?.();if(seq===ticket){busy=false;state();scroll()}}
   }
   async function guide(imageMode){
    const prompt=text.v().trim(),file=scan.e.files?.[0]
@@ -255,7 +255,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
    if(!confirm(imageMode?'Send this image to the external AI for transcription?':'Send this question and recent general chat to the external AI?'))return
    stop();tools.open=false;busy=true;state()
    const seq=++ticket,body={mode:imageMode?'ocr':'chat',confirm:true,lang:lang.v()}
-   bubble(imageMode?'Read image':prompt,true);hint.textContent='Working…'
+   bubble(imageMode?'Read image':prompt,true);const finish7=globalThis.gActivity?.();hint.textContent=''
    if(!imageMode)input.value=''
    try{
     if(imageMode){
@@ -280,7 +280,7 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
      if(!ai())reply.append(btn('Review for school search',()=>{input.value=result.text.slice(0,140);input.focus()},'ghost'))
     }else{thread.splice(0,thread.length,prompt,result.text);say(result.text,lang.v()==='hi')}
    }catch(e){if(seq===ticket){hint.textContent=e.message||'AI unavailable.';if(!imageMode&&!input.value)input.value=prompt}}
-   finally{if(seq===ticket){busy=false;state();scroll()}}
+   finally{finish7?.();if(seq===ticket){busy=false;state();scroll()}}
   }
   modePicker.e.onchange=reset
   modePicker.e.setAttribute('aria-label','Conversation type')

@@ -29,10 +29,10 @@ function result(d,n,o){
 async function show(n){
  const d=sheet(n.title);d.append(node('p',n.message));
  if(n.kind==='notices')return;
- const msg=node('p','Loading…');d.append(msg);
+ const finish=globalThis.gActivity?.(),msg=node('p','');d.append(msg);
  try{const o=await request('options',{id:n.id});msg.remove();if(!o.choices.length){d.append(node('p','No available choices.'));return;}
   if(n.kind==='public_results')result(d,n,o);else application(d,n,o,request);
- }catch(e){msg.textContent=e.message;}
+ }catch(e){msg.textContent=e.message;}finally{finish?.()}
 }
 let refreshing=false;const seen=new Set();
 async function refresh(){
