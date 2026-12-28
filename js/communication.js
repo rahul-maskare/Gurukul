@@ -152,22 +152,22 @@ export async function openCenter(request,initial=''){
  event.onchange=lang.onchange=load;load();return
  }
  if(part==='contacts'){
- async function verify(b,x,user){
- const birth=user&&x.staff?field(b,'Staff birthday (optional)','date'):null
- const proof=field(b,'Verification & consent evidence reference')
- for(const yes of [true,false])if(yes?!x.eligible&&!x.stopped:!user&&x.eligible)b.append(btn(yes?'Confirm verified opt-in':'Withdraw consent',async()=>{
- if(!confirm('Confirm '+(yes?'verified consent':'withdrawal')+' for '+x.phone+'?'))return
- await api('verify',{birthday:birth?.value,id:x.id,user:user?x.id:'',phone:x.phone,proof:proof.value,yes});await view();return 'Contact updated'
+ main.append(el('p','Generated documents use the registered school number automatically. Change incorrect numbers in the school profile.'))
+ return search(main,'contacts',(rows,x)=>{
+ const b=box(rows,x.name+' · '+x.phone)
+ const status=x.stopped?'Stopped by recipient':x.fileStatus|| (x.eligible?'Connected':x.fileStatus===''?'Automatic documents':'On hold')
+ b.append(el('p',[x.ref||x.id,x.cls,status].filter(Boolean).join(' · ')))
+ if(can(part,'settings')&&!x.stopped&&!x.virtual&&(x.eligible||x.fileStatus===''))b.append(btn('Pause delivery',async()=>{
+ if(!confirm('Pause delivery for this contact?'))return
+ await api('verify',{id:x.id,phone:x.phone,proof:'Paused in Communication Center',yes:false});await view();return 'Delivery paused'
  }))
- }
- if(can(part,'settings'))main.append(btn('Manage unlinked contacts',async()=>{main.replaceChildren();await search(main,'directory',(rows,x)=>verify(box(rows,[x.name,x.cls,x.phone].join(' · ')),x,true))}))
- return search(main,'contacts',(rows,x)=>{const b=box(rows,x.name+' · '+x.phone);b.append(el('p',[x.ref||x.id,x.cls,x.stopped?'Stopped by recipient':x.eligible?'Connected':x.serviceOnly?'Service alerts only':'On hold'].join(' · ')));if(can(part,'settings')&&!x.stopped)verify(b,x,false)})
+ })
  }
  if(['send','bulk','announcements','schedule','docs'].includes(part)&&can(part,'create')&&(part!=='schedule'||can('send','create'))){
  const b=box(main,'Send to WhatsApp'),bulk=['bulk','announcements'].includes(part)||part==='docs'&&can('bulk','create'),selected=new Set()
  const recipients=el('div');b.append(recipients)
  await search(recipients,'contacts',(rows,x)=>{
- const c=field(rows,x.name+' · '+x.cls+' · '+x.phone+(x.eligible?'':' · consent required'),'checkbox',selected.has(x.id))
+ const c=field(rows,x.name+' · '+x.cls+' · '+x.phone+(x.eligible?'':' · '+(x.fileStatus||'Unavailable')),'checkbox',selected.has(x.id))
  c.disabled=!x.eligible;c.onchange=()=>{if(!bulk&&c.checked){selected.clear();for(const other of rows.querySelectorAll('input'))if(other!==c)other.checked=false}if(c.checked)selected.add(x.id);else selected.delete(x.id)}
  })
  const kind=part==='docs'?field(b,'Individual PDF per selected recipient','select','ATTENDANCE',[['ATTENDANCE','Monthly attendance'],['ID_CARD','School ID card'],['PAYSLIP','Finalized payslip'],...(can('send','create')?[['UPLOAD','Upload an existing individual PDF']]:[])]):null
