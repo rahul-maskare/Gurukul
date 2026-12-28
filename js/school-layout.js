@@ -31,6 +31,26 @@ export function applySchoolLayout(main,opening,name,lang,safe){
     const identity=cols.lastElementChild
     cols.append(art)
     if(identity!==cols.firstElementChild){identity.className='schoolIdentity';banner.after(identity)}
+    const paths=document.createElement('nav')
+    paths.className='schoolPaths'
+    paths.setAttribute('aria-label',lang==='hi'?'त्वरित लिंक':'Explore Gurukul')
+    for(const [kind,en,hi,line] of [
+     ['wings','Academics','कक्षाएँ','M2 9l10-5 10 5-10 5z M6 12v5q6 5 12 0v-5'],
+     ['notices','Notice board','सूचना पट्ट','M4 4h16v16H4z M8 9h8 M8 14h5'],
+     ['gallery','School gallery','चित्र दीर्घा','M3 4h18v16H3z M3 17l5-5 3 3 5-6 5 7'],
+     ['contact','Contact us','संपर्क','M3 5h18v14H3z M3 6l9 7 9-7']
+    ]){
+     const target=main.querySelector('[data-kind="'+kind+'"][id]:not([hidden])')
+     if(!target?.id)continue
+     const a=document.createElement('a')
+     a.href='#'+encodeURIComponent(target.id)
+     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
+     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
+     const path=document.createElementNS(icon.namespaceURI,'path')
+     path.setAttribute('d',line);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8')
+     icon.append(path);a.append(icon,lang==='hi'?hi:en);paths.append(a)
+    }
+    if(paths.childElementCount)banner.after(paths)
    }
   }
   const bottom=opening.querySelector('.schoolFoot').cloneNode(true)

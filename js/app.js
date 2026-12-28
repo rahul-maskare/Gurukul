@@ -1,3 +1,4 @@
+import {profileIssue13_} from './validation13.js';
 import './ui.js?v=28u7'
 import './glass.js?v=2026.12.27r5'
 import {applyBrand,getBrand,logoFor} from './branding.js?v=2026.12.22';
@@ -15,7 +16,7 @@ if((()=>{try{return sessionStorage.getItem('supportView323')}catch{return false}
 window.devPhoto323=shrink;
 for(const form of [document.getElementById('user'),document.querySelector('#manageUserForm [data-user-fields="details"]')]){
  if(!form)continue
- for(const [name,text,type] of [['staffDob','Date of birth','date'],['staffAddress','Address','text'],['staffAadhaar','Aadhaar (optional)','text'],['tvOnly','TV display only · choose Employee','checkbox']]){
+ for(const [name,text,type] of [['staffDob','Date of birth','date'],['staffAddress','Address','text'],['staffAadhaar','Aadhaar','text'],['tvOnly','TV display only · choose Employee','checkbox']]){
   if(name==='tvOnly'&&form.id!=='user')continue
   const l=document.createElement('label'),v=document.createElement('input')
   v.name=name;v.type=type;v.maxLength=name==='staffAadhaar'?12:160
@@ -80,8 +81,8 @@ $('login').onsubmit=async e=>{
  catch(err){$('login').elements.password.value='';if(hasSession()){location.reload();return;}$('loginError').textContent=err.message;$('loginError').hidden=false;}finally{submit.disabled=false;submit.removeAttribute('aria-busy');loginInFlight=false;}
 };
 let role = '', signedInUser = null, latestAttendance=null;
-import {mount26} from './group26.js?v=28u7';
-mount26(api,platformCall);
+import {mount26} from './group26.js?v=report14';
+mount26(api,platformCall,()=>signedInUser?.perms?.institution?.capabilities);
 let recommendation=null;
 let reportUsers = [], reportClasses = [];
 function renderReportUsers(){
@@ -325,10 +326,11 @@ async function pickers({snapshot,ifChanged=false,fresh=false}={}) {
   const opt = (value, text) => value===''?uiOption(text,value):new Option(text,value);
   document.querySelectorAll('[data-pick]').forEach(sel => {
     const kind = sel.dataset.pick, keep = sel.value, selected=[...sel.selectedOptions].map(o=>o.value);
-    const people = kind==='classes'?[]:users.filter(x=>(sel.form?.id!=='override'||!['ADMIN','PARENT'].includes(x.role))&&(!['perms','reset'].includes(sel.form?.id)||x.role!=='STUDENT')).map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
+    const formID=sel.form?.id, staffOnly=['perms','reset'].includes(formID);
+    const people = kind==='classes'?[]:users.filter(x=>(formID!=='override'||!['ADMIN','PARENT'].includes(x.role))&&(!staffOnly||x.role!=='STUDENT')).map(x => opt(x.id, `${x.name} (${x.id}, ${x.role.toLowerCase()}${x.on ? '' : ', inactive'})`));
     const items = kind === 'users' ? people : kind === 'classes' ? classes.map(c => opt(c, c)) : [...classes.map(c => opt(c, c)), ...people];
     sel.replaceChildren(...(sel.dataset.blank && !sel.multiple ? [opt('', sel.dataset.blank)] : []), ...items);
-    if (!sel.multiple) sel.value = [...sel.options].some(o => o.value === keep) ? keep : ''; else for(const o of sel.options)o.selected=selected.includes(o.value);
+    if(!sel.multiple){sel.value=keep;if(sel.selectedIndex<0)sel.value='';}else{const chosen=new Set(selected);for(const o of sel.options)o.selected=chosen.has(o.value);}
   });
   const rollClass=$('load').elements.cls;if(!rollClass.value&&classes.length===1&&!hasUnsavedRoll())rollClass.value=classes[0];
   previousDirectoryKey=key;
@@ -742,3 +744,46 @@ addEventListener('institutionaccess',({detail})=>{
   document.head.append(link)
  }
 })
+
+;// Validate active record fields only. Password, access switches, filters and generated IDs have separate rules.
+(()=>{
+ const rules={manageUserForm:'',studentPatchForm:'name dob gender father mother phone email address category caste bank ifsc health bloodGroup photoFile',user:'userId name email phone staffDob staffAadhaar staffAddress photoFile gender role password',pupil:'sssm name dob category caste classes father mother phone email address bank ifsc bloodGroup health enrollmentDate photoFile gender',leave:'type reason',holiday:'date type note',override:'userId date status reason',studentAdminForm:'classes active reason',load:'cls',reset:'userId'}
+ function update(f){
+  if(!f||!Object.prototype.hasOwnProperty.call(rules,f.id))return
+  const tv=f.id==='user'&&f.elements.tvOnly?.checked
+  const keys=rules[f.id].split(' ')
+  for(const e of f.elements){
+   if(!e.name||!e.setCustomValidity||e.type==='hidden'||e.type==='checkbox'||e.type==='radio')continue
+   if(keys.includes(e.name))e.required=!tv||['name','role','userId','password'].includes(e.name)
+   if(f.id==='user'&&e.name==='classes')e.required=f.elements.role.value==='TEACHER'
+   if(e.disabled||e.readOnly||e.type==='password'||e.name==='userId')continue
+   const file=e.files?.[0]
+   if(e.type==='file')e.setCustomValidity(file&&(!['image/jpeg','image/png'].includes(file.type)||!file.size||file.size>6291456)?'Choose a JPEG or PNG up to 6 MB.':'')
+   else if(keys.includes(e.name)||['aadhaar','pen','apaar','email','phone','name','staffDob','staffAddress','staffAadhaar'].includes(e.name))e.setCustomValidity(e.value?profileIssue13_(e.name,e.value,new Date(Date.now()+19800000).toISOString().slice(0,10)):'')
+  }
+ }
+ const pupil=document.getElementById('pupil')
+ if(pupil){
+  for(const e of pupil.querySelectorAll('legend,label'))for(const t of e.childNodes)if(t.nodeType===3)t.nodeValue=t.nodeValue.replace(/ \(optional[^)]*\)/i,'').replace('Optional sensitive','Sensitive')
+  for(const key of ['aadhaar','pen','apaar','casteCertificate','domicileCertificate']){
+   const input=pupil.elements[key];if(!input)continue
+   const label=document.createElement('label'),box=document.createElement('input')
+   box.type='checkbox';box.name=key+'Pending'
+   label.append(box,' Not issued yet')
+   input.closest('label').after(label)
+   const sync=()=>{input.disabled=box.checked;input.required=!box.checked;if(box.checked){input.value='';input.setCustomValidity('')}}
+   box.onchange=sync;pupil.addEventListener('reset',()=>queueMicrotask(sync));sync()
+  }
+ }
+ for(const f of document.forms)update(f)
+ for(const event of ['input','change','focusin','click','reset'])document.addEventListener(event,e=>{
+  const f=e.target.form||e.target.closest?.('form')
+  if(event==='reset')queueMicrotask(()=>update(f));else update(f)
+ },true)
+ document.addEventListener('submit',e=>{
+  const f=e.target;if(!Object.prototype.hasOwnProperty.call(rules,f.id))return
+  update(f)
+  if(!f.reportValidity()){e.preventDefault();e.stopImmediatePropagation()}
+ },true)
+
+})();

@@ -3,7 +3,7 @@ export function tableHTML26(r){
  const row=(v,t)=>'<tr>'+v.map(x=>'<'+t+'>'+safe(x)+'</'+t+'>').join('')+'</tr>'
  return '<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 landscape;margin:10mm}body{font:12px system-ui;color:#152733}table{width:100%;border-collapse:collapse}th,td{border:1px solid #899;padding:5px;overflow-wrap:anywhere}th{background:#eff5f3}thead{display:table-header-group}tr{break-inside:avoid}</style></head><body><h2>'+safe(r.org)+' · '+safe(r.title)+'</h2><p>'+safe([r.from,r.to,r.filter].filter(Boolean).join(' – '))+'</p><p>'+safe(r.labels.map((x,i)=>x+' '+r.totals[i]).join(' · '))+'</p><table><thead>'+row(r.head,'th')+'</thead><tbody>'+r.data.map(x=>row(x,'td')).join('')+'</tbody></table><p>'+safe(r.hint)+'</p></body></html>'
 }
-export function mount26(api,platformCall){
+export function mount26(api,platformCall,getCapabilities=()=>null){
  const form=document.getElementById('report')
  if(!form)return
  const node=(tag,label='')=>{const n=document.createElement(tag);n.textContent=label;return n}
@@ -20,13 +20,13 @@ export function mount26(api,platformCall){
  }
  const invalidate=()=>{generation++;out.replaceChildren();msg.textContent=''}
  addEventListener('snapshotrefresh',e=>{
-  const next=e.detail.permissions?.capabilities||{}
+  const next=e.detail.permissions?.institution?.capabilities||{}
   if(JSON.stringify(caps)!==JSON.stringify(next)){caps=next;valid=false;frame.open=false;invalidate();main.replaceChildren()}
  })
  addEventListener('navigationaccess',e=>{if(!e.detail.reports){frame.open=false;invalidate();valid=false;main.replaceChildren()}})
  frame.ontoggle=async()=>{
   if(!frame.open||valid||loading)return
-  loading=true;const endLoad=globalThis.gActivity?.();const nonce=++generation;msg.textContent=''
+  caps=getCapabilities()||{};loading=true;const endLoad=globalThis.gActivity?.();const nonce=++generation;msg.textContent=''
   try{
    const d=await call({mode:'options'})
    if(nonce!==generation)return
@@ -106,8 +106,16 @@ export function mount26(api,platformCall){
      area.onscroll=()=>{if(!raf)raf=requestAnimationFrame(draw)};draw()
     }
     const fresh=async mode=>{const x=await call({...query,mode,digest:r.digest});if(v!==generation)throw Error('Filters changed');return x}
+    bar.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0'
     if(caps.reports?.includes('print')){
-     button(bar,'Print / Save PDF',async()=>platformCall('print',[tableHTML26(await fresh('print')),'attendance'],30000))
+     const hi=current()==='hi'
+     // Both platforms select the printer or PDF destination in the system print dialog.
+     const print=button(bar,hi?'प्रिंट करें / PDF सहेजें':'Print / Save as PDF',async()=>{
+      const report=await fresh('print')
+      await platformCall('print',[tableHTML26(report),'attendance'],30000)
+     })
+     print.style.cssText='flex:0 1 auto;max-width:100%;min-height:44px;white-space:normal'
+     bar.prepend(print)
      if(caps.wa_docs?.includes('create'))button(bar,'Get on WhatsApp',async()=>{msg.textContent=(await fresh('wa')).status})
     }
     if(caps.reports?.includes('export'))button(bar,'Export CSV',async()=>{

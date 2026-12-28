@@ -11,8 +11,10 @@ function placeLoader(){
   if(!overlay.matches(':popover-open'))try{overlay.popover='manual';overlay.showPopover()}catch{overlay.removeAttribute('popover')}
  }else if(overlay.parentNode!==host && overlay.parent!==host)host.append(overlay);
 }
+let stop13;
 export function busy(){
  if(++pending!==1)return;
+ if(globalThis.gActivity){stop13=globalThis.gActivity();return}
  try{
   const toast=document.getElementById('msg');if(toast){toast.textContent='';if(typeof toast.hidePopover==='function'&&toast.matches(':popover-open'))toast.hidePopover();}
   overlay=document.createElement('div');overlay.id='requestLoading';overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
@@ -27,7 +29,7 @@ export function busy(){
 }
 export function idle(){
  if(pending===0||--pending!==0)return;
- clearTimeout(slowTimer);slowTimer=null;observer?.disconnect();observer=null;
+ stop13?.();stop13=null;clearTimeout(slowTimer);slowTimer=null;observer?.disconnect();observer=null;
  try{overlay?.remove();}catch{}finally{overlay=null;if(refreshRequested)Promise.resolve().then(refreshAfterWrite);}
 }
 export async function withBusy(fn){busy();try{return await fn();}finally{idle();}}
@@ -64,6 +66,7 @@ function eligible11(){
 }
 let readCount=0,readTimer;
 async function lightRead(fn){
+ const stop=globalThis.gActivity?.();if(stop){try{return await fn()}finally{stop()}}
  if(++readCount===1){
   readTimer=setTimeout(()=>{
    if(!readCount||document.getElementById('quickRead26'))return;
@@ -72,7 +75,7 @@ async function lightRead(fn){
    document.body.append(n)
    if(n.showPopover){try{n.popover='manual';n.showPopover()}catch{n.removeAttribute('popover')}}
    else ([...document.querySelectorAll('dialog[open]')].pop()||document.body).append(n)
-  },420)
+  },700)
  }
  try{return await fn()}finally{if(!--readCount){clearTimeout(readTimer);document.getElementById('quickRead26')?.remove()}}
 }
@@ -173,7 +176,7 @@ export async function api(action,body={},options={}){
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
  const comm=action==='institution'&&body.op==='communication'
  const communicationRead=comm&&!body.save&&!body.commit&&!body.direct&&['menu','messages','settings','stats','templates','chats','contacts','replies','reports','notices','pdf','drafts'].includes(body.mode)
- const institutionRead=communicationRead||action==='institution'&&['wingSetup322','sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
+ const institutionRead=communicationRead||action==='institution'&&['liveStatus','liveHosts','wingSetup322','sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
  const directAttendance=['checkin','checkout','leave'].includes(action);
@@ -206,7 +209,7 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const callPromise=comm?(options.silent?work():lightRead(work)):options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['mailSend','guide'].includes(body.op))?work():share&&action!=='bootstrap'?lightRead(work):withBusy(work);
+  const callPromise=comm?(options.silent?work():lightRead(work)):options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['liveClose','mailSend','guide'].includes(body.op))?work():share&&action!=='bootstrap'?lightRead(work):withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
   const result=await promise;

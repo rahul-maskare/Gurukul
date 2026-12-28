@@ -81,3 +81,25 @@ html body #publicSite :is(#home325,#sectionsContainer) header.schoolNav details{
  html,body,*,*::before,*::after{scrollbar-width:none!important;-ms-overflow-style:none!important}
  html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 }
+
+/* Public entry only. Use the same geometry before and after CMS hydration. */
+@media screen{
+html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero{
+ background:radial-gradient(ellipse at 98% 12%,#4fcdc537,transparent 62%),linear-gradient(120deg,var(--water),var(--card))!important;
+ color:var(--pageink)!important;border-radius:clamp(24px,4vw,60px)!important}
+html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero :is(h1,h1 span){font:750 clamp(34px,4.7vw,72px)/1.09 system-ui,sans-serif!important;letter-spacing:-.045em;color:var(--pageink)!important;text-wrap:balance}
+html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero :is(p,p span,.schoolExplore){color:var(--pageink)!important;line-height:1.55}
+html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero>div>div:first-child>:first-child,html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero [data-i18n=heroBadge] span{color:var(--pine)!important;letter-spacing:.045em}
+html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero :is(a.rounded-full,a.schoolAction){background:#006658!important;color:white!important;border-radius:99px!important}
+html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero .schoolArt{border-radius:42% 9% 42% 9%;margin:clamp(14px,2.4vw,40px);overflow:hidden;box-shadow:0 0 0 7px #ffffff60,0 14px 30px #083c4614}
+html body #publicSite #sectionsContainer .schoolPaths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));width:min(94%,1320px);margin:0 auto 2rem;gap:12px}
+html body #publicSite #sectionsContainer .schoolPaths a{display:flex;align-items:center;gap:14px;background:var(--card)!important;color:var(--pageink)!important;padding:18px;border:1px solid var(--water);border-radius:20px;font:650 16px/1.4 system-ui;text-decoration:none;transition:transform .18s}
+.schoolPaths svg{width:40px;height:40px;flex:none;background:var(--water);color:var(--pine);border-radius:14px;padding:9px;box-sizing:border-box}
+.schoolPaths a:after{content:'';width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-inline-start:auto}
+.schoolPaths a:focus-visible{outline:3px solid var(--pine)}
+@media(prefers-reduced-motion:no-preference){.schoolPaths a:hover{transform:translateY(-3px)}}
+@media(max-width:760px){html body #publicSite :is(#home325,#sectionsContainer) section.schoolHero .schoolArt{min-height:190px!important;aspect-ratio:1.9;border-radius:70px 22px;margin:0 20px 20px}
+html body #publicSite #sectionsContainer .schoolPaths{grid-template-columns:1fr 1fr}
+html body #publicSite #sectionsContainer .schoolPaths a{padding:12px;gap:8px;font-size:14px;flex-direction:column;align-items:start}
+.schoolPaths a:after{display:none}}
+}

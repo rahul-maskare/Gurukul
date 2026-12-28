@@ -20,7 +20,7 @@
  }
  window.gActivity=()=>{
   const key={};tasks.add(key)
-  if(tasks.size===1)timer=setTimeout(place,420)
+  if(tasks.size===1)timer=setTimeout(place,matchMedia('(max-width:760px)').matches?120:330)
   const end=()=>{
    clearTimeout(timeout)
    if(!tasks.delete(key)||tasks.size)return
@@ -132,14 +132,18 @@ document.addEventListener('DOMContentLoaded',()=>{
  update()
 })
 
-// Apply validation to existing staff and student forms without changing field names.
-document.addEventListener('DOMContentLoaded',()=>{
- for(const f of document.querySelectorAll('#m-pupil form,#m-user form,#m-manage-users form')){
-  for(const e of f.querySelectorAll('input[name]')){
-   const len={phone:10,sssm:9,apaar:12,staffAadhaar:12,aadhaar:12}[e.name]
-   if(len){e.inputMode='numeric';e.pattern='[0-9]{'+len+'}';e.title='Enter '+len+' digits'}
-   if(e.name==='email')e.type='email'
-   if(['name','father','mother'].includes(e.name))e.addEventListener('input',()=>e.setCustomValidity(e.value&&(!/\p{L}/u.test(e.value)||/[<>]/.test(e.value))?'Enter a name using letters.':''))
+;(()=>{
+ // Route diagonal precision scrolling to the nearest vertical pane, preserving zoom and horizontal gestures.
+ document.addEventListener('wheel',e=>{
+  if(!e.cancelable||e.defaultPrevented||e.ctrlKey||e.metaKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY))return
+  const dialog=e.target.closest?.('dialog[open]')
+  if(!dialog||e.target.closest('select,textarea,[contenteditable=true]'))return
+  for(let n=e.target;n&&n!==dialog.parentElement;n=n.parentElement){
+   const max=n.scrollHeight-n.clientHeight
+   if(max>1&&/auto|scroll/.test(getComputedStyle(n).overflowY)&&(e.deltaY<0?n.scrollTop>0:n.scrollTop<max-1)){
+    n.scrollTop+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?n.clientHeight:1);e.preventDefault();return
+   }
   }
- }
-})
+ },{passive:false,capture:true})
+})()
+

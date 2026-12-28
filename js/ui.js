@@ -309,6 +309,10 @@ window.gurukulBack=()=>{
 };
 
 $('backPage').onclick=()=>{
+ if(navigation.current()==='live'&&!isBusy()){
+  if(!window.gurukulBack())go('home')
+  recordRoute26(true);return
+ }
  if(routeHost.history.state?.guard===guard26&&guard26&&routeHost.history.state.level>0&&!isBusy())routeHost.history.back()
  else window.gurukulBack()
 };

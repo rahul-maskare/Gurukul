@@ -250,10 +250,7 @@ export async function openCenter(request,initial=''){
  if(part==='history'&&['SENT','SUBMITTED'].includes(j.status)&&can('failed','update'))row.append(btn('Recheck receipt',async()=>{await api('action',{id:j.id,command:'recheck'});return 'Receipt check requested. No duplicate message will be sent.'}))
  row.classList.add(j.direction==='IN'?'incoming':'bubble')
  row.append(el('p',j.text),el('small',[j.actor||j.phone,when(j.created),j.template,j.error,j.campaign].filter(Boolean).join(' · ')))
- if(j.doc&&can('docs','print'))row.append(btn('Download private attachment',async()=>{
- const {data,mime}=await api('pdf',{id:j.id}),a=el('a')
- a.download='Attachment.'+mime.split('/')[1];a.href='data:'+mime+';base64,'+data;a.click()
- }))
+ if(j.doc)row.append(el('small',j.direction==='IN'?'Attachment received · Open in WhatsApp':'Document · Delivery log only'))
  if(j.campaign&&part==='announcements'&&can('queue','delete')&&can('announcements','update'))row.append(btn('Stop remaining campaign',async()=>{
  if(confirm('Cancel all unsent jobs for this campaign?')){await api('campaignCancel',{id:j.campaign});await view()}
  }))

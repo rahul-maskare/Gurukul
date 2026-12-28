@@ -1,4 +1,4 @@
-import {request as sendRequest} from './connection.js';export function hydrate(formPage,site){
+import {profileIssue13_} from './validation13.js';import {request as sendRequest} from './connection.js';export function hydrate(formPage,site){
 'use strict'
 const settings=JSON.parse(document.getElementById('settings').textContent),L=settings.labels
 const el=(tag,t='')=>{const e=document.createElement(tag);e.textContent=t;return e}
@@ -29,13 +29,13 @@ function wire(form,path,read){
  if(!settings.writable){form.replaceChildren(el('p',L.closed));return}
  form.onsubmit=async e=>{
   e.preventDefault();if(form.inert)return
-  form.inert=true;info.textContent=L.wait
+  const done=globalThis.gActivity?.();form.inert=true;info.textContent=L.wait
   try{
    const data=await read()
    const value=await sendRequest('pledge',{data:{revision:settings.revision,request,...data}})
    if(!value)throw Error()
    form.replaceChildren(el('p',L.pledged+' · '+value.id))
-  }catch{info.textContent=L.retry}finally{form.inert=false}
+  }catch{info.textContent=L.retry}finally{done?.();form.inert=false}
  }
 }
 for(const slot of document.querySelectorAll('[data-slot=admissions]')){
@@ -44,7 +44,7 @@ for(const slot of document.querySelectorAll('[data-slot=admissions]')){
  slot.replaceChildren(apply)
  apply.onclick=async()=>{
   if(apply.disabled)return
-  apply.disabled=true
+  apply.disabled=true;const stop=globalThis.gActivity?.()
   try{
    const {sheet,application}=await import('./admission-form.js?v=2026.12.22')
    const d=sheet(L.apply)
@@ -55,10 +55,18 @@ for(const slot of document.querySelectorAll('[data-slot=admissions]')){
     if(payload.op==='receipt28')return sendRequest('receipt28',payload)
     return sendRequest('apply',{registration28:payload.registration28,waConsent:payload.waConsent,schoolOpt:payload.schoolOpt,waLang:document.documentElement.lang,details:s,data:{revision:settings.revision,request:payload.request,cls:payload.cls,session:payload.session,consent:payload.consent,photo:payload.photo,student:{name:s.name,fatherName:s.fatherName,motherName:s.motherName,dob:s.dob,mobile:s.mobile,childId:s.childId,villageCity:s.currentAddress.villageCity,schoolName:s.previousExam.schoolName}}})
    })
-  }catch{show(el('p',L.retry))}finally{apply.disabled=false}
+  }catch{show(el('p',L.retry))}finally{stop?.();apply.disabled=false}
  }
 }
 for(const form of document.querySelectorAll('[data-id=donateForm]')){
+ for(const k of ['Name','Phone','Amount','Utr']){
+  const field=id(form,'donor'+k)
+  if(!field)continue
+  field.required=true
+  if(k==='Amount'){field.min='1';field.max='10000000';field.step='1'}
+  if(k==='Phone'){field.pattern='[6-9][0-9]{9}';field.inputMode='numeric'}
+  field.addEventListener('input',()=>field.setCustomValidity(profileIssue13_(k.toLowerCase(),field.value,site.today)))
+ }
  const value=k=>id(form,'donor'+k).value.trim()
  wire(form,'donations',()=>({name:value('Name'),phone:value('Phone'),amount:Number(value('Amount')),utr:value('Utr')}))
 }

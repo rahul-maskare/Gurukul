@@ -1,5 +1,5 @@
 /* app.js - viewer page + shared player. (Admin code lives in admin.js, networking in net.js) */
-const HOST_ID = CONFIG.ROOM_ID + "-host";
+let HOST_ID = CONFIG.ROOM_ID + "-host";
 const $ = (id) => document.getElementById(id);
 const player = $("player"), yt = $("yt");
 
@@ -185,7 +185,29 @@ window.addEventListener('DOMContentLoaded',async()=>{
    history.replaceState(null,'',location.pathname)
    setStatus('Opening studio…','wait')
    const {request}=await import('../js/connection.js')
-   if((await request('studio10',{ticket:entry10[2]}))?.launch!==true)throw Error()
+   const session=await request('studio12',{ticket:entry10[2]})
+   if(!session?.lease||!session.room)throw Error()
+   CONFIG.ROOM_ID=session.room;HOST_ID=session.room+'-host'
+   if(parent!==window)parent.postMessage({type:'studio12',lease:session.lease},location.origin)
+   let timer,renewing=false,last=false,expires
+   const close=()=>{clearTimeout(timer);clearTimeout(expires);location.replace(location.pathname)}
+   const arm=()=>{clearTimeout(expires);expires=setTimeout(close,94000)}
+   arm()
+   async function pulse(){
+    if(renewing)return
+    clearTimeout(timer);renewing=true
+    const on=state.current>=0
+    try{
+     const answer=await request('pulse12',{lease:session.lease,on})
+     if(answer.closed||answer.room!==session.room)return close()
+     last=on;arm()
+     timer=setTimeout(pulse,last===(state.current>=0)?30000:0)
+    }catch{timer=setTimeout(pulse,7000)}
+    finally{renewing=false}
+   }
+   window.publish12=()=>{if(last!==(state.current>=0))pulse()}
+   timer=setTimeout(pulse,30000)
+   addEventListener('pagehide',()=>{clearTimeout(timer);clearTimeout(expires);request('pulse12',{lease:session.lease,close:true}).catch(()=>{})},{once:true})
    startHost()
   }catch{setStatus('Reopen Live from the staff portal','wait')}
  }

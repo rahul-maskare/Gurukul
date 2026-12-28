@@ -2,7 +2,7 @@
 /* ---------- ADMIN / HOST ---------- */
 function bumpSeq() { state.seq = Math.max(Date.now(), state.seq + 1); } // time-based: always newer than any earlier host session
 const pub = () => ({ slots: state.slots.map((slot,i)=>i===state.current?slot:{}), current: state.current, seq: state.seq, viewers: conns.size, mirror: state.mirror });
-function broadcast() { $("count").textContent = conns.size; conns.forEach((c) => c.open && c.send(pub())); }
+function broadcast() { window.publish12?.(); $("count").textContent = conns.size; conns.forEach((c) => c.open && c.send(pub())); }
 
 /* ---------- host networking (uses HostNet from net.js): one direct peer connection per viewer, no cap ---------- */
 let hnet = null, hostAttempt = false, tuneTimer = 0;

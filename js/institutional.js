@@ -99,13 +99,13 @@ function studentRanking(options){
  c.append(btn('Calculate class ranks',()=>page()),out);return c;
 }
 async function analytics(){
- const root=host('analytics');root.replaceChildren();const options=await call('analyticsOptions');
+ const root=host('analytics');root.replaceChildren();const today12=schoolDate(),options=await call('analyticsOptions',{today12});let initial12=options.first12;delete options.first12;
  const clock=N('div','','ins-live-clock'),filters=section('Attendance overview'),period=field('Reporting period','select','Today',['Today','Yesterday','This Week','This Month','Previous Month','This Quarter','This Year','Academic Year','Custom Date Range']),start=field('From','date',schoolDate()),end=field('To','date',schoolDate()),kind=field('Role','select','',[['','All roles'],['STUDENT','Students'],['TEACHER','Teachers'],['EMPLOYEE','Employees'],...[...new Set(options.people.map(p=>p.role))].filter(r=>!['STUDENT','TEACHER','EMPLOYEE'].includes(r)).map(r=>[r,r])]),department=field('Class / department','select','',[['','All classes / departments']]),who=chooser('Person (optional)',options.people);
  fields(filters,[period,start,end,kind,department,who]);period.e.onchange=()=>choosePeriod(period.v(),start,end);
  const result=N('div','','ins-results'),academicResult=N('div'),alertResult=N('div');
  const params=()=>({start:start.v(),end:end.v(),role:kind.v(),department:department.v(),userId:who.v()});
  async function load(){
-  status('analytics','Loading authorized attendance…');const d=await call('attendanceAnalytics',params());
+  status('analytics','Loading authorized attendance…');const cached=initial12;initial12=null;const d=(cached&&start.v()===today12&&end.v()===today12&&!who.v()&&!kind.v()&&!department.v())?cached:await call('attendanceAnalytics',params());
   const keep=department.v();department.e.replaceChildren(uiOption('All classes / departments',''),...d.filterOptions.map(x=>new Option(x,x)));department.e.value=keep;
   clock.textContent='Attendance last verified: '+d.date+' '+d.time+' IST';const c=d.counts;result.replaceChildren(stats([['Students',c.students],['Teachers',c.teachers],['Employees',c.employees],['Present',c.Present],['Absent',c.Absent],['Leave / Comp-off',c.Leave+c['Comp-off']],['Not marked',c.Pending],['Late arrivals',c.late],['Verified hours',Math.round(c.hours*100)/100]]));
   result.append(attendanceRing(c));const b=d.breakdown;result.append(table(['Category','Present','Absent','Leave','Pending','Late'],Object.entries(b).map(([k,v])=>[k,v.Present,v.Absent,v.Leave+v['Comp-off'],v.Pending,v.late])));
@@ -544,31 +544,82 @@ async function employee(){
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
 async function mail(){const mod=await import('./email.js?v=2026.12.22');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
+let stopLive12=()=>{}
 function live(){
  if(!allowed('live'))throw Error('Live stream permission required')
- const box=host('live')
- function reset(){
-  box.replaceChildren(btn('Start live studio',start))
-  status('live','Share the viewer link only with your intended audience.')
- }
- async function start(){
-  const {room}=await call('liveOpen',{embedded:true})
-  if(active!=='live'||!allowed('live'))return
-  if(!/^[a-f0-9-]{36}$/.test(room))throw Error('Update the live backend and try again.')
+ stopLive12()
+ const box=host('live'),controls=N('div'),screen=N('div'),settings=N('div')
+ box.replaceChildren(controls,screen,settings);status('live','Checking the school broadcast…')
+ let timer,closed=false,joining=false,room='',lease='',studio=false,busy=false,policy=''
+ const current=()=>!closed&&active==='live'&&allowed('live')&&box.contains(screen)
+ const release=()=>{if(lease){const token=lease;lease='';api('institution',{op:'liveClose',lease:token},{silent:true}).catch(()=>{})}}
+ stopLive12=()=>{closed=true;window.removeEventListener("message",message);clearTimeout(timer);release();box.replaceChildren();loaded.delete('live')}
+ function frame(url,owner){
   const f=N('iframe')
-  f.title='Gurukul Live studio'
-  f.allow='camera; microphone; fullscreen; autoplay; clipboard-write; display-capture'
-  f.allowFullscreen=true
+  f.title=owner?'Gurukul Live studio':'School broadcast'
+  f.allow=owner?'camera; microphone; fullscreen; autoplay; clipboard-write; display-capture':'autoplay; fullscreen'
+  f.allowFullscreen=true;f.referrerPolicy='no-referrer'
   f.style.cssText='display:block;width:100%;height:76vh;height:76dvh;max-width:100%;border:0;border-radius:18px;background:#0b1323'
-  f.src=new URL('live/#host='+room,document.baseURI).href
-  box.replaceChildren(btn('Close live studio',reset,'ghost'),f)
+  f.src=new URL('live/'+url,document.baseURI).href
+  screen.replaceChildren(f)
   requestAnimationFrame(()=>f.scrollIntoView({block:'center',behavior:'instant'}))
  }
- reset()
+ const message=e=>{
+  if(current()&&studio&&e.source===screen.querySelector('iframe')?.contentWindow&&e.origin===new URL(document.baseURI).origin&&e.data?.type==='studio12'&&/^[a-f0-9-]{36}$/.test(e.data.lease))lease=e.data.lease
+ }
+ window.addEventListener('message',message)
+ async function start(){
+  if(!current()||joining)return
+  joining=true
+  try{
+   const data=await call('liveOpen',{embedded:true})
+   if(!current())return
+   studio=true;clearTimeout(timer);status('live','Use Share for guests outside school.')
+   frame('#host='+data.room,true)
+   controls.replaceChildren(btn('Close live studio',()=>{stopLive12();live()},'ghost'))
+  }finally{joining=false}
+ }
+ async function grants(){
+  if(settings.childElementCount){settings.replaceChildren();return}
+  const users=await call('liveHosts')
+  if(!current())return
+  const list=field('Staff member','select','',[['','Choose staff'],...users.map(x=>[x.id,x.name+' · '+x.id])])
+  const flag=field('Allow hosting in Live','checkbox',false)
+  const save=btn('Save hosting access',async()=>{
+   const p=users.find(x=>x.id===list.v());if(!p)return
+   const allow=flag.v()
+   await call('liveGrant',{id:p.id,allow})
+   p.host=allow;status('live','Hosting access saved. Live module access is also required.')
+  })
+  list.e.onchange=()=>{const p=users.find(x=>x.id===list.v());flag.e.checked=!!p?.host;save.disabled=flag.e.disabled=!p}
+  list.e.onchange();fields(settings,[list,flag]);settings.append(save)
+ }
+ async function sync(){
+  if(!current()||busy||studio)return
+  clearTimeout(timer);busy=true
+  try{
+   if(document.hidden)return
+   const d=await api('institution',{op:'liveStatus'},{silent:true})
+   if(!current()||studio||joining)return
+   const key=[d.admin,d.host,d.busy].join()
+   if(policy!==key){
+    policy=key;controls.replaceChildren()
+    if(d.host&&!d.busy)controls.append(btn('Start live studio',start))
+    if(d.admin)controls.append(btn('Manage hosts',grants,'ghost'))
+    else settings.replaceChildren()
+   }
+   if(d.room!==room){
+    room=d.room;screen.replaceChildren()
+    if(room&&/^[a-f0-9-]{36}$/.test(room)){frame('#watch='+room,false)}
+   }
+   status('live',room?'Live now':d.busy?'The host is preparing the broadcast.':'Waiting for a broadcast…')
+  }catch(e){
+   if(current()){room=policy='';screen.replaceChildren();controls.replaceChildren();settings.replaceChildren();status('live','Live unavailable. Retrying…',true)}
+  }finally{busy=false;if(current()&&!studio)timer=setTimeout(sync,room?30000:16000)}
+ }
+ sync()
 }
-addEventListener('sectionchange',e=>{
- if(e.detail!=='live'&&document.querySelector('#ins-live iframe')){host('live').replaceChildren();loaded.delete('live')}
-})
+addEventListener('sectionchange',e=>{if(e.detail!=='live')stopLive12()})
 function securityControls(root){
  const v=access.security;if(!v)return;
  const box=section('Security & screen privacy'),screen=field('Block Android screen capture and discourage Print Screen on web','checkbox',v.screen),
@@ -633,7 +684,7 @@ async function desk(){
   filter.e.oninput=()=>{for(const b of choices)b.hidden=!matchesText(filter.v(),b.textContent);};
   for(const r of d.requests){const choice=btn(r.cls+' · '+r.name+' · '+r.number,async()=>{
    const {revision,...detail}=await call('applicationDetail',{id:r.id}),area=N('div'),feedback=N('p');
-   area.append(table(['Application','Details'],Object.entries(detail)),feedback);
+   area.classList.add('review13');area.append(table(['Application','Details'],Object.entries(detail)),feedback);
    if(detail.physical&&!detail.verified)area.append(btn('Verify original documents',async()=>{
     if(!confirm('Have you checked the original documents in person?'))return;
     try{await call('verifyPhysical',{id:r.id,revision,confirm:true});area.closest('dialog')?.close();await desk();}catch(e){feedback.textContent=e.message;}
@@ -703,7 +754,7 @@ async function badge319(evt){
 }
 addEventListener('snapshotrefresh',badge319);addEventListener('applicationreceived',()=>{badge319();if(active==='desk')desk().catch(e=>status('desk',e.message,true));});
 const routes={studio,desk,live,analytics,developer,permissions,employee,mail,operations};
-async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;const done=globalThis.gActivity?.();status(tab,'');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{done?.();opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
+async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;const done=tab==='live'?null:globalThis.gActivity?.();status(tab,'');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{done?.();opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
  const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;if(previousUid!==uid||!can('admission_call','finalize')){badgeRequest++;if($('pending319'))$('pending319').hidden=true;}if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
  if(typeof location!=='undefined'&&document.body.hasAttribute('data-staff321')){
