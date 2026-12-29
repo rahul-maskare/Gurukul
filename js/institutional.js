@@ -558,7 +558,7 @@ function live(){
   const f=N('iframe')
   f.title=owner?'Gurukul Live studio':'School broadcast'
   f.allow=owner?'camera; microphone; fullscreen; autoplay; clipboard-write; display-capture':'autoplay; fullscreen'
-  f.allowFullscreen=true;f.referrerPolicy='no-referrer'
+  f.referrerPolicy='no-referrer'
   f.style.cssText='display:block;width:100%;height:76vh;height:76dvh;max-width:100%;border:0;border-radius:18px;background:#0b1323'
   f.src=new URL('live/'+url,document.baseURI).href
   screen.replaceChildren(f)

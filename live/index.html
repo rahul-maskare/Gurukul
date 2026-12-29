@@ -6,10 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gurukul School Devtola Live</title>
 <!-- Installable app (Add to Home Screen) -->
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="/live/manifest.webmanifest">
 <meta name="theme-color" content="#07080c">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="/live/icon-192.png">
+<link rel="apple-touch-icon" href="/live/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gurukul Live">
 <meta name="application-name" content="Gurukul School Devtola Live">
@@ -17,13 +17,13 @@
 <!-- Speed: open connections early -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://0.peerjs.com" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="/live/style.css">
 </head>
 <body>
 <main id="stage">
   <video id="player" playsinline autoplay></video>
   <video id="fileVid" playsinline hidden></video>
-  <iframe id="yt" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+  <iframe id="yt" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe>
   <div id="idle"><p>Waiting for the broadcast to start…</p><h1>Gurukul School Devtola Live</h1></div>
   <div id="unmute" hidden>🔊 Tap anywhere for sound</div>
 </main>
@@ -85,10 +85,10 @@ window.onerror = function (m) { var i = document.getElementById("idle"); if (i) 
 </script>
 <!-- defer = page paints first, scripts run in order afterwards. HLS.js is loaded only when an .m3u8 is played. -->
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script defer src="config.js"></script>
-<script defer src="net.js"></script>
-<script defer src="links.js"></script>
-<script defer src="app.js"></script>
-<script defer src="admin.js"></script>
+<script defer src="/live/config.js"></script>
+<script defer src="/live/net.js"></script>
+<script defer src="/live/links.js"></script>
+<script defer src="/live/app.js"></script>
+<script defer src="/live/admin.js"></script>
 </body>
 </html>
