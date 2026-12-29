@@ -116,7 +116,7 @@ export function mount26(api,platformCall,getCapabilities=()=>null){
      })
      print.style.cssText='flex:0 1 auto;max-width:100%;min-height:44px;white-space:normal'
      bar.prepend(print)
-     if(caps.wa_docs?.includes('create'))button(bar,'Get on WhatsApp',async()=>{msg.textContent=(await fresh('wa')).status})
+     if(caps.wa_docs?.includes('create'))button(bar,'Get on WhatsApp',async()=>{try{const v=await fresh('wa');globalThis.gReportFeedback20?.(v)}catch(e){globalThis.gReportFeedback20?.(e.message,true)}})
     }
     if(caps.reports?.includes('export'))button(bar,'Export CSV',async()=>{
      const x=await fresh('export')
