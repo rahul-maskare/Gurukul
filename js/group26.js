@@ -105,7 +105,7 @@ export function mount26(api,platformCall,getCapabilities=()=>null){
      prev.onclick=()=>area.scrollBy(0,-area.clientHeight);next.onclick=()=>area.scrollBy(0,area.clientHeight)
      area.onscroll=()=>{if(!raf)raf=requestAnimationFrame(draw)};draw()
     }
-    const fresh=async mode=>{const x=await call({...query,mode,digest:r.digest});if(v!==generation)throw Error('Filters changed');return x}
+    const fresh=async (mode,email22=false)=>{const x=await call({...query,mode,email22,digest:r.digest});if(v!==generation)throw Error('Filters changed');return x}
     bar.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0'
     if(caps.reports?.includes('print')){
      const hi=current()==='hi'
@@ -116,7 +116,7 @@ export function mount26(api,platformCall,getCapabilities=()=>null){
      })
      print.style.cssText='flex:0 1 auto;max-width:100%;min-height:44px;white-space:normal'
      bar.prepend(print)
-     if(caps.wa_docs?.includes('create'))button(bar,'Get on WhatsApp',async()=>{try{const v=await fresh('wa');globalThis.gReportFeedback20?.(v)}catch(e){globalThis.gReportFeedback20?.(e.message,true)}})
+     if(caps.wa_docs?.includes('create'))for(const email22 of [false,true])button(bar,email22?'Email PDF':'Get on WhatsApp',async()=>{try{const v=await fresh('wa',email22);globalThis.gReportFeedback20?.(v)}catch(e){globalThis.gReportFeedback20?.(e.message,true)}})
     }
     if(caps.reports?.includes('export'))button(bar,'Export CSV',async()=>{
      const x=await fresh('export')

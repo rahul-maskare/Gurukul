@@ -306,8 +306,16 @@ export function studio319({N,field,fields,btn,section,table,call,can,allowed,sta
   if(modes.length>1)top.append(modePicker.e)
   else top.append(N('strong','School search'))
   top.append(tools)
-  for(const [phrase,permission] of [['Class 8 students','students'],['कक्षा 8','students'],['Who has the lowest attendance?','reports'],['My tasks','tasks'],['My salary','salary']]){
-   if(allowed(permission))quick.append(btn(phrase,()=>ask('','',0,false,phrase),'ghost'))
+  const pref='quick22:'+uid
+  let rank={}
+  try{rank=JSON.parse(localStorage.getItem(pref)||'{}')||{}}catch{}
+  const shortcuts=[['Class 8 students','students'],['कक्षा 8','students'],['Who has the lowest attendance?','reports'],['My tasks','tasks'],['My salary','salary']]
+  const adapt=field('Remember shortcut usage on this device','checkbox')
+  adapt.e.checked=!!rank.on
+  adapt.e.onchange=()=>{rank={on:adapt.e.checked};try{localStorage.setItem(pref,JSON.stringify(rank))}catch{}}
+  optionsBox.append(adapt.l)
+  for(const [phrase,permission] of shortcuts.sort((a,b)=>(rank[b[0]]||0)-(rank[a[0]]||0))){
+   if(allowed(permission))quick.append(btn(phrase,()=>{if(rank.on){rank[phrase]=(rank[phrase]||0)+1;try{localStorage.setItem(pref,JSON.stringify(rank))}catch{}}return ask('','',0,false,phrase)},'ghost'))
   }
   composer.prepend(input);composer.append(send,cancel)
   c.append(top,context,log,quick,hint,composer);root.append(c);reset();resize()

@@ -68,6 +68,7 @@ function showLogin(){
  $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
  $('login').elements.userId.value=rememberedId();
  if(schoolPc)return
+ join22(api)
  warmLogin().catch(()=>{});
  clearTimeout(brandTimer);brandTimer=setTimeout(()=>{if(!loginInFlight&&!signedInUser&&!$('login').elements.password.value&&!$('login').elements.userId.matches(':focus'))publicBrand().then(b=>{if(!signedInUser&&!loginInFlight)applyBrand(b);}).catch(()=>{});},2500);
 }
@@ -100,10 +101,12 @@ function renderReportUsers(){
 }
 $('reportCategory').onchange=()=>{$('reportClass').value='';renderReportUsers();}; $('reportClass').onchange=renderReportUsers; $('reportSearch').oninput=debounce(renderReportUsers);
 
+import {join22,reviews22} from './access22.js'
 async function enter(u) {
   if(!u?.role||u.role==='STUDENT')throw Error('This account is not eligible to use the app.');
   role = u.role;
   signedInUser = u;
+  reviews22(api,u);
   if(u.snapshot)seedSnapshot(u.snapshot);
   const session=u.academicSession||'';const y=new Date().getFullYear();const sessions=[...new Set([session,...Array.from({length:5},(_,i)=>{const a=y-2+i;return a+'-'+String(a+1).slice(-2);})])].filter(Boolean);$('sessionChoice').replaceChildren(...sessions.map(v=>new Option(v,v)));$('sessionChoice').value=session;
   applyBrand(u.config?.BRAND_PROFILE||{...getBrand(),name:u.org||getBrand().name,dise:u.config?.DISE_CODE||getBrand().dise});
@@ -619,16 +622,18 @@ async function selectStudent(){studentRetryMode='detail';$('studentManageRetry')
  const perms=signedInUser?.perms?.institution
  if(canPrintCards()&&perms?.modules?.communication&&perms.capabilities?.wa_docs?.includes('create')){
   const send=document.createElement('button');send.type='button';send.className='tile';send.textContent='Get ID card on WhatsApp'
-  send.onclick=async()=>{
-   send.disabled=true
+  const email=send.cloneNode(false);email.textContent='Email ID card'
+  email.onclick=send.onclick=async event=>{
+   const email22=event.currentTarget===email
+   email.disabled=send.disabled=true
    const message=$('studentManageMessage')
    try{
-    const args={op:'communication',part:'docs',mode:'reports',ids:['U.'+id],kind:'ID_CARD',text:'School ID card',month:schoolDate().slice(0,7),request:crypto.randomUUID()}
+    const args={email22,op:'communication',part:'docs',mode:'reports',ids:['U.'+id],kind:'ID_CARD',text:'School ID card',month:schoolDate().slice(0,7),request:crypto.randomUUID()}
     if(id!==$('studentManageSelect').value)return
     const result=await api('institution',{...args,direct:true},{fresh:true})
-    message.textContent=result?.duplicate?'Already requested · '+result.status:'Message queued'
-   }catch(err){message.textContent=err.message}finally{send.disabled=false}
-  };a.append(send)
+    if(globalThis.gReportFeedback20)globalThis.gReportFeedback20(result);else message.textContent=result?.duplicate?'Already requested':'Message queued'
+   }catch(err){message.textContent=err.message}finally{email.disabled=send.disabled=false}
+  };a.append(send,email)
  }}a.hidden=false;}catch(e){if(seq!==studentDetailSeq||$('studentManageSelect').value!==id)return;$('studentManageMessage').textContent=e.message;$('studentManageRetry').textContent='Retry loading selected student';$('studentManageRetry').hidden=false;}}
 $('studentManageSelect').onchange=selectStudent;
 function editStudentGroup(task){$('studentAdminForm').hidden=true;studentTask=task;const f=$('studentPatchFields');f.replaceChildren();$('studentPatchTitle').textContent=studentLabels[task];if(task==='photo'&&studentRecord.photo){const im=document.createElement('img');im.src=studentRecord.photo;im.style.width='90px';f.append(im);}for(const k of studentGroups[task]){if(k==='sssm'&&(studentRecord.data.sssm||signedInUser.role!=='ADMIN'))continue;const l=document.createElement('label');l.textContent=studentLabels[k];if(k==='gender'){const select=genderSelect();select.value=studentRecord.data.gender||'';l.append(select);f.append(l);continue;}const i=document.createElement(k==='bloodGroup'?'select':'input');i.name=k;if(k==='caste')i.setAttribute('list','communities');if(k==='bloodGroup'){i.replaceChildren(...['','A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v=>new Option(v||'Not recorded',v)));i.value=studentRecord.data[k]||'';l.append(i);f.append(l);continue;}i.type=k==='photoFile'?'file':['dob','enrollmentDate'].includes(k)?'date':k==='email'?'email':'text';if(i.type==='file'){i.accept='image/jpeg,image/png';i.required=true;}else{i.value=studentRecord.data[k]||'';i.maxLength=300;}l.append(i);f.append(l);}$('studentPatchForm').hidden=false;}

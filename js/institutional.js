@@ -22,11 +22,11 @@ function reportFeedback20(result,error=false){
  n.setAttribute('role',error?'alert':'status')
  n.dataset.error=String(error)
  const status=result?.status||''
- n.textContent=error?String(result):result?.update20?'PDF waiting for the updated WhatsApp gateway':result?.duplicate?'Already requested · '+status:
- result?.protected20?'PDF queued · Use PDF password in Reports':status&&!['QUEUED','WAITING_FOR_DOCUMENT'].includes(status)?status:'✓ WhatsApp request queued'
+ n.textContent=error?String(result):result?.duplicate?'Already requested · '+status:
+ status&&!['QUEUED','WAITING_FOR_DOCUMENT'].includes(status)?status:'✓ Request queued'
  const host=document.querySelector('dialog[open]')||document.body
  host.append(n)
- noticeTimer20=setTimeout(()=>n.remove(),error||result?.update20?4800:result?.protected20?3000:1500)
+ noticeTimer20=setTimeout(()=>n.remove(),error?4800:1500)
 }
 globalThis.gReportFeedback20=reportFeedback20
 function installReportCSS20(){
@@ -38,34 +38,11 @@ function installReportCSS20(){
  #waNotice20[data-error=true]{background:#942835!important}
  #insReportLinks:not([hidden]){display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;min-width:0;max-width:100%}
  #insReportLinks>button{box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;height:auto;white-space:normal!important;overflow-wrap:anywhere;line-height:1.35;margin:0}
- #waPassword20{width:min(340px,88vw);box-sizing:border-box;background:Canvas;color:CanvasText;border:0;border-radius:18px;padding:22px}
- #waPassword20::backdrop{background:#06152788}
- #waPassword20 code{user-select:all;display:block;overflow-wrap:anywhere;padding:12px 0;font-size:17px}
  @media(max-width:580px){#insReportLinks>button{flex:1 1 100%}}
  @media(prefers-reduced-motion:no-preference){#waNotice20{animation:waEnter20 .15s ease-out}@keyframes waEnter20{from{opacity:0;transform:translate(-50%,6px)}}}
- @media print{#waNotice20,#waPassword20{display:none!important}}`
+ @media print{#waNotice20{display:none!important}}`
  document.head.append(style)
 }
-async function showPdfPassword20(){
- const current=uid
- try{
-  const value=await call('communication',{part:'docs',mode:'pdfKey20'})
-  if(!current||current!==uid)return
-  const dialog=document.createElement('dialog')
-  dialog.id='waPassword20';dialog.setAttribute('aria-label','Private PDF password')
-  const code=N('code',value.key)
-  const close=N('button','Close')
-  close.type='button';close.onclick=()=>dialog.close()
-  dialog.append(N('strong','Your WhatsApp PDF password'),code,N('p','Only needed for protected files. Keep this password private.'),close)
-  document.body.append(dialog)
-  const timer=setTimeout(()=>dialog.close(),30000)
-  const dispose=()=>dialog.close()
-  dialog.onclose=()=>{clearTimeout(timer);code.textContent='';dialog.remove();window.removeEventListener('pagehide',dispose);document.removeEventListener('visibilitychange',dispose);window.removeEventListener('institutionaccess',dispose)}
-  window.addEventListener('pagehide',dispose);document.addEventListener('visibilitychange',dispose);window.addEventListener('institutionaccess',dispose)
-  dialog.showModal()
- }catch(e){reportFeedback20(e.message,true)}
-}
-
 const btn=(text,fn,cls='')=>{const b=N('button',text,cls);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const done=globalThis.gActivity?.();try{await fn();}catch(e){if(panel(active))status(active,e.message,true);else $('msg').textContent=e.message;}finally{done?.();b.disabled=false;}};return b;};
 function field(name,type='text',value='',options=[]){
  const l=N('label',name),e=N(type==='select'?'select':type==='textarea'?'textarea':'input');
@@ -795,8 +772,8 @@ function slipPicker(){
   async function load(){const ticket=++seq,month=m.v(),endLoad=globalThis.gActivity?.();result.replaceChildren();
    try{const d=await call('mySlip',{month});if(ticket!==seq||!allowed('payslip'))return;
     result.replaceChildren(table(['Salary details','Value'],salaryRows(d)));
-    if(can('payslip','print')&&can('wa_docs','create')&&allowed('communication'))result.append(btn('Get payslip on WhatsApp',async()=>{
-      try{reportFeedback20(await call('communication',{mode:'reports',part:'docs',kind:'PAYSLIP',request:crypto.randomUUID(),text:'Finalized payslip',month,ids:['U.'+uid],direct:true}))}
+    if(can('payslip','print')&&can('wa_docs','create')&&allowed('communication'))for(const email22 of [false,true])result.append(btn(email22?'Email payslip':'Get payslip on WhatsApp',async()=>{
+      try{reportFeedback20(await call('communication',{email22,mode:'reports',part:'docs',kind:'PAYSLIP',request:crypto.randomUUID(),text:'Finalized payslip',month,ids:['U.'+uid],direct:true}))}
       catch(e){reportFeedback20(e.message,true)}
     },'ghost'))
     if(can('payslip','print'))result.append(btn('Print payslip',async()=>{try{const slip=await call('mySlip',{month,print:true});await printDoc('Salary slip',slip.school,salaryRows(slip));}catch(e){result.append(N('p',e.message));}}));
@@ -836,12 +813,13 @@ addEventListener('institutionaccess',e=>{
   report.append(btn('My ID card · Print / Save PDF',async()=>{const card=await call('staffCard322');card.schoolInfo.logoUrl||=logoFor();await window.printStudentIDCard(card)},'ghost'))
  }
  if(can('wa_docs','create')&&allowed('communication')&&typeof location!=='undefined'){
-  const send322=async(kind,id,caption)=>{
-   const args={mode:'reports',part:'docs',request:crypto.randomUUID(),ids:['U.'+id],kind,text:caption,month:kind==='ATTENDANCE'?$('report').elements.month.value:monthNow()}
+  const send322=async(kind,id,caption,email22=false)=>{
+   const args={email22,mode:'reports',part:'docs',request:crypto.randomUUID(),ids:['U.'+id],kind,text:caption,month:kind==='ATTENDANCE'?$('report').elements.month.value:monthNow()}
    try{reportFeedback20(await call('communication',{...args,direct:true}))}
    catch(e){reportFeedback20(e.message,true)}
   }
-  if(uid&&uid!=='DEVELOPER')report.append(btn('PDF password',showPdfPassword20,'ghost'))
+  if(can('reports','print'))report.append(btn('Email monthly report',()=>send322('ATTENDANCE',$('reportUser').value||uid,'Monthly attendance report',true),'ghost'))
+  if(can('cards','print')&&uid!=='DEVELOPER')report.append(btn('Email my ID card',()=>send322('ID_CARD',uid,'School ID card',true),'ghost'))
   if(can('reports','print'))report.append(btn('Get on WhatsApp · Monthly report',()=>send322('ATTENDANCE',$('reportUser').value||uid,'Monthly attendance report'),'ghost'))
   if(can('cards','print')&&uid!=='DEVELOPER')report.append(btn('Get my ID on WhatsApp',()=>send322('ID_CARD',uid,'School ID card'),'ghost'))
  }

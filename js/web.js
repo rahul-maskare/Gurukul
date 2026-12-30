@@ -72,7 +72,7 @@ async function request(action,raw,timeout){
  if(action==='login'){
    if(!device){device=crypto.randomUUID();write('deviceId',device);}
    remember=body.rememberDevice!==false;delete body.rememberDevice;
- }else if(!hasSession())throw Error('Session expired. Log in again.');
+ }else if(action!=='enroll22'&&!hasSession())throw Error('Session expired. Log in again.');
  // Renew shortly before expiry. Session responses carry a fresh, scoped snapshot.
  const expires=Number(token.split('.')[0]);
  const renewal=action==='bootstrap'&&Number.isFinite(expires)&&expires-Date.now()<600000;
