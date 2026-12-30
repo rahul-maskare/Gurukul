@@ -35,11 +35,12 @@ function abortHost(msg) {
 function becomeAdmin() {
   if (isAdmin || !hostAttempt) return;
   hostAttempt = false; isAdmin = true; if (vnet) vnet.stop();
+  bindStudio();
   document.body.classList.add("admin");
-  teardown(); $("idle").hidden = false; $("unmute").hidden = true; $("idle").firstElementChild.textContent = "Pick a queue and press Go live.";
+  teardown(); $("idle").hidden = false; if ($("unmute")) $("unmute").hidden = true; $("idle").firstElementChild.textContent = "Pick a queue and press Go live.";
   try { const s = JSON.parse(localStorage.getItem("p2p_slots")); if (Array.isArray(s) && s.length) state.slots = s; } catch (_) {}
   localFiles.length = 0; state.slots.forEach(() => localFiles.push(null));
-  setStatus("Hosting", "live"); renderSlots(); $("drawer").hidden = false;
+  setStatus("Hosting", "live"); renderSlots(); toggleStudio(true);
   $("shareLink").value = location.origin + location.pathname.replace(/index\.html$/, "")+"#watch="+CONFIG.ROOM_ID;
 }
 /* quality per viewer shrinks as the audience grows, so more viewers never means failures */
@@ -95,12 +96,18 @@ async function getCam(f) {
     throw e;
   }
 }
+let openingSource = false;
 async function playSlot(i) {
+  if (!isAdmin || openingSource) return;
+  openingSource = true;
+  try { await openSource(i); } finally { openingSource = false; }
+}
+async function openSource(i) {
   const it = state.slots[i]; if (!it || !it.type) return;
   if (it.type === "file" && !localFiles[i]) return toast("Select the video file again: browsers can't keep local files after a reload.");
-  audioInit(); actx.resume(); // inside the click, so the browser allows audio
-  stopLive(); teardown(); $("idle").hidden = true; $("unmute").hidden = true; $("loopCk").checked = false; ytPaused = false;
   try {
+    if (it.type !== "url") { audioInit(); await actx.resume(); }
+  stopLive(); teardown(); $("idle").hidden = true; if ($("unmute")) $("unmute").hidden = true; $("loopCk").checked = false; ytPaused = false;
     if (it.type === "url") showItem(it);
     else if (it.type === "file") {
       fileVid.hidden = false; player.hidden = true; fileVid.muted = false; fileVid.volume = 1;
@@ -117,7 +124,7 @@ async function playSlot(i) {
     }
     if (rawStream) liveStream = new MediaStream([...rawStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
     if (liveStream && (it.type === "camera" || it.type === "screen")) { player.muted = true; player.srcObject = liveStream; player.play().catch(() => {}); }
-  } catch (e) { toast("Could not start this source: " + e.message); stopLive(); return; }
+  } catch (e) { toast("Could not start this source: " + e.message); stopAll(); return; }
   curType = it.type; state.current = i; bumpSeq();
   applyMirror(state); broadcast();
   if (liveStream) { let k = 0; conns.forEach((_, id) => setTimeout(() => callViewer(id), 120 * k++)); } // staggered so hundreds of viewers do not stall the host
@@ -158,7 +165,7 @@ function move(i, d) {
 }
 function refreshCtrl() {
   const it = state.slots[state.current], t = isAdmin && it ? it.type : null, live = !!liveStream;
-  const show = (id, f) => ($(id).hidden = !f);
+  const show = (id, f) => { const el = $(id); if (el) el.hidden = !f; };
   show("ctrl", !!t); show("noLive", !t); show("flipFab", t === "camera" && live);
   if (!t) { clearInterval(meterTimer); meterTimer = 0; return; }
   const yTube = t === "url" && !yt.hidden, media = t === "file" || t === "url";
@@ -185,73 +192,92 @@ function renderSlots() {
   }).join("");
   refreshCtrl();
 }
-$("slots").onclick = (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  const i = +b.dataset.i, a = b.dataset.a;
-  if (a === "url") { const u = document.querySelector(`[data-url="${i}"]`).value.trim(); if (u) setSlot(i, { type: "url", url: u, title: parseLink(u).label }); }
-  else if (a === "file") { pickIdx = i; $("filePick").click(); }
-  else if (a === "camera") setSlot(i, { type: "camera", title: "Live camera", facing: "user" });
-  else if (a === "screen") setSlot(i, { type: "screen", title: "Screen share" });
-  else if (a === "facing") {
-    if (i === state.current && liveStream) flipCamera();
-    else { state.slots[i].facing = state.slots[i].facing === "environment" ? "user" : "environment"; broadcast(); renderSlots(); }
-  }
-  else if (a === "play") playSlot(i);
-  else if (a === "up" || a === "down") move(i, a === "up" ? -1 : 1);
-  else if (a === "clear") setSlot(i, {});
-  else if (a === "remove" && state.slots.length > 1) {
-    const live = i === state.current; state.slots.splice(i, 1); localFiles.splice(i, 1);
-    if (live) stopAll(); else if (state.current > i) state.current--;
-    save(); broadcast(); renderSlots();
-  }
-};
-$("addQueue").onclick = () => { state.slots.push({}); localFiles.push(null); save(); broadcast(); renderSlots(); toast("Queue " + state.slots.length + " added"); };
-$("filePick").onchange = (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  setSlot(pickIdx, { type: "file", title: f.name }); localFiles[pickIdx] = f; e.target.value = "";
-};
-$("autoNext").onchange = (e) => (autoNext = e.target.checked);
-$("mirrorCk").onchange = (e) => { state.mirror = e.target.checked; applyMirror(state); broadcast(); };
-$("flipBtn").onclick = flipCamera; $("flipFab").onclick = flipCamera;
-$("stopAll").onclick = stopAll;
-
 /* ---------- live controls ---------- */
 const meterBuf = new Uint8Array(256), fmt = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 function drawMeter() { if (!meterAn) return; meterAn.getByteTimeDomainData(meterBuf); let m = 0; for (let i = 0; i < 256; i++) m = Math.max(m, Math.abs(meterBuf[i] - 128)); $("meterI").style.width = Math.min(100, (m / 128) * 150) + "%"; }
 function applyGains() { if (sendGain) sendGain.gain.value = $("muteBtn").dataset.m === "1" ? 0 : $("sendVol").value / 100; }
 function ctl(a, v) { applyCtl(a, v); conns.forEach((c) => c.open && c.send({ t: "ctl", a, v })); }
 const skipBy = (d) => { const el = mediaEl(); if (el && isFinite(el.duration)) ctl("seek", Math.min(el.duration, Math.max(0, el.currentTime + d))); };
-$("sendVol").oninput = applyGains;
-$("muteBtn").onclick = () => { const b = $("muteBtn"); b.dataset.m = b.dataset.m === "1" ? "0" : "1"; b.textContent = b.dataset.m === "1" ? "🔇 Unmute audio" : "🎤 Mute audio"; applyGains(); };
-$("monVol").oninput = () => { const v = $("monVol").value / 100; if (monGain) monGain.gain.value = v; player.volume = v; ytCmd("setVolume", [v * 100]); };
-$("vidBtn").onclick = () => { const t = liveStream && liveStream.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; $("vidBtn").textContent = t.enabled ? "🙈 Hide video" : "👁 Show video"; } };
-$("back10").onclick = () => skipBy(-10); $("fwd10").onclick = () => skipBy(10);
-$("playPause").onclick = () => { const el = mediaEl(), was = el ? el.paused : ytPaused; if (!el) ytPaused = !was; ctl(was ? "play" : "pause"); };
-$("seek").oninput = () => (dragging = true);
-$("seek").onchange = () => { dragging = false; const el = mediaEl(); if (el && isFinite(el.duration)) ctl("seek", ($("seek").value / 1000) * el.duration); };
-$("loopCk").onchange = (e) => ctl("loop", e.target.checked);
-fileVid.onended = () => { if (isAdmin && autoNext && !fileVid.loop) playNext(); };
-setInterval(() => { // progress bar
-  if (!isAdmin || $("vidCtl").hidden) return;
-  const el = mediaEl(); if (!el || !isFinite(el.duration)) return;
-  if (!dragging) $("seek").value = (el.currentTime / el.duration) * 1000;
-  $("timeLbl").textContent = fmt(el.currentTime) + " / " + fmt(el.duration);
-}, 500);
-
-/* ---------- admin login (PIN, then single-host check) ---------- */
-function openLogin(){if(isAdmin)$('drawer').hidden=false}
-$('adminBtn').onclick=openLogin
 window.addEventListener('pagehide',()=>{
  if(hnet)hnet.stop()
  if(vnet)vnet.stop()
  document.querySelectorAll('video,audio').forEach(v=>v.srcObject?.getTracks?.().forEach(t=>t.stop()))
 })
-/* ---------- popup tabs + share ---------- */
-document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
-  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
-  document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== b.dataset.tab));
-}));
-$("copyLink").onclick = async () => {
-  try { await navigator.clipboard.writeText($("shareLink").value); toast("Viewer link copied"); } catch (_) { $("shareLink").select(); toast("Select the link and copy it"); }
-};
 
+function studioReady() {
+  const required = "drawer slots filePick fileVid addQueue stopAll adminBtn closeDrawer shareLink shareCount sendVol muteBtn vidBtn loopCk vidCtl seek timeLbl meterI";
+  return required.split(" ").every(id => $(id)) && typeof HostNet === "function" && typeof parseLink === "function";
+}
+function toggleStudio(open) {
+  if (!isAdmin) return;
+  $("drawer").hidden = !open;
+  $("adminBtn").setAttribute("aria-expanded", String(open));
+  $(open ? "closeDrawer" : "adminBtn").focus({preventScroll:true});
+}
+// Called once, after the session exchange and host registration succeed.
+function bindStudio() {
+  const on = (id, event, handler) => $(id)?.addEventListener(event, handler);
+  on("adminBtn", "click", () => toggleStudio(true));
+  on("closeDrawer", "click", () => toggleStudio(false));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !$("drawer").hidden) toggleStudio(false);
+  });
+  on("slots", "click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const i = +b.dataset.i, a = b.dataset.a;
+    if (a === "url") { const u = document.querySelector(`[data-url="${i}"]`).value.trim(); if (u) setSlot(i, { type: "url", url: u, title: parseLink(u).label }); }
+    else if (a === "file") { pickIdx = i; $("filePick").click(); }
+    else if (a === "camera") setSlot(i, { type: "camera", title: "Live camera", facing: "user" });
+    else if (a === "screen") setSlot(i, { type: "screen", title: "Screen share" });
+    else if (a === "facing") {
+      if (i === state.current && liveStream) flipCamera();
+      else { state.slots[i].facing = state.slots[i].facing === "environment" ? "user" : "environment"; broadcast(); renderSlots(); }
+    }
+    else if (a === "play") playSlot(i);
+    else if (a === "up" || a === "down") move(i, a === "up" ? -1 : 1);
+    else if (a === "clear") setSlot(i, {});
+    else if (a === "remove" && state.slots.length > 1) {
+      const live = i === state.current; state.slots.splice(i, 1); localFiles.splice(i, 1);
+      if (live) stopAll(); else if (state.current > i) state.current--;
+      save(); broadcast(); renderSlots();
+    }
+  });
+  on("addQueue", "click", () => { state.slots.push({}); localFiles.push(null); save(); broadcast(); renderSlots(); toast("Queue " + state.slots.length + " added"); });
+  on("filePick", "change", (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    setSlot(pickIdx, { type: "file", title: f.name }); localFiles[pickIdx] = f; e.target.value = "";
+  });
+  on("autoNext", "change", (e) => (autoNext = e.target.checked));
+  on("mirrorCk", "change", (e) => { state.mirror = e.target.checked; applyMirror(state); broadcast(); });
+  on("flipBtn", "click", flipCamera);
+  on("flipFab", "click", flipCamera);
+  on("stopAll", "click", stopAll);
+  
+  on("sendVol", "input", applyGains);
+  on("muteBtn", "click", () => { const b = $("muteBtn"); b.dataset.m = b.dataset.m === "1" ? "0" : "1"; b.textContent = b.dataset.m === "1" ? "🔇 Unmute audio" : "🎤 Mute audio"; applyGains(); });
+  on("monVol", "input", () => { const v = $("monVol").value / 100; if (monGain) monGain.gain.value = v; player.volume = v; ytCmd("setVolume", [v * 100]); });
+  on("vidBtn", "click", () => { const t = liveStream && liveStream.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; $("vidBtn").textContent = t.enabled ? "🙈 Hide video" : "👁 Show video"; } });
+  on("back10", "click", () => skipBy(-10));
+  on("fwd10", "click", () => skipBy(10));
+  on("playPause", "click", () => { const el = mediaEl(), was = el ? el.paused : ytPaused; if (!el) ytPaused = !was; ctl(was ? "play" : "pause"); });
+  on("seek", "input", () => (dragging = true));
+  on("seek", "change", () => { dragging = false; const el = mediaEl(); if (el && isFinite(el.duration)) ctl("seek", ($("seek").value / 1000) * el.duration); });
+  on("loopCk", "change", (e) => ctl("loop", e.target.checked));
+  fileVid.onended = () => { if (isAdmin && autoNext && !fileVid.loop) playNext(); };
+  setInterval(() => { // progress bar
+    if (!isAdmin || $("vidCtl").hidden) return;
+    const el = mediaEl(); if (!el || !isFinite(el.duration)) return;
+    if (!dragging) $("seek").value = (el.currentTime / el.duration) * 1000;
+    $("timeLbl").textContent = fmt(el.currentTime) + " / " + fmt(el.duration);
+  }, 500);
+  
+  /* ---------- popup tabs + share ---------- */
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== b.dataset.tab));
+  }));
+  on("copyLink", "click", async () => {
+    try { await navigator.clipboard.writeText($("shareLink").value); toast("Viewer link copied"); } catch (_) { $("shareLink").select(); toast("Select the link and copy it"); }
+  });
+  
+}

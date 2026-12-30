@@ -592,7 +592,7 @@ function live(){
   f.allow=owner?'camera; microphone; fullscreen; autoplay; clipboard-write; display-capture':'autoplay; fullscreen'
   f.referrerPolicy='no-referrer'
   f.style.cssText='display:block;width:100%;height:76vh;height:76dvh;max-width:100%;border:0;border-radius:18px;background:#0b1323'
-  f.src=new URL('live/'+url,document.baseURI).href
+  f.src=new URL('live/?v=R22.2'+url,document.baseURI).href
   screen.replaceChildren(f)
   requestAnimationFrame(()=>f.scrollIntoView({block:'center',behavior:'instant'}))
  }

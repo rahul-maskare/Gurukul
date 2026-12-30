@@ -39,7 +39,7 @@ function tryPlay() { // sound first, fall back to muted autoplay
 }
 function showItem(item) {
   teardown(); curType = item && item.type;
-  $("unmute").hidden = unlocked || isAdmin;
+  if ($("unmute")) $("unmute").hidden = unlocked || isAdmin;
   if (!item || !item.type) { $("idle").hidden = false; return; }
   $("idle").hidden = true;
   if (item.type !== "url") return; // camera/file/screen arrive through WebRTC
@@ -64,7 +64,7 @@ function showItem(item) {
 function showStream(s) {
   teardown(); $("idle").hidden = true;
   player.muted = vmuted; player.srcObject = s; tryPlay();
-  $("unmute").hidden = unlocked;
+  if ($("unmute")) $("unmute").hidden = unlocked;
   if (!isAdmin) { document.body.classList.add("watching"); goFullscreen(); }
 }
 player.onended = () => { if (isAdmin && autoNext) playNext(); };
@@ -72,7 +72,11 @@ window.addEventListener("message", (e) => {
   if (!isAdmin || !/youtube/.test(e.origin)) return;
   try { const d = JSON.parse(e.data); if (d.event === "onStateChange" && d.info === 0 && autoNext) playNext(); } catch (_) {}
 });
-$("fsBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+$("fsBtn")?.addEventListener("click", async () => {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement) return goFullscreen();
+  try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+  catch { toast("Use your browser to exit fullscreen"); }
+});
 
 /* ---------- one-press sound + fullscreen (browsers require a gesture) ---------- */
 let unlocked = false;
@@ -88,11 +92,11 @@ function unlock(e) {
   unlocked = true;
   if (!isAdmin) player.muted = vmuted;
   yt.contentWindow && yt.contentWindow.postMessage(JSON.stringify({ event: "command", func: "unMute", args: [] }), "*");
-  $("unmute").hidden = true; goFullscreen();
+  if ($("unmute")) $("unmute").hidden = true; goFullscreen();
   GESTURES.forEach((t) => document.removeEventListener(t, unlock, true));
 }
 GESTURES.forEach((t) => document.addEventListener(t, unlock, true));
-$("unmute").onclick = () => unlock();
+
 
 /* ---------- admin-only connection log (viewers keep no log: nothing slows playback) ---------- */
 const netLog = [];
@@ -182,6 +186,11 @@ window.addEventListener('DOMContentLoaded',async()=>{
  if(!window.Peer){setStatus('Connection library unavailable. Reload to retry.','wait');return}
  if(entry10[1]==='host'){
   try{
+   if(typeof studioReady !== 'function' || !studioReady()){
+     setStatus('Studio incomplete','wait')
+     $('idle').firstElementChild.textContent='Close Live and reopen it from the staff portal. If this continues, refresh the live module files.'
+     return
+   }
    history.replaceState(null,'',location.pathname)
    setStatus('Opening studio…','wait')
    const {request}=await import('../js/connection.js')

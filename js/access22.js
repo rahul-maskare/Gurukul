@@ -1,3 +1,29 @@
+
+// Keep only the prepared image for this form, never the original in storage.
+async function prepareStaffPhoto(file){
+ const invalid=()=>Error('Select a valid JPG, JPEG or PNG photo.')
+ if(!file||!/[.](jpe?g|png)$/i.test(file.name))throw invalid()
+ const h=new Uint8Array(await file.slice(0,8).arrayBuffer())
+ const png=/[.]png$/i.test(file.name)
+ if(!(png?[137,80,78,71,13,10,26,10]:[255,216,255]).every((n,i)=>h[i]===n))throw invalid()
+ const url=URL.createObjectURL(file)
+ try{
+  const img=new Image()
+  await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(invalid());img.src=url})
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+  if(!ctx)throw Error('This device could not prepare the photo.')
+  const size=Math.max(img.naturalWidth,img.naturalHeight)
+  for(let side=Math.min(1400,size);side>=1;side=Math.floor(side*.75)){
+   canvas.width=Math.max(1,Math.round(img.naturalWidth*side/size))
+   canvas.height=Math.max(1,Math.round(img.naturalHeight*side/size))
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(img,0,0,canvas.width,canvas.height)
+   const result=canvas.toDataURL('image/jpeg',.88)
+   if(result.startsWith('data:image/jpeg;base64,')&&result.length<350000)return result
+  }
+  throw invalid()
+ }finally{URL.revokeObjectURL(url)}
+}
 const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
 function button(label,run){
  const b=make('button',label);b.type='button';b.onclick=run;return b
@@ -59,7 +85,7 @@ export function join22(api){
    field('address','Address','text',120);field('city','City');field('state','State')
    field('pin','PIN code','text',6).pattern='[1-9][0-9]{5}'
    field('department','Department');field('designation','Designation');field('qualification','Qualification');field('joining','Joining date','date')
-   const file=field('photo','Photo · JPEG or PNG up to 290 KB','file');file.accept='image/jpeg,image/png'
+   const file=field('photo','Photo · JPG, JPEG or PNG','file');file.accept='.jpg,.jpeg,.png,image/jpeg,image/png'
   }
   for(const key of ['password','confirm']){
    const el=field(key,key==='confirm'?'Confirm password':'New password','password',128);el.minLength=8;el.autocomplete='new-password'
@@ -70,7 +96,7 @@ export function join22(api){
   const code=field('code','Six-digit code','text',6);code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.disabled=true
   const submit=make('button',reset?'Update password':'Submit for approval');submit.disabled=true;submit.type='submit';f.append(submit)
   f.onsubmit=e=>{e.preventDefault();go('finish')}
-  let busy=false,until=0
+  let busy=false,until=0,preparedFile,preparedPhoto
   async function go(op){
    if(busy)return
    if(op==='start'&&Date.now()<until){status.textContent='Wait '+Math.ceil((until-Date.now())/1000)+' seconds to resend.';return}
@@ -78,7 +104,7 @@ export function join22(api){
    controls.confirm.setCustomValidity(controls.password.value===controls.confirm.value?'':'Passwords must match')
    if(!reset){
     const file=controls.photo.files[0]
-    controls.photo.setCustomValidity(file&&(!['image/jpeg','image/png'].includes(file.type)||file.size>290000||!/[.](jpe?g|png)$/i.test(file.name))?'Select a JPG, JPEG or PNG up to 290 KB':'')
+    controls.photo.setCustomValidity(file&&(!/[.](jpe?g|png)$/i.test(file.name))?'Select a JPG, JPEG or PNG':'')
    }
    if(!reset){
     const t=controls
@@ -91,10 +117,19 @@ export function join22(api){
    if(!f.reportValidity()){code.disabled=!until;return}
    busy=request.disabled=submit.disabled=true;status.textContent=op==='start'?'Requesting code…':'Submitting…'
    try{
+    if(!reset&&preparedFile!==controls.photo.files[0]){
+     const input=controls.photo,selected=input.files[0]
+     status.textContent='Preparing photo…'
+     try{preparedPhoto=await prepareStaffPhoto(selected)}
+     catch(e){input.setCustomValidity(e.message);input.reportValidity();throw e}
+     if(input.files[0]!==selected)throw Error('Photo changed. Please try again.')
+     preparedFile=selected
+     status.textContent=op==='start'?'Requesting code…':'Submitting…'
+    }
     const data={op,reset,id:controls.id.value,email:controls.email.value,phone:phone.value}
     if(op==='finish'){
      Object.assign(data,Object.fromEntries(new FormData(f)))
-     if(!reset)data.photo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Cannot open photo'));reader.onload=()=>resolve(reader.result);reader.readAsDataURL(data.photo)})
+     if(!reset)data.photo=preparedPhoto
     }
     const r=await api('enroll22',data,{silent:true})
     status.textContent=r.message

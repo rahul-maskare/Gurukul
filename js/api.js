@@ -84,29 +84,6 @@ const reusableReads=new Set(['people','studentList','admissionClasses','roster',
 const examReads=new Set(['meta','currentRoster','roster','results','reportResults','annualRules','annual','timetableList','substituteOptions','timetablePublishList','timetablePrint','grantList','syllabusGet','paperGet','attendanceList','categories','assessmentList','seatingList','printRoster','markPrint','markPrintBatch','annualPrint','templatePrint','admitPrint','dashboard','settingsGet','history']);
 const examShare=new Set(['meta','currentRoster','roster','results','annualRules','annual','timetableList','substituteOptions','timetablePublishList','syllabusGet','attendanceList','categories','assessmentList','seatingList','dashboard','settingsGet','history']);
 const inFlight=new Map();
-// Keep space for interactive writes. Never replay a submission.
-let activeReads20=0
-const waiting20=[]
-async function boundedRead20(fn,current){
- if(activeReads20>=3){
-  await new Promise((resolve,reject)=>{
-   const start=()=>{clearTimeout(timer);resolve()}
-   const timer=setTimeout(()=>{
-    const i=waiting20.indexOf(start)
-    if(i>=0)waiting20.splice(i,1)
-    reject(Error('Too many open views. Retry this screen.'))
-   },12000)
-   waiting20.push(start)
-  })
- }else activeReads20++
- try{
-  if(!current())throw Error('Data changed. Reopen this view.')
-  return await fn()
- }finally{
-  const next=waiting20.shift()
-  if(next)next();else activeReads20--
- }
-}
 const dateFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
 const dateKey=()=>dateFormatter.format(new Date());
 let cacheDate='',lastSuccess=0,retryAfter=0,failures=0,state='empty',lastError='';
@@ -173,7 +150,7 @@ function cached(action,body){
 // Join a background sync briefly. A slow or failed sync must not hold the screen hostage.
 async function joinSnapshot(){
  if(!refreshPromise)return;
- let timer;try{await Promise.race([refreshPromise,new Promise(resolve=>timer=setTimeout(resolve,110))]);}
+ let timer;try{await Promise.race([refreshPromise,new Promise(resolve=>timer=setTimeout(resolve,320))]);}
  catch(e){if(!hasSession())throw e;}
  finally{clearTimeout(timer);}
 }
@@ -199,7 +176,7 @@ export async function api(action,body={},options={}){
  const promotionRead=action==='promote'&&['meta','preview','resume','status'].includes(body.mode);
  const comm=action==='institution'&&body.op==='communication'
  const communicationRead=comm&&!body.save&&!body.commit&&!body.direct&&['menu','messages','settings','stats','templates','chats','contacts','replies','reports','notices','pdf','drafts'].includes(body.mode)
- const institutionRead=communicationRead||action==='institution'&&body.op==='collective26'&&['options','view'].includes(body.mode)||action==='institution'&&['liveStatus','liveHosts','wingSetup322','sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
+ const institutionRead=communicationRead||action==='institution'&&['liveStatus','liveHosts','wingSetup322','sheetLookup','followPlan','staffOptions','pendingCount','policyInfo','policyPlan','ledger','caseList','scheduleList','exportPreview','findRecords','arrivalList','reviewItems','desk','applicationDetail','mySlips','mySlip','access','brandingGet','releaseList','releasePlan','developerOverview','developerPreview','grantBatchPlan','operationsOverview','mailInfo','mailContacts','mailHistory','grantUsers','grantGet','payrollConfig','salaryTargets','payrollTargets','salary','payrollDetail','payrollOverview','attendanceAnalytics','tvSummary','analyticsOptions','academicAnalytics','analyticsAlerts','taskOptions','tasks','performance'].includes(body.op);
  const read=institutionRead||promotionRead||reusableReads.has(action)||examShare.has(body.op)&&action==='exam'||action==='studentDetail'||action==='staffPhoto'||(action==='perms'&&body.load===true);
  // Only changes to the directory, attendance or grants require a full snapshot.
  const directAttendance=['checkin','checkout','leave'].includes(action);
@@ -216,7 +193,7 @@ export async function api(action,body={},options={}){
  if(key&&inFlight.has(key))return structuredClone(await inFlight.get(key));
  const version=generation;
  const isCurrent=()=>version===generation&&(action!=='exam'||examVersion===examGeneration)&&(action!=='institution'||institutionVersion===institutionGeneration);
- const run20=async()=>{
+ const work=async()=>{
   foreground++;
   try{
    const start=Date.now();
@@ -232,7 +209,6 @@ export async function api(action,body={},options={}){
   }finally{foreground--;}
  };
  try{
-  const work=read?()=>boundedRead20(run20,()=>scope11===context11&&isCurrent()&&hasSession()):run20
   const callPromise=comm?(options.silent?work():lightRead(work)):options.silent===true&&(action==='session'||action==='report'||institutionRead||action==='institution'&&['liveClose','mailSend','guide'].includes(body.op))?work():share&&action!=='bootstrap'?lightRead(work):withBusy(work);
   const promise=callPromise.then(result=>{if(share&&!isCurrent())throw Error('Data changed while loading. Please refresh this screen.');return result;});
   if(key)inFlight.set(key,promise);
