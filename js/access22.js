@@ -90,8 +90,8 @@ export function join22(api){
    field('department','Department');field('designation','Designation');field('qualification','Qualification');field('joining','Joining date','date')
    field('fatherName',"Father’s name",'text',80).minLength=2
    const extra=(name,label,max)=>{const el=field(name,label,'text',max);el.required=false;return el}
-   const aadhaar=extra('aadhaar','Aadhaar or alternate ID below',12);aadhaar.pattern='[2-9][0-9]{11}';aadhaar.inputMode='numeric'
-   extra('proofType','Other ID type',60);extra('proofNumber','Other ID number',60)
+   const aadhaar=extra('aadhaar','Aadhaar number · 12 digits',12);aadhaar.pattern='[2-9][0-9]{11}';aadhaar.inputMode='numeric'
+   aadhaar.required=true
    extra('bankName','Bank name',90);extra('bankBranch','Bank branch',90)
    const acc=extra('account','Bank account number',20);acc.inputMode='numeric';acc.pattern='[0-9]{6,20}'
    extra('ifsc','Bank IFSC',11).pattern='[a-zA-Z]{4}0[a-zA-Z0-9]{6}'
@@ -108,6 +108,16 @@ export function join22(api){
   const submit=make('button',reset?'Update password':'Submit for approval');submit.disabled=true;submit.type='submit';f.append(submit)
   f.noValidate=true;f.onsubmit=e=>{e.preventDefault();go('finish')}
   let busy=false,until=0,preparedFile,preparedPhoto
+  let timer
+  function countdown(){
+   clearTimeout(timer)
+   if(!f.isConnected)return
+   const left=Math.max(0,Math.ceil((until-Date.now())/1000))
+   request.disabled=busy||left>0
+   if(until)request.textContent=left?'Resend code in '+left+'s':'Resend code'
+   if(left)timer=setTimeout(countdown,Math.min(1000,until-Date.now()+20))
+  }
+  f.closest('dialog').addEventListener('close',()=>clearTimeout(timer),{once:true})
   async function go(op){
    if(busy)return
    if(op==='start'&&Date.now()<until){status.textContent='Wait '+Math.ceil((until-Date.now())/1000)+' seconds to resend.';return}
@@ -127,8 +137,6 @@ export function join22(api){
    if(reset)controls.email.setCustomValidity(!controls.email.value&&!phone.value?'Enter email or mobile number':'')
    else{
     const v=k=>controls[k].value.trim()
-    controls.aadhaar.setCustomValidity(!v('aadhaar')&&!(v('proofType')&&v('proofNumber'))?'Enter Aadhaar or another ID':'')
-    controls.proofType.required=!!v('proofNumber');controls.proofNumber.required=!!v('proofType')
     controls.account.required=controls.bankName.required=controls.ifsc.required=!!(v('bankName')||v('account')||v('bankBranch')||v('ifsc'))
    }
    if(!f.reportValidity()){code.disabled=!until;return}
@@ -152,9 +160,9 @@ export function join22(api){
     const r=await api('enroll22',data,{silent:true})
     status.textContent=r.message
     if(op==='finish'){f.reset();f.remove();if(r.pdf)receipt23(box,r.pdf);return}
-    until=Date.now()+60000;request.textContent='Resend code';code.disabled=false;code.focus()
+    until=Date.now()+60000;code.disabled=false;code.focus()
    }catch(e){status.textContent=e.message}
-   finally{busy=request.disabled=false;submit.disabled=code.disabled=!until;status.scrollIntoView({block:'nearest'})}
+   finally{busy=false;countdown();submit.disabled=code.disabled=!until;status.scrollIntoView({block:'nearest'})}
   }
  }
 }
@@ -255,9 +263,9 @@ function reviewLayout23(){
 reviewLayout23()
 function files23(form){
  const inputs=[]
- for(const label of ['Aadhaar','Other ID','Bank passbook','Supporting record']){
-  const group=make('label',label+' · JPG, JPEG or PNG'),input=make('input')
-  input.type='file';input.accept='.jpg,.jpeg,.png,image/jpeg,image/png'
+ for(const label of ['Aadhaar']){
+  const group=make('label',label+' · JPG, JPEG or PNG · Checked during submission. Image not retained.'),input=make('input')
+  input.required=true;input.type='file';input.accept='.jpg,.jpeg,.png,image/jpeg,image/png'
   const preview=make('img');preview.hidden=true;preview.alt=label+' preview'
   let url=''
   function clear(){if(url)URL.revokeObjectURL(url);url='';preview.hidden=true;preview.removeAttribute('src')}

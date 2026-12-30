@@ -23,7 +23,7 @@ function reportFeedback20(result,error=false){
  n.dataset.error=String(error)
  const status=result?.status||''
  n.textContent=error?String(result):result?.duplicate?'Already requested · '+status:
- status&&!['QUEUED','WAITING_FOR_DOCUMENT'].includes(status)?status:'✓ Request queued'
+ status&&!['QUEUED','WAITING_FOR_DOCUMENT'].includes(status)?status:'Delivery requested'
  const host=document.querySelector('dialog[open]')||document.body
  host.append(n)
  noticeTimer20=setTimeout(()=>n.remove(),error?4800:1500)
@@ -801,8 +801,8 @@ addEventListener('institutionaccess',e=>{
   document.getElementById('websiteManager320')?.remove();
   document.getElementById('waCenter')?.remove()
   if(allowed('communication')){
-   const link=btn('Communication Center',()=>import('./communication.js?v=28u7').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
-   link.id='waCenter';link.title='Communication Center';link.setAttribute('aria-label',link.title)
+   const link=btn('Communication Center',()=>import('./communication.js?v=r24').then(m=>m.openCenter(body=>call('communication',body))),'tile action-row')
+   link.className='nav-icon';link.id='waCenter';link.title='Communication Center';link.setAttribute('aria-label',link.title)
    link.textContent=''
    const ico=document.createElementNS('http://www.w3.org/2000/svg','svg')
    ico.setAttribute('aria-hidden','true');ico.setAttribute('viewBox','0 0 24 24')
@@ -827,7 +827,7 @@ addEventListener('institutionaccess',e=>{
   if(can('reports','print'))report.append(btn('Get on WhatsApp · Monthly report',()=>send322('ATTENDANCE',$('reportUser').value||uid,'Monthly attendance report'),'ghost'))
   if(can('cards','print')&&uid!=='DEVELOPER')report.append(btn('Get my ID on WhatsApp',()=>send322('ID_CARD',uid,'School ID card'),'ghost'))
  }
- if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=28u7').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
+ if(admin()&&can('wa_docs','create')&&allowed('communication'))report.append(btn('Send to WhatsApp',()=>import('./communication.js?v=r24').then(m=>m.openCenter(body=>call('communication',body),'docs')),'ghost'))
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));
@@ -922,7 +922,8 @@ function mountInbox23(e){
  html body #inboxTools23 #bell23 span:not([hidden]){position:absolute!important;top:-4px;right:-5px;min-width:21px;height:21px;display:grid!important;place-items:center;font:bold 12px/1 system-ui!important;background:#b81c42!important;color:#fff!important;padding:0 4px;border-radius:20px;box-sizing:border-box}
  html body #appHeader #inboxTools23{display:flex!important;align-items:center;flex:0 0 auto;gap:6px;margin:0}
  html body #appHeader #inboxTools23 :is(#waCenter,#bell23){width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;display:grid!important;place-items:center!important;padding:0!important;margin:0!important;position:relative!important;inset:auto!important;border-radius:50%!important;color:inherit!important;flex:none!important}
- html body #appHeader #inboxTools23 #waCenter{order:99!important}
+ html body #appHeader #inboxTools23 #waCenter{order:99!important;display:flex!important;align-items:center!important;justify-content:center!important;line-height:0!important;text-indent:0!important;gap:0!important}
+ html body #appHeader #inboxTools23 #waCenter>svg{position:absolute!important;inset:0!important;margin:auto!important;transform:none!important;max-width:none!important;flex-shrink:0!important;display:block!important;pointer-events:none}
  html body #appHeader #inboxTools23 svg{width:23px!important;height:23px!important;stroke:currentColor!important;fill:none!important;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
  #appHeader #inboxTools23 #waCenter::before,#appHeader #inboxTools23 #waCenter::after{content:none!important}
  #appHeader.withInbox23{display:flex;align-items:center;max-width:100vw;box-sizing:border-box}

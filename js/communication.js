@@ -77,21 +77,31 @@ export async function openCenter(request,initial=''){
  async function view(){
  watch=null;dirty=false;part=menu.value;main.replaceChildren()
  if(['dashboard','analytics','gateway'].includes(part)){
- const controls=box(main,'Period · India time'),today=new Date(Date.now()+19800000).toISOString().slice(0,10)
+ const filters=el('details')
+ filters.append(el('summary','Filter by date or event'));main.append(filters)
+ filters.open=part==='analytics'
+ const controls=box(filters,'Period · India time'),today=new Date(Date.now()+19800000).toISOString().slice(0,10)
  const start=field(controls,'From','date',today),end=field(controls,'Through','date',today),filter=field(controls,'Exact status, event, template ID, campaign or sender ID')
  const out=el('div')
  async function stats(){
- const {g,counts,online,average,paused,window:hours,hour}=await api('stats',{from:stamp(start.value+'T00:00'),to:stamp(end.value+'T23:59')+59999,filter:filter.value.trim()})
+ const {g,diagnostic=[],counts,online,average,paused,window:hours,hour}=await api('stats',{from:stamp(start.value+'T00:00'),to:stamp(end.value+'T23:59')+59999,filter:filter.value.trim()})
  out.replaceChildren()
- const info=box(out,(online?g.state:'Offline or stale')+' · '+(paused?'Paused':'Queue enabled'))
- if(hours)info.append(el('p','Sending hours '+hours[0]+':00 – '+hours[1]+':00 IST. '+(hour<hours[0]||hour>=hours[1]?'Outside sending hours. ':'')+(!online?'Check Ubuntu service, clock and deployment.':paused?'Resume sending in Gateway Management.':g.state!=='READY'?'Check pairing on the school server.':counts.CONSENT_REQUIRED?'Review contacts waiting for verified consent.':'Check the queue for document and scheduling holds.')))
- info.append(el('p','Last heartbeat '+when(g.heartbeat)+' · local events '+(g.pending??'—')+' · uptime '+(g.uptime??'—')+' s · version '+(g.version||'—')),el('p','Mean time to send including holds '+(average??'—')+' s '+(g.error||'')))
+ const label={SESSION_STALLED:'Reconnecting WhatsApp',SYNC_RETRY:'Retrying sync',REVIEW:'Review held events',RECOVERED:'Recovered',QR_REQUIRED:'Pairing required',AUTH_FAILURE:'Authentication failed',STARTING:'Starting',READY:'Ready'}
+ const info=box(out,(online?(label[g.condition]||g.state):'Offline or stale')+' · '+(paused?'Paused':'Automatic delivery'))
+ if(hours)info.append(el('p','Sending hours '+hours[0]+':00 – '+hours[1]+':00 IST. '+(hour<hours[0]||hour>=hours[1]?'Outside sending hours. ':'')+(!online?'Check Ubuntu service, clock and deployment.':paused?'Resume sending in Gateway Management.':g.state!=='READY'?'Check pairing on the school server.':counts.CONSENT_REQUIRED?'Some deliveries are paused. Check delivery history.':'Scheduled messages run automatically.')))
+ info.append(el('p','Last heartbeat '+when(g.heartbeat)+' · local events '+(g.pending??'—')+' · uptime '+(g.uptime??'—')+' s · version '+(g.build||g.version||'—')),el('p','Mean time to send including holds '+(average??'—')+' s '+(g.error||'')))
+ if(diagnostic.length){const logs=el('details');logs.append(el('summary','Latest channel checks'));for(const row of diagnostic)logs.append(el('p',row.name.replaceAll('_',' ')+' · '+row.state+' · '+when(row.time)));info.append(logs)}
  if(part==='gateway'&&can('gateway','settings'))for(const command of ['pause','resume','restart'])info.append(btn(command==='pause'?'Emergency pause':command,async()=>{if(confirm(command+' delivery service?')){await api('control',{command});await stats()}}))
  const chart=box(out,'Message counts')
  if(!Object.keys(counts).length)chart.append(el('p','No activity in this period.'))
  for(const [name,num] of Object.entries(counts)){const p=el('progress');p.max=Math.max(...Object.values(counts));p.value=num;p.setAttribute('aria-label',name);chart.append(el('div',name+' · '+num),p)}
  }
- controls.append(btn('Apply',stats));main.append(out);await stats();return
+ controls.append(btn('Apply',stats));main.append(out);await stats()
+ if(['dashboard','gateway'].includes(part)){
+  let last=Date.now()
+  watch={host:out,reload:async()=>{if(Date.now()-last<20000||out.contains(document.activeElement)||out.querySelector('details[open]'))return;last=Date.now();await stats()}}
+ }
+ return
  }
  if(part==='settings'){
  const data=await api('settings'),fields={}
@@ -168,7 +178,8 @@ export async function openCenter(request,initial=''){
  event.onchange=lang.onchange=load;load();return
  }
  if(part==='contacts'){
- main.append(el('p','Generated documents use the registered school number automatically. Change incorrect numbers in the school profile.'))
+ main.append(el('p','School profiles supply numbers automatically.'))
+
  return search(main,'contacts',(rows,x)=>{
  const b=box(rows,x.name+' · '+x.phone)
  const status=x.stopped?'Stopped by recipient':x.fileStatus|| (x.eligible?'Connected':x.fileStatus===''?'Automatic documents':'On hold')
@@ -188,7 +199,10 @@ export async function openCenter(request,initial=''){
  })
  const kind=part==='docs'?field(b,'Individual PDF per selected recipient','select','ATTENDANCE',[['ATTENDANCE','Monthly attendance'],['ID_CARD','School ID card'],['PAYSLIP','Finalized payslip'],...(can('send','create')?[['UPLOAD','Upload an existing individual PDF']]:[])]):null
  const month=kind?field(b,'Report month','month',new Date().toISOString().slice(0,7)):null
- const text=field(b,'Message','area'),at=can('schedule','create')?field(b,'Schedule · India time','datetime-local'):null,expires=field(b,'Expiry · India time','datetime-local')
+ const timing=el('details')
+ timing.append(el('summary','Timing · send now by default'));b.append(timing)
+ if(part==='schedule')timing.open=true
+ const text=field(b,'Message','area'),at=can('schedule','create')?field(timing,'Schedule · India time','datetime-local'):null,expires=field(timing,'Expiry · India time','datetime-local')
  const ref=part==='docs'?field(b,'Original document number & version'):null
  const file=ref?field(b,'Single recipient PDF · up to 1.4 MB','file'):null
  let notice
@@ -218,9 +232,9 @@ export async function openCenter(request,initial=''){
  if(kind&&kind.value!=='UPLOAD'){
  const args={ids:data.ids,request:token,kind:kind.value,month:month.value,text:data.text}
  const list=await api('reports',args)
- review.replaceChildren(el('p',args.text,'bubble'),el('p',list.map(x=>x.slice(0,4).join(' · ')).join(' / ')),btn('Queue individual PDFs',async()=>{
- if(!confirm('Queue one private document for each listed person?'))return
- await api('reports',{...args,list,commit:true});dirty=false;await view();return 'Documents queued'
+ review.replaceChildren(el('p',args.text,'bubble'),el('p',list.map(x=>x.slice(0,4).join(' · ')).join(' / ')),btn('Send individual PDFs',async()=>{
+ if(!confirm('Send one private document for each listed person?'))return
+ await api('reports',{...args,list,commit:true});dirty=false;await view();return 'Documents requested'
  }))
  return
  }
@@ -236,9 +250,9 @@ export async function openCenter(request,initial=''){
  const a=el('a','Check original PDF');a.href=URL.createObjectURL(file.files[0]);a.target='_blank';a.rel='noopener noreferrer'
  dlg.addEventListener('close',()=>URL.revokeObjectURL(a.href),{once:true});review.append(a)
  }
- if(result.list.length)review.append(btn('Queue message',async()=>{
- if(!confirm(data.pdf?'Have you checked every page belongs to this recipient?':'Queue the reviewed messages?'))return
- const r=await api('compose',{...data,commit:true,list:result.list});dirty=false;await view();return 'Message queued · '+r.count
+ if(result.list.length)review.append(btn('Send message',async()=>{
+ if(!confirm(data.pdf?'Have you checked every page belongs to this recipient?':'Send the reviewed messages?'))return
+ const r=await api('compose',{...data,commit:true,list:result.list});dirty=false;await view();return 'Delivery requested · '+r.count
  }))
  }),review)
  if(part==='send')return
@@ -272,9 +286,9 @@ export async function openCenter(request,initial=''){
  const reply=field(b,'Reply to '+x.phone,'area')
  let token=crypto.randomUUID()
  reply.oninput=()=>{token=crypto.randomUUID();dirty=true}
- b.append(btn('Queue reply',async()=>{
+ b.append(btn('Send reply',async()=>{
  if(!confirm('Send this reply to '+x.phone+'?'))return
- await api('reply',{phone:x.phone,text:reply.value,request:token});dirty=false;reply.value='';await messages(log,x.phone);return 'Message queued'
+ await api('reply',{phone:x.phone,text:reply.value,request:token});dirty=false;reply.value='';await messages(log,x.phone);return 'Delivery requested'
  }))
  }
  await messages(log,x.phone);right.scrollIntoView({block:'start'})
@@ -288,7 +302,12 @@ export async function openCenter(request,initial=''){
  const response=await request({mode:'menu',start26:initial||'auto',from:stamp(today+'T00:00'),to:stamp(today+'T23:59')+59999})
  catalog=response.catalog||response;preload=response.preload
  if(!catalog.length)return 'No released communication tools for this account'
- for(const x of catalog)menu.add(new Option(x.name,x.key))
+ const primary=['dashboard','chats','send','docs','announcements','history','templates']
+ const extra=el('optgroup');extra.label='Administration and delivery tools'
+ const add=x=>new Option(x.key==='contacts'?'Directory and delivery preferences':x.key==='schedule'?'Scheduled deliveries':x.name,x.key)
+ for(const k of primary){const x=catalog.find(x=>x.key===k);if(x)menu.add(add(x))}
+ for(const x of catalog)if(!primary.includes(x.key))extra.append(add(x))
+ if(extra.children.length)menu.append(extra)
  if(can(initial))menu.value=initial
  await view()
  })
