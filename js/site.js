@@ -110,6 +110,10 @@ async function start(){
    data.doc.sections=data.doc.sections.filter(s=>s.kind!=='admissions')
    data.feed=data.feed.filter(n=>n.kind!=='admission_call')
   }
+  if(data.doc.donation?.enabled&&data.doc.sections.some(x=>x.kind==='donate')){
+   const d=data.doc.donation
+   if(d.qrImageUrl&&!safe(d.qrImageUrl))d.qrImageUrl=''
+  }
   const model=render(data,lang)
   const main=model.querySelector('main'),settings=model.querySelector('#settings'),viewer=model.querySelector('#viewer')
   if(!main||!settings||!viewer)throw Error()
@@ -155,6 +159,27 @@ async function start(){
   document.documentElement.lang=lang
   if(lang==='hi'&&model.title)document.title=model.title
   applySchoolLayout(main,opening,name,lang,safe)
+  const donate=main.querySelector('[data-kind=donate]')
+  const nav23=document.createElement('nav')
+  nav23.setAttribute('aria-label','School links')
+  nav23.style.cssText='display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:12px'
+  const quick23=(label,url)=>{
+   const a=document.createElement('a');a.textContent=label;a.href=url
+   a.style.cssText='background:#075553;color:white;border-radius:32px;padding:10px 19px;font-weight:600'
+   nav23.append(a)
+  }
+  quick23(lang==='hi'?'लाइव प्रसारण':'Live broadcast','watch/')
+  if(donate){
+   quick23(lang==='hi'?'सहयोग दें':'Donate','#'+donate.id)
+   const qr=donate.querySelector('[data-id=donateQrImg]')
+   if(qr){
+    qr.referrerPolicy='no-referrer';qr.alt='School donation QR';qr.style.objectFit='contain'
+    qr.onerror=()=>{qr.hidden=true;const p=document.createElement('p');p.textContent='QR unavailable. Contact the school before paying.';qr.after(p)}
+   }
+   donate.style.overflowWrap='anywhere'
+  }
+  const intro=main.querySelector('[data-kind=hero]')||main.querySelector('[data-kind=navigation]')
+  if(intro)intro.after(nav23);else main.prepend(nav23)
   for(const el of model.head.querySelectorAll('style'))document.head.append(el)
   document.body.className=model.body.className
   const fallback=site.firstElementChild

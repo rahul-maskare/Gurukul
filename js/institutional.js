@@ -600,13 +600,13 @@ function live(){
   if(current()&&studio&&e.source===screen.querySelector('iframe')?.contentWindow&&e.origin===new URL(document.baseURI).origin&&e.data?.type==='studio12'&&/^[a-f0-9-]{36}$/.test(e.data.lease))lease=e.data.lease
  }
  window.addEventListener('message',message)
- async function start(){
+ async function start(public23=false){
   if(!current()||joining)return
   joining=true
   try{
-   const data=await call('liveOpen',{embedded:true})
+   const data=await call('liveOpen',{embedded:true,public23:public23===true})
    if(!current())return
-   studio=true;clearTimeout(timer);status('live','Use Share for guests outside school.')
+   studio=true;clearTimeout(timer);status('live',public23===true?'Public broadcast • '+new URL('watch/',document.baseURI).href:'Use Share for guests outside school.')
    frame('#host='+data.room,true)
    controls.replaceChildren(btn('Close live studio',()=>{stopLive12();live()},'ghost'))
   }finally{joining=false}
@@ -636,8 +636,12 @@ function live(){
    const key=[d.admin,d.host,d.busy].join()
    if(policy!==key){
     policy=key;controls.replaceChildren()
-    if(d.host&&!d.busy)controls.append(btn('Start live studio',start))
-    if(d.admin)controls.append(btn('Manage hosts',grants,'ghost'))
+    if(d.host&&!d.busy)controls.append(btn('Start live studio',()=>start(false)))
+    if(d.admin){
+     if(d.host&&!d.busy)controls.append(btn('Start public broadcast',()=>start(true)))
+     const link=N('a','Public viewer link');link.href=new URL('watch/',document.baseURI).href;link.target='_blank';link.rel='noopener'
+     controls.append(link,btn('Manage hosts',grants,'ghost'))
+    }
     else settings.replaceChildren()
    }
    if(d.room!==room){
@@ -827,6 +831,7 @@ addEventListener('institutionaccess',e=>{
  if(allowed('reports')&&allowed('payslip')&&!admin())report.append(btn('My payslips',slipPicker,'ghost'));
   if(allowed('mail'))report.append(btn('Email delivery reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'mail'})),'ghost'));if(allowed('salary')||allowed('payroll')||allowed('performance'))report.append(btn('Employee reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'employee'})),'ghost'));if(allowed('analytics'))report.append(btn('Analytical reports',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'analytics'})),'ghost'));
  if(allowed('exam')&&(allowed('exam_reports')||allowed('exam_marksheet')))report.append(btn('Examination documents',()=>dispatchEvent(new CustomEvent('portalnavigate',{detail:'exam'})),'ghost'));
+ compactReports23(report)
  if(admin()&&allowed('performance')&&!recognitionLoaded){recognitionLoaded=true;const home=$('insHomeRecognition'),epoch=accessEpoch;home.hidden=false;let pending=false,started=false;
  const valid=()=>epoch===accessEpoch&&admin()&&allowed('performance');
  const loadHome=async()=>{if(!valid()||pending)return;pending=true;started=true;recognitionLoader=null;clearTimeout(recognitionTimer);home.replaceChildren(N('h3','Best Employees of the Month'),N('p','Calculating verified performance…'));try{const d=await api('institution',{op:'performance',month:monthNow()},{fresh:true,silent:true});if(!valid())return;home.replaceChildren(N('h3','Best Employees of the Month'),staffComparison(d,true),btn('Refresh leaderboard',loadHome,'ghost'));}catch(e){if(valid())home.replaceChildren(N('h3','Best Employees of the Month'),N('p',e.message),btn('Retry leaderboard',loadHome,'ghost'));}finally{pending=false;}};
@@ -837,3 +842,206 @@ function scheduleRecognition(){clearTimeout(recognitionTimer);if(syncReady&&reco
 addEventListener('syncstate',e=>{syncReady=e.detail.state==='ready';scheduleRecognition();});
 addEventListener('sectionchange',e=>{const changed=active!==e.detail;active=e.detail;scheduleRecognition();open(active,changed&&['studio','desk'].includes(active));});
 document.querySelectorAll('[data-ins-refresh]').forEach(b=>b.onclick=()=>open(b.dataset.insRefresh,true));
+
+function compactReports23(report){
+ const commands=Array.from(report.children).filter(x=>x.tagName==='BUTTON'&&!x.hidden)
+ if(!commands.length)return
+ const select=N('select'),run=N('button','Open'),group=N('div')
+ select.setAttribute('aria-label','Choose a report or delivery action')
+ select.append(new Option('Choose a report or action…',''))
+ commands.forEach((b,i)=>select.append(new Option(b.textContent.trim(),String(i))))
+ select.append(new Option('Class & school attendance','attendance'))
+ run.type='button';run.disabled=true;group.className='reportPicker23'
+ group.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-width:0'
+ select.style.cssText='min-width:0;width:100%;max-width:100%;font-size:16px;height:48px;text-overflow:ellipsis'
+ select.onchange=()=>{run.disabled=!select.value}
+ run.onclick=()=>{
+  if(select.value==='attendance'){
+   const el=document.getElementById('report')?.previousElementSibling
+   if(el?.tagName==='DETAILS'){el.open=true;el.scrollIntoView({block:'start'})}
+   return
+  }
+  const target=commands[Number(select.value)]
+  if(target&&!target.disabled)target.click()
+ }
+ group.append(select,run)
+ const hidden=N('div');hidden.hidden=true;hidden.style.setProperty('display','none','important')
+ hidden.append(...commands);report.prepend(group);report.append(hidden)
+}
+async function templates23(){
+ const rows=await call('formats23')
+ const d=N('dialog'),section=N('section'),title=N('h2','Email and WhatsApp templates'),pick=N('select'),body=N('textarea'),hint=N('p'),preview=N('p')
+ d.className='access22 ins-dialog';pick.setAttribute('aria-label','Notification event')
+ body.setAttribute('aria-label','Shared message');body.rows=6;body.maxLength=600
+ rows.forEach((r,i)=>pick.append(new Option(r.event.replaceAll('_',' '),i)))
+ const choose=()=>{body.value=rows[pick.value].body;body.oninput();hint.textContent=''}
+ body.oninput=()=>preview.textContent=body.value.replace('{{message}}','[Current message, code or PDF caption]')
+ pick.onchange=choose;choose()
+ const save=btn('Save for both channels',async()=>{
+  const r=rows[pick.value]
+  try{
+   const data=await call('formats23',{event:r.event,body:body.value,version:r.version})
+   Object.assign(r,data.find(x=>x.event===r.event))
+   hint.textContent='Saved for future messages.'
+  }catch(e){hint.textContent=e.message}
+ })
+ section.append(pick,N('p','Use {{message}} once to keep the original text. For ID card, group, exam admit, marksheet, payslip and attendance PDF captions you can also replace the entire text. It contains the existing alert, code or document caption. Edit automatic message details in Communication Center → Message templates.'),body,preview,btn('Use standard wording',()=>{body.value='{{message}}';body.oninput()}),save,hint)
+ const h=N('header');h.append(title,btn('Close',()=>d.close()))
+ d.append(h,section);d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+}
+
+// Staff notifications. Mounted after the existing access listener creates waCenter.
+let inbox23
+function mountInbox23(e){
+ const {userId,permissions}=e.detail,home=document.getElementById('appHeader')||document.querySelector('#portal .home-welcome')
+ const signature=JSON.stringify([userId,permissions])
+ if(inbox23?.signature===signature&&inbox23.group.isConnected){
+  const wa=document.getElementById('waCenter')
+  if(wa)inbox23.group.append(wa)
+  return
+ }
+ inbox23?.destroy()
+ if(!home||!userId||permissions?.displayOnly||document.documentElement.hasAttribute('data-registered-pc'))return
+ try{if(sessionStorage.getItem('supportView323'))return}catch{}
+ const node=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
+ const button=(text,fn)=>{const b=node('button',text);b.type='button';b.addEventListener('click',fn);return b}
+ const group=node('div'),dot=node('span'),dialog=node('dialog'),list=node('section'),message=node('p')
+ group.id='inboxTools23';dialog.id='inbox23';dialog.setAttribute('aria-labelledby','inboxTitle23')
+ const bell=button('',()=>{dialog.showModal();render();sync()})
+ bell.id='bell23';bell.setAttribute('aria-haspopup','dialog');bell.title='Notifications'
+ bell.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 5 2.4 5 2.4 7H3.6C3.6 15 6 15 6 10ZM10 20a2.5 2.5 0 0 0 4 0M12 2v2"/></svg>'
+ dot.hidden=true;dot.setAttribute('aria-hidden','true');bell.append(dot)
+ const wa=document.getElementById('waCenter')
+ if(wa)group.append(wa)
+ group.prepend(bell);bell.classList.add('nav-icon');home.append(group);home.classList.add('withInbox23')
+ const style=node('style',`
+ #inboxTools23{display:flex!important;flex:0 0 auto!important;align-items:center;order:100!important;gap:10px;margin-inline-start:auto}
+ html body #portal #inboxTools23 #bell23{width:48px!important;height:48px!important;min-width:48px!important;flex:none!important;order:98;position:relative!important;display:grid!important;place-items:center!important;border-radius:50%!important;padding:0!important;overflow:visible!important;color:inherit!important;background:var(--card,transparent)!important}
+ html body #inboxTools23 #bell23::before,html body #inboxTools23 #bell23::after{content:none!important}
+ html body #inboxTools23 #bell23 svg{margin:0!important;stroke:currentColor!important;fill:none!important;position:static!important}
+ html body #inboxTools23 #bell23 span:not([hidden]){position:absolute!important;top:-4px;right:-5px;min-width:21px;height:21px;display:grid!important;place-items:center;font:bold 12px/1 system-ui!important;background:#b81c42!important;color:#fff!important;padding:0 4px;border-radius:20px;box-sizing:border-box}
+ html body #appHeader #inboxTools23{display:flex!important;align-items:center;flex:0 0 auto;gap:6px;margin:0}
+ html body #appHeader #inboxTools23 :is(#waCenter,#bell23){width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;display:grid!important;place-items:center!important;padding:0!important;margin:0!important;position:relative!important;inset:auto!important;border-radius:50%!important;color:inherit!important;flex:none!important}
+ html body #appHeader #inboxTools23 #waCenter{order:99!important}
+ html body #appHeader #inboxTools23 svg{width:23px!important;height:23px!important;stroke:currentColor!important;fill:none!important;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ #appHeader #inboxTools23 #waCenter::before,#appHeader #inboxTools23 #waCenter::after{content:none!important}
+ #appHeader.withInbox23{display:flex;align-items:center;max-width:100vw;box-sizing:border-box}
+ #appHeader.withInbox23 .app-heading{min-width:0!important;flex:1 1 0%!important;overflow:hidden}
+ #appHeader.withInbox23 .app-heading>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ @media(max-width:600px){
+ html body #appHeader.withInbox23{width:100%!important;max-width:100vw!important;min-width:0!important;left:0!important;right:0!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:4px!important;padding-inline:6px!important;box-sizing:border-box!important}
+ html body #appHeader.withInbox23 #inboxTools23{gap:4px}
+ html body #appHeader.withInbox23 :is(#menu,#backPage,#syncButton):not([hidden]),html body #appHeader.withInbox23 #inboxTools23 :is(#waCenter,#bell23){flex:none!important;min-width:38px!important;width:38px!important;padding:0!important;margin:0!important}
+ html body #appHeader.withInbox23 .app-logo{width:28px!important;height:28px!important}
+ }
+ @media(max-width:360px){html body #appHeader.withInbox23 .app-logo{display:none!important}}
+ #inbox23{--paper:#fff;--ink:#16243b;--tint:#eaf2ff;--accent:#164eac}
+ html[data-appearance=dark] html body #appHeader #inboxTools23{display:flex!important;align-items:center;flex:0 0 auto;gap:6px;margin:0}
+ html body #appHeader #inboxTools23 :is(#waCenter,#bell23){width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;display:grid!important;place-items:center!important;padding:0!important;margin:0!important;position:relative!important;inset:auto!important;border-radius:50%!important;color:inherit!important;flex:none!important}
+ html body #appHeader #inboxTools23 #waCenter{order:99!important}
+ html body #appHeader #inboxTools23 svg{width:23px!important;height:23px!important;stroke:currentColor!important;fill:none!important;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ #appHeader #inboxTools23 #waCenter::before,#appHeader #inboxTools23 #waCenter::after{content:none!important}
+ #appHeader.withInbox23{display:flex;align-items:center;max-width:100vw;box-sizing:border-box}
+ #appHeader.withInbox23 .app-heading{min-width:0!important;flex:1 1 0%!important;overflow:hidden}
+ #appHeader.withInbox23 .app-heading>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ @media(max-width:600px){
+ html body #appHeader.withInbox23{width:100%!important;max-width:100vw!important;min-width:0!important;left:0!important;right:0!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:4px!important;padding-inline:6px!important;box-sizing:border-box!important}
+ html body #appHeader.withInbox23 #inboxTools23{gap:4px}
+ html body #appHeader.withInbox23 :is(#menu,#backPage,#syncButton):not([hidden]),html body #appHeader.withInbox23 #inboxTools23 :is(#waCenter,#bell23){flex:none!important;min-width:38px!important;width:38px!important;padding:0!important;margin:0!important}
+ html body #appHeader.withInbox23 .app-logo{width:28px!important;height:28px!important}
+ }
+ @media(max-width:360px){html body #appHeader.withInbox23 .app-logo{display:none!important}}
+ #inbox23{--paper:#212936;--ink:#f3f6ff;--tint:#293c55;--accent:#a7caff}
+ html body #inbox23[open]{display:flex!important;flex-direction:column;gap:10px;background:var(--paper)!important;color:var(--ink)!important;width:min(94vw,480px)!important;max-height:85vh;max-height:85dvh;overflow:hidden!important;padding:16px!important;box-sizing:border-box;border:none;border-radius:22px;margin:auto}
+ #inbox23::backdrop{background:#06162c66}
+ #inbox23 :is(header,nav){display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+ #inbox23 h2{font-size:21px;margin:0 auto 0 0}
+ #inbox23 section{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+ html body #inbox23 button{font-size:14px!important;min-height:42px;padding:8px 12px!important;color:var(--accent)!important;background:var(--tint)!important;border-radius:14px!important}
+ #inbox23 button:focus-visible{outline:3px solid var(--accent)}
+ #inbox23 article{padding:14px;margin:0 0 10px;overflow-wrap:anywhere;border:1px solid #8999ac66;border-radius:16px}
+ #inbox23 article.new{background:var(--tint)!important;border-inline-start:4px solid var(--accent)}
+ html body #inbox23 :is(h2,p,strong,small){color:var(--ink)!important;margin-block:4px;display:block;line-height:1.45}
+ #inbox23 article button{margin:5px 6px 0 0}
+ @media(prefers-reduced-motion:no-preference){#inbox23[open],#bell23 span:not([hidden]){animation:inboxRise23 .18s ease-out}@keyframes inboxRise23{from{opacity:.4;transform:translateY(5px)}}}
+ `)
+ const title=node('h2','Notifications'),head=node('header'),actions=node('nav')
+ title.id='inboxTitle23';head.append(title,button('Close',()=>dialog.close()))
+ const refresh=button('Refresh',()=>sync()),all=button('Mark all read',()=>sync(items.filter(x=>!x.read).map(x=>x.id)))
+ message.setAttribute('role','status')
+ actions.append(refresh,all)
+ if(admin()&&can('wa_templates','update')&&can('wa_templates','finalize'))actions.append(button('Shared templates',async()=>{try{await templates23()}catch(e){message.textContent=e.message}}))
+ if(window.GurukulNative?.enableInboxBadge)actions.append(button('Enable app badge',()=>window.GurukulNative.enableInboxBadge()))
+ dialog.append(head,actions,message,list);document.body.append(style,dialog)
+ let timer,busy=false,dead=false,items=[],error='',last=0,limit=30,queued=new Set()
+ const badge=n=>{
+  dot.hidden=!n;dot.textContent=n>99?'99+':String(n)
+  bell.setAttribute('aria-label','Notifications, '+n+' unread')
+  try{window.GurukulNative?.inboxBadge?.(n)}catch{}
+  try{Promise.resolve(n?navigator.setAppBadge?.(n):navigator.clearAppBadge?.()).catch(()=>{})}catch{}
+ }
+ function render(){
+  if(!dialog.open)return
+  const count=items.filter(x=>!x.read).length
+  refresh.disabled=busy;all.disabled=!count||busy
+  message.textContent=error||(busy?'Updating…':items.length?count+' unread · '+items.length+' total':'No notifications right now.')
+  const pos=list.scrollTop,frag=document.createDocumentFragment()
+  for(const x of items.slice(0,limit)){
+   const row=node('article');if(!x.read)row.className='new'
+   const date=new Date(x.when)
+   const when=Number.isNaN(+date)?'':date.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})
+   row.append(node('small',[x.read?'Read':'Unread',x.kind,when].filter(Boolean).join(' · ')),node('strong',x.title),node('p',x.body))
+   const target=['review22','waCenter'].includes(x.target)?document.getElementById(x.target):null
+   const tab=['mine','desk','employee'].includes(x.target)&&document.querySelector('[data-tab="'+x.target+'"]:not([hidden])')
+   if(target||tab)row.append(button(x.target==='review22'?'Review registrations':'Open',()=>{
+    dialog.close()
+    if(!x.read)sync([x.id])
+    if(target)target.click()
+    else dispatchEvent(new CustomEvent('portalnavigate',{detail:x.target}))
+   }))
+   if(!x.read)row.append(button('Mark read',()=>sync([x.id])))
+   frag.append(row)
+  }
+  if(items.length>limit)frag.append(button('Show more',()=>{limit+=30;render()}))
+  list.replaceChildren(frag);list.scrollTop=pos
+ }
+ function schedule(delay=120000){clearTimeout(timer);if(!dead&&!document.hidden)timer=setTimeout(()=>sync(),delay)}
+ async function sync(ids=[]){
+  if(dead)return
+  ids.forEach(id=>queued.add(id))
+  if(busy||document.hidden)return
+  busy=true;error='';clearTimeout(timer)
+  const read=[...queued].slice(0,800);read.forEach(id=>queued.delete(id))
+  message.textContent='Updating…';refresh.disabled=all.disabled=true
+  try{
+   const body={op:'bell23',account:userId,...(read.length?{read}:{})}
+   const data=await platformCall('request',['institution',JSON.stringify(body)],45000)
+   if(dead)return
+   if(!Array.isArray(data?.items))throw Error()
+   items=data.items;last=Date.now();badge(data.unread)
+  }catch{
+   if(dead)return
+   queued.clear();items=[];badge(0);error='Could not update notifications. Tap Refresh to retry.'
+  }finally{
+   busy=false
+   if(!dead){render();schedule(queued.size?50:120000)}
+  }
+ }
+ const changed=()=>schedule(650)
+ const visible=()=>{if(document.hidden)clearTimeout(timer);else schedule(Date.now()-last>30000?200:30000)}
+ const listeners={signedout:destroy,applicationreceived:changed,reviewchanged23:changed,online:changed,pageshow:visible,focus:visible}
+ function destroy(){
+  if(dead)return
+  dead=true;clearTimeout(timer);badge(0);dialog.close();dialog.remove();style.remove()
+  const wa=group.querySelector('#waCenter');if(wa&&wa.isConnected)home.append(wa)
+  home.classList.remove("withInbox23");group.remove();items=[];inbox23=null
+  document.removeEventListener('visibilitychange',visible)
+  for(const [k,v] of Object.entries(listeners))window.removeEventListener(k,v)
+ }
+ inbox23={signature,group,destroy}
+ for(const [k,v] of Object.entries(listeners))window.addEventListener(k,v)
+ document.addEventListener('visibilitychange',visible)
+ dialog.addEventListener('close',()=>{list.replaceChildren();limit=30})
+ bell.setAttribute('aria-label','Notifications');schedule(900)
+}
+addEventListener('institutionaccess',mountInbox23)

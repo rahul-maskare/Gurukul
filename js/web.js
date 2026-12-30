@@ -50,6 +50,7 @@ export function consumeInitial(){return null;}
 export function rememberedId(){return read('gurukulUserId');}
 function clear(){validated=false;closed=true;epoch++;if(token===read('token'))write('token','');token='';writeTab('gurukulTabToken','');for(const controller of active)controller.abort();}
 export function logout(){
+ dispatchEvent(new Event('signedout'))
  if(closed)return
  clear()
  if(station){

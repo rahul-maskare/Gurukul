@@ -53,7 +53,7 @@ function cardMarkup({schoolInfo,students}){
               </div>
             </div>
 
-            <table class="details-table">${row.staff?[['Staff ID',student.id],['Role',student.role],['Department',student.department],['DOB',student.dob||'—'],['Mobile No.',student.mobile],...(row.aadhaar?[['Aadhaar',student.aadhaar]]:[]),['Address',student.address||'—']].map(([k,v])=>`<tr><td class="label">${k}</td><td class="colon">:</td><td class="value">${v}</td></tr>`).join(''):`<tr><td class="label">Samagra ID</td><td class="colon">:</td><td class="value">${student.samagra}</td></tr><tr><td class="label">Aadhaar</td><td class="colon">:</td><td class="value">${student.aadhaar}</td></tr><tr><td class="label">APAAR ID</td><td class="colon">:</td><td class="value">${student.apaar}</td></tr>
+            <table class="details-table">${row.staff?[['Staff ID',student.id],['Role',[student.role,student.department].filter(x=>x&&x!=='—').join(' · ')],["Father's name",student.fatherName||'—'],['Date of birth',student.dob||'—'],['Mobile No.',student.mobile],...(row.aadhaar?[['Aadhaar',student.aadhaar]]:[]),['Address',student.address||'—']].map(([k,v])=>`<tr><td class="label">${k}</td><td class="colon">:</td><td class="value">${v}</td></tr>`).join(''):`<tr><td class="label">Samagra ID</td><td class="colon">:</td><td class="value">${student.samagra}</td></tr><tr><td class="label">Aadhaar</td><td class="colon">:</td><td class="value">${student.aadhaar}</td></tr><tr><td class="label">APAAR ID</td><td class="colon">:</td><td class="value">${student.apaar}</td></tr>
               <tr>
                 <td class="label">Father's Name</td>
                 <td class="colon">:</td>

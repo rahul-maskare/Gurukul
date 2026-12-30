@@ -51,7 +51,7 @@ function application(d,n,o,request){
    if(k==='whatsappNo')continue
    const optional=['bankAccountNo','ifscCode','bankName','bplAplCardNo'].includes(k)
    const config=o.fields?.find(x=>x.key===(k==='villageCity'&&key!=='currentAddress'?'':k))
-   const e=map[k]=input(g,k==='mobile'?(o.locale==='hi'?'अभिभावक का WhatsApp नंबर':'Guardian WhatsApp number'):(config?.label||label.replace(/^\d+\. /,''))+(optional?(o.locale==='hi'?' (वैकल्पिक)':' (optional)'):''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',!optional,defaults[k]);
+   const e=map[k]=input(g,k==='mobile'?(o.locale==='hi'?'अभिभावक का WhatsApp नंबर (+91)':'Guardian WhatsApp number (+91)'):(config?.label||label.replace(/^\d+\. /,''))+(optional?(o.locale==='hi'?' (वैकल्पिक)':' (optional)'):''),defaults[k]?'select':k==='dob'?'date':['mobile','whatsappNo'].includes(k)?'tel':'text',!optional,defaults[k]);
    e.name=key?key+'.'+k:k;
    if(['name','fatherName','motherName','grandfatherName'].includes(k)){
     e.maxLength=100;e.addEventListener('input',()=>e.setCustomValidity(e.value&&(!/\p{L}/u.test(e.value)||/[<>]/.test(e.value))?'Enter a name using letters.':''))

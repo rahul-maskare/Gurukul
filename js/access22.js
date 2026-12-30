@@ -77,14 +77,25 @@ export function join22(api){
    return el
   }
   field('id','Teacher / Employee ID','text',40).pattern='[a-zA-Z0-9][a-zA-Z0-9_.\\-]{1,39}'
-  field('email','Email','email',150)
-  const phone=field('phone','WhatsApp with country code','tel',16);phone.placeholder='+91…';phone.pattern='\\+[1-9][0-9]{7,14}'
+  field('email',reset?'Registered email or mobile below':'Email','email',150).required=!reset
+  const phone=field('phone','WhatsApp · +91 India','tel',16)
+  phone.required=!reset;phone.placeholder='10-digit mobile';phone.pattern='[6-9][0-9]{9}';phone.inputMode='numeric'
+  phone.addEventListener('input',()=>{phone.value=phone.value.replace(/[\s()-]/g,'').replace(/^(?:[+]91|0091|91)(?=[6-9]\d{9}$)/,'');controls.email.setCustomValidity('')})
+  let documents
   if(!reset){
    field('role','Role',['TEACHER','EMPLOYEE']);field('name','Full name').minLength=2
    field('dob','Date of birth','date');field('gender','Gender',['Male','Female','Other'])
    field('address','Address','text',120);field('city','City');field('state','State')
    field('pin','PIN code','text',6).pattern='[1-9][0-9]{5}'
    field('department','Department');field('designation','Designation');field('qualification','Qualification');field('joining','Joining date','date')
+   field('fatherName',"Father’s name",'text',80).minLength=2
+   const extra=(name,label,max)=>{const el=field(name,label,'text',max);el.required=false;return el}
+   const aadhaar=extra('aadhaar','Aadhaar or alternate ID below',12);aadhaar.pattern='[2-9][0-9]{11}';aadhaar.inputMode='numeric'
+   extra('proofType','Other ID type',60);extra('proofNumber','Other ID number',60)
+   extra('bankName','Bank name',90);extra('bankBranch','Bank branch',90)
+   const acc=extra('account','Bank account number',20);acc.inputMode='numeric';acc.pattern='[0-9]{6,20}'
+   extra('ifsc','Bank IFSC',11).pattern='[a-zA-Z]{4}0[a-zA-Z0-9]{6}'
+   documents=files23(f)
    const file=field('photo','Photo · JPG, JPEG or PNG','file');file.accept='.jpg,.jpeg,.png,image/jpeg,image/png'
   }
   for(const key of ['password','confirm']){
@@ -95,7 +106,7 @@ export function join22(api){
   f.append(request)
   const code=field('code','Six-digit code','text',6);code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.disabled=true
   const submit=make('button',reset?'Update password':'Submit for approval');submit.disabled=true;submit.type='submit';f.append(submit)
-  f.onsubmit=e=>{e.preventDefault();go('finish')}
+  f.noValidate=true;f.onsubmit=e=>{e.preventDefault();go('finish')}
   let busy=false,until=0,preparedFile,preparedPhoto
   async function go(op){
    if(busy)return
@@ -113,7 +124,13 @@ export function join22(api){
     t.joining.setCustomValidity(t.joining.value&&t.joining.value<=t.dob.value?'Joining must follow birth':'')
     t.pin.setCustomValidity(t.pin.value.startsWith('0')?'Invalid PIN':'')
    }
-   phone.setCustomValidity(phone.value.startsWith('+91')&&!/^\+91[6-9]\d{9}$/.test(phone.value)?'Use +91 followed by 10 digits':'')
+   if(reset)controls.email.setCustomValidity(!controls.email.value&&!phone.value?'Enter email or mobile number':'')
+   else{
+    const v=k=>controls[k].value.trim()
+    controls.aadhaar.setCustomValidity(!v('aadhaar')&&!(v('proofType')&&v('proofNumber'))?'Enter Aadhaar or another ID':'')
+    controls.proofType.required=!!v('proofNumber');controls.proofNumber.required=!!v('proofType')
+    controls.account.required=controls.bankName.required=controls.ifsc.required=!!(v('bankName')||v('account')||v('bankBranch')||v('ifsc'))
+   }
    if(!f.reportValidity()){code.disabled=!until;return}
    busy=request.disabled=submit.disabled=true;status.textContent=op==='start'?'Requesting code…':'Submitting…'
    try{
@@ -126,14 +143,15 @@ export function join22(api){
      preparedFile=selected
      status.textContent=op==='start'?'Requesting code…':'Submitting…'
     }
-    const data={op,reset,id:controls.id.value,email:controls.email.value,phone:phone.value}
+    const data={op,reset,id:controls.id.value,email:controls.email.value,phone:phone.value?'+91'+phone.value:''}
     if(op==='finish'){
      Object.assign(data,Object.fromEntries(new FormData(f)))
-     if(!reset)data.photo=preparedPhoto
+     data.phone=phone.value?'+91'+phone.value:''
+     if(!reset){data.photo=preparedPhoto;data.documents=await documents()}
     }
     const r=await api('enroll22',data,{silent:true})
     status.textContent=r.message
-    if(op==='finish'){f.reset();f.remove();return}
+    if(op==='finish'){f.reset();f.remove();if(r.pdf)receipt23(box,r.pdf);return}
     until=Date.now()+60000;request.textContent='Resend code';code.disabled=false;code.focus()
    }catch(e){status.textContent=e.message}
    finally{busy=request.disabled=false;submit.disabled=code.disabled=!until;status.scrollIntoView({block:'nearest'})}
@@ -153,20 +171,35 @@ export function reviews22(api,u){
   }
   const list=await call('list')
   if(!list)return
+  const archive=make('details'),out=make('div')
+  archive.append(make('summary','Approved staff documents'),out);box.append(archive)
+  archive.ontoggle=async()=>{
+   if(!archive.open||out.childElementCount)return
+   const rows=await call('approved23');if(!rows)return
+   if(!rows.length)out.append(make('p','No approved documents yet.'))
+   for(const row of rows)out.append(button(row.name+' · '+row.id,async()=>{
+    const result=await call('papers23',{id:row.id});if(!result)return
+    out.querySelector('article')?.remove()
+    const area=make('article');area.append(make('strong',row.name+' · '+row.id))
+    for(const doc of result.documents){const img=make('img');img.src=doc.src;img.alt=doc.label;area.append(make('p',doc.label),img)}
+    out.prepend(area)
+   }))
+  }
   if(!list.length)status.textContent='No pending registrations.'
   for(const item of list)box.append(button(item.name+' · '+item.role+' · '+item.id,async()=>{
    const a=await call('show',{id:item.id});if(!a)return
    const img=make('img'),dl=make('dl'),reason=make('textarea')
    img.width=116;img.alt='Staff photograph';if(a.photo)img.src=a.photo
-   for(const [k,v] of Object.entries(a))if(!['photo','revision','updatedAt'].includes(k))dl.append(make('dt',k),make('dd',v))
+   for(const [k,v] of Object.entries(a))if(!['photo','revision','updatedAt','documents'].includes(k))dl.append(make('dt',k.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())),make('dd',v))
    reason.placeholder='Reason for rejection';reason.maxLength=250;reason.setAttribute('aria-label',reason.placeholder)
    const decide=async op=>{
     if(op==='reject'&&!reason.value.trim()){reason.focus();status.textContent='Enter a reason.';return}
     const buttons=box.querySelectorAll('button');buttons.forEach(b=>b.disabled=true)
-    if(await call(op,{id:a.id,revision:a.revision,reason:reason.value}))box.replaceChildren()
+    if(await call(op,{id:a.id,revision:a.revision,reason:reason.value})){box.replaceChildren();dispatchEvent(new Event('reviewchanged23'))}
     else buttons.forEach(b=>b.disabled=false)
    }
-   box.replaceChildren(img,dl,reason,button('Approve',()=>decide('approve')),button('Reject',()=>decide('reject')))
+   const docs=(a.documents||[]).map(x=>{const d=make('details'),pic=make('img');pic.src=x.src;pic.alt=x.label;d.append(make('summary',x.label),pic);return d})
+   box.replaceChildren(img,dl,...docs,reason,button('Approve',()=>decide('approve')),button('Reject',()=>decide('reject')),button('Back to requests',()=>{box.closest('dialog').close();b.click()}));box.scrollTop=0
   }))
  });b.id='review22';(select.closest('dialog')?.querySelector('h3')||select).after(b)
 }
@@ -199,3 +232,48 @@ document.addEventListener('toggle',syncClocks,true)
 document.addEventListener('focusin',e=>{if(e.target.type==='time')e.target.refresh22?.()})
 addEventListener('institutionaccess',syncClocks)
 addEventListener('snapshotrefresh',syncClocks)
+
+function reviewLayout23(){
+ const css=document.createElement('style')
+ css.textContent=`
+ html body dialog.access22[open]{width:min(94vw,780px)!important;max-height:92vh!important;max-height:92dvh!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;overflow:hidden!important;box-sizing:border-box;gap:10px;padding:16px!important}
+ html body dialog.access22>header{position:static!important;display:flex!important;flex:none;justify-content:space-between!important;align-items:center;inset:auto!important;width:100%!important;transform:none!important;height:auto!important;padding:4px!important}
+ html body dialog.access22>header h2{flex:1;min-width:0;font-size:20px;overflow-wrap:anywhere}
+ html body dialog.access22>section{display:grid!important;grid-template-columns:minmax(0,1fr);width:100%;min-height:0;overflow:auto;overscroll-behavior:contain;gap:10px;padding:6px;box-sizing:border-box}
+ html body dialog.access22 section>*{min-width:0;max-width:100%;box-sizing:border-box}
+ html body dialog.access22 section button{height:auto!important;min-height:44px;white-space:normal!important;overflow-wrap:anywhere;padding:11px!important}
+ html body dialog.access22 dl{margin:0;display:grid!important;grid-template-columns:minmax(95px,32%) minmax(0,1fr);gap:7px 12px;align-items:start}
+ html body dialog.access22 :is(dt,dd){margin:0;overflow-wrap:anywhere;font-size:15px;line-height:1.45}
+ html body dialog.access22 img{object-fit:contain;height:auto;max-width:100%}
+ html body dialog.access22 form{width:100%;display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-content:start;gap:14px}
+ html body dialog.access22 :is(label,input,select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;white-space:normal!important}
+ html body dialog.access22 [role=status]{margin:0;max-height:20vh;overflow:auto}
+ html body dialog.access22 .receipt23{display:block;padding:14px;border:1px solid currentColor;border-radius:16px;text-align:center}
+ `
+ document.head.append(css)
+}
+reviewLayout23()
+function files23(form){
+ const inputs=[]
+ for(const label of ['Aadhaar','Other ID','Bank passbook','Supporting record']){
+  const group=make('label',label+' · JPG, JPEG or PNG'),input=make('input')
+  input.type='file';input.accept='.jpg,.jpeg,.png,image/jpeg,image/png'
+  const preview=make('img');preview.hidden=true;preview.alt=label+' preview'
+  let url=''
+  function clear(){if(url)URL.revokeObjectURL(url);url='';preview.hidden=true;preview.removeAttribute('src')}
+  input.onchange=()=>{clear();const file=input.files[0];if(file&&/^(image\/jpeg|image\/png)$/.test(file.type)){url=URL.createObjectURL(file);preview.src=url;preview.hidden=false}}
+  form.addEventListener('reset',clear);form.closest('dialog')?.addEventListener('close',clear,{once:true})
+  group.append(input,preview);form.append(group);inputs.push({label,input})
+ }
+ return async()=>{
+  const docs=[]
+  for(const {label,input} of inputs)if(input.files[0])docs.push({label,data:await prepareStaffPhoto(input.files[0])})
+  return docs
+ }
+}
+function receipt23(box,pdf){
+ const bytes=Uint8Array.from(atob(pdf),x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
+ const a=make('a','Open registration PDF · Print / Save')
+ a.className='receipt23';a.href=url;a.target='_blank';a.rel='noopener noreferrer'
+ box.append(a);box.closest('dialog').addEventListener('close',()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true})
+}
