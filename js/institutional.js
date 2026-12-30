@@ -576,7 +576,7 @@ async function employee(){
 function tickSchoolClock(){if(document.hidden||active!=='analytics')return;const c=host('analytics').querySelector('[data-school-clock]');if(c)c.textContent='School time · '+new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date())+' IST (device clock)';}
 setInterval(tickSchoolClock,15000);
 async function mail(){const mod=await import('./email.js?v=2026.12.22');await mod.mountEmail(host('mail'),{call:(op,body={},silent=false)=>api('institution',{op,...body},{fresh:true,silent}),can:a=>can('mail',a),alive:()=>allowed('mail')&&admin(),user:()=>uid,status:t=>status('mail',t),platformCall});}
-let stopLive12=()=>{}
+let stopLive12=()=>{},studioActive=()=>false
 function live(){
  if(!allowed('live'))throw Error('Live stream permission required')
  stopLive12()
@@ -584,15 +584,16 @@ function live(){
  box.replaceChildren(controls,screen,settings);status('live','Checking the school broadcast…')
  let timer,closed=false,joining=false,room='',lease='',studio=false,busy=false,policy=''
  const current=()=>!closed&&active==='live'&&allowed('live')&&box.contains(screen)
+ studioActive=()=>current()&&(joining||studio)
  const release=()=>{if(lease){const token=lease;lease='';api('institution',{op:'liveClose',lease:token},{silent:true}).catch(()=>{})}}
- stopLive12=()=>{closed=true;window.removeEventListener("message",message);clearTimeout(timer);release();box.replaceChildren();loaded.delete('live')}
+ stopLive12=()=>{studioActive=()=>false;closed=true;window.removeEventListener("message",message);clearTimeout(timer);release();box.replaceChildren();loaded.delete('live')}
  function frame(url,owner){
   const f=N('iframe')
   f.title=owner?'Gurukul Live studio':'School broadcast'
   f.allow=owner?'camera; microphone; fullscreen; autoplay; clipboard-write; display-capture':'autoplay; fullscreen'
   f.referrerPolicy='no-referrer'
   f.style.cssText='display:block;width:100%;height:76vh;height:76dvh;max-width:100%;border:0;border-radius:18px;background:#0b1323'
-  f.src=new URL('live/?v=R22.2'+url,document.baseURI).href
+  f.src=new URL('live/?v=R24.1'+url,document.baseURI).href
   screen.replaceChildren(f)
   requestAnimationFrame(()=>f.scrollIntoView({block:'center',behavior:'instant'}))
  }
@@ -650,7 +651,7 @@ function live(){
    }
    status('live',room?'Live now':d.busy?'The host is preparing the broadcast.':'Waiting for a broadcast…')
   }catch(e){
-   if(current()){room=policy='';screen.replaceChildren();controls.replaceChildren();settings.replaceChildren();status('live','Live unavailable. Retrying…',true)}
+   if(current()&&!joining&&!studio){room=policy='';screen.replaceChildren();controls.replaceChildren();settings.replaceChildren();status('live','Live unavailable. Retrying…',true)}
   }finally{busy=false;if(current()&&!studio)timer=setTimeout(sync,room?30000:16000)}
  }
  sync()
@@ -794,7 +795,7 @@ async function badge319(evt){
 }
 addEventListener('snapshotrefresh',badge319);addEventListener('applicationreceived',()=>{badge319();if(active==='desk')desk().catch(e=>status('desk',e.message,true));});
 const routes={studio,desk,live,analytics,developer,permissions,employee,mail,operations};
-async function open(tab,force=false){if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;const done=tab==='live'?null:globalThis.gActivity?.();status(tab,'');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{done?.();opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
+async function open(tab,force=false){if(tab==='live'&&studioActive())return;if(!routes[tab]||!panel(tab)||panel(tab).hidden||opening.has(tab)||loaded.has(tab)&&!force)return;opening.add(tab);const epoch=accessEpoch;const done=tab==='live'?null:globalThis.gActivity?.();status(tab,'');try{await routes[tab]();if(epoch===accessEpoch)loaded.add(tab);}catch(e){if(epoch===accessEpoch)status(tab,e.message+' — use Refresh to retry.',true);}finally{done?.();opening.delete(tab);if(epoch!==accessEpoch&&!panel(tab).hidden)queueMicrotask(()=>open(tab));}}
 addEventListener('institutionaccess',e=>{
  const old=JSON.stringify(access),previousUid=uid,previousMail=JSON.stringify(access.capabilities?.mail||[]);access=e.detail.permissions||{};conceal();role=e.detail.role;uid=e.detail.userId;if(previousUid!==uid||!can('admission_call','finalize')){badgeRequest++;if($('pending319'))$('pending319').hidden=true;}if(old!==JSON.stringify(access)||previousUid!==uid){document.querySelectorAll?.('dialog.ins-dialog').forEach(x=>x.close?.());accessEpoch++;for(const k of Object.keys(routes)){if(k==='mail'&&previousUid===uid&&allowed('mail')&&previousMail===JSON.stringify(access.capabilities?.mail||[]))continue;loaded.delete(k);const content=host(k);if(content.replaceWith)content.replaceWith(N('div','','ins-content'));else content.replaceChildren();}recognitionLoaded=false;recognitionLoader=null;clearTimeout(recognitionTimer);developerHome();queueMicrotask(()=>open(active));}
  if(typeof location!=='undefined'&&document.body.hasAttribute('data-staff321')){

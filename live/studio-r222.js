@@ -30,7 +30,7 @@ function applyMirror(o) { const it = o.slots[o.current]; player.classList.toggle
 function teardown() {
   player.onerror = null; document.body.classList.remove("watching");
   if (hls) { hls.destroy(); hls = null; }
-  yt.src = "about:blank"; yt.hidden = true;
+  if(yt.hasAttribute("src")) yt.removeAttribute("src"); yt.hidden = true;
   player.hidden = false; player.pause(); player.removeAttribute("src"); player.srcObject = null; player.load();
   player.loop = fileVid.loop = false; fileVid.pause(); fileVid.removeAttribute("src"); fileVid.hidden = true; fileVid.load();
 }
@@ -198,25 +198,40 @@ window.addEventListener('DOMContentLoaded',async()=>{
    if(!session?.lease||!session.room)throw Error()
    CONFIG.ROOM_ID=session.room;HOST_ID=session.room+'-host'
    if(parent!==window)parent.postMessage({type:'studio12',lease:session.lease},location.origin)
-   let timer,renewing=false,last=false,expires
-   const close=()=>{clearTimeout(timer);clearTimeout(expires);location.replace(location.pathname+location.search)}
+   let timer,renewing=false,last=false,expires,closed=false
+   const close=()=>{
+    if(closed)return
+    closed=true;clearTimeout(timer);clearTimeout(expires)
+    window.publish12=null;window.renewStudio=null
+    isAdmin=false;hostAttempt=false;hnet?.stop();stopLive();teardown()
+    clearInterval(meterTimer);clearTimeout(tuneTimer)
+    $("drawer").hidden=true;$("adminBtn").hidden=true;$("idle").hidden=false
+    $("idle").firstElementChild.textContent="Hosting session ended. Choose Close live studio above, then start again."
+    setStatus("Hosting session ended","wait")
+   }
    const arm=()=>{clearTimeout(expires);expires=setTimeout(close,94000)}
    arm()
    async function pulse(){
-    if(renewing)return
+    if(renewing||closed)return
     clearTimeout(timer);renewing=true
     const on=state.current>=0
     try{
      const answer=await request('pulse12',{lease:session.lease,on})
+     if(closed)return
      if(answer.closed||answer.room!==session.room)return close()
      last=on;arm()
      timer=setTimeout(pulse,last===(state.current>=0)?30000:0)
-    }catch{timer=setTimeout(pulse,7000)}
+    }catch{if(!closed)timer=setTimeout(pulse,7000)}
     finally{renewing=false}
    }
+   let renewed=0
+   window.renewStudio=()=>{
+    if(!closed&&!renewing&&Date.now()-renewed>4000){renewed=Date.now();pulse()}
+   }
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.renewStudio?.()})
    window.publish12=()=>{if(last!==(state.current>=0))pulse()}
    timer=setTimeout(pulse,30000)
-   addEventListener('pagehide',()=>{clearTimeout(timer);clearTimeout(expires);request('pulse12',{lease:session.lease,close:true}).catch(()=>{})},{once:true})
+   addEventListener('pagehide',()=>{closed=true;clearTimeout(timer);clearTimeout(expires);request('pulse12',{lease:session.lease,close:true}).catch(()=>{})},{once:true})
    startHost()
   }catch{setStatus('Reopen Live from the staff portal','wait')}
  }
@@ -291,7 +306,41 @@ function callViewer(id) {
   call.on("close", () => { if (calls.get(id) === call) calls.delete(id); });
   setTimeout(() => tuneCall(call), 400);
 }
+let fileUrl="", stopDrawing=null, generation=0;
+function fileNote(text){
+  const node=$("fileNotice");
+  if(node){node.textContent=text;node.hidden=!text}
+  else if(text)toast(text);
+}
+function captureFile(){
+  const direct=fileVid.captureStream||fileVid.mozCaptureStream;
+  if(direct){
+    try{
+      const stream=direct.call(fileVid);
+      if(stream.getVideoTracks().length)return stream;
+      stream.getTracks().forEach(track=>track.stop());
+    }catch{}
+  }
+  const canvas=document.createElement('canvas');
+  if(!canvas.captureStream||!fileVid.videoWidth)throw Error("Video capture unavailable");
+  const scale=Math.min(1,1280/Math.max(fileVid.videoWidth,fileVid.videoHeight));
+  canvas.width=Math.round(fileVid.videoWidth*scale);
+  canvas.height=Math.round(fileVid.videoHeight*scale);
+  const ctx=canvas.getContext('2d',{alpha:false});
+  let id,active=true;
+  const draw=()=>{
+    if(!active)return;
+    if(fileVid.readyState>=2)ctx.drawImage(fileVid,0,0,canvas.width,canvas.height);
+    id=fileVid.requestVideoFrameCallback?fileVid.requestVideoFrameCallback(draw):setTimeout(draw,42);
+  };
+  stopDrawing=()=>{active=false;if(fileVid.requestVideoFrameCallback)fileVid.cancelVideoFrameCallback?.(id);else clearTimeout(id)};
+  draw();return canvas.captureStream(24);
+}
 function stopLive() {
+  generation++;
+  stopDrawing?.();stopDrawing=null;
+  fileVid.onerror=null;
+  if(fileUrl){URL.revokeObjectURL(fileUrl);fileUrl=""}
   calls.forEach((c) => c.close()); calls.clear();
   if (rawStream) { rawStream.getTracks().forEach((t) => t.stop()); rawStream = null; }
   liveStream = null;
@@ -328,17 +377,31 @@ async function playSlot(i) {
   openingSource = true;
   try { await openSource(i); } finally { openingSource = false; }
 }
+const formatHint="This browser could not broadcast the video. Try MP4 (H.264/AAC) or WebM. MKV support depends on the browser and codecs.";
 async function openSource(i) {
+  const before=generation;
   const it = state.slots[i]; if (!it || !it.type) return;
   if (it.type === "file" && !localFiles[i]) return toast("Select the video file again: browsers can't keep local files after a reload.");
   try {
     if (it.type !== "url") { audioInit(); await actx.resume(); }
+  if(!isAdmin||before!==generation)return;
   stopLive(); teardown(); $("idle").hidden = true; if ($("unmute")) $("unmute").hidden = true; $("loopCk").checked = false; ytPaused = false;
     if (it.type === "url") showItem(it);
     else if (it.type === "file") {
       fileVid.hidden = false; player.hidden = true; fileVid.muted = false; fileVid.volume = 1;
-      fileVid.src = URL.createObjectURL(localFiles[i]); await fileVid.play();
-      rawStream = (fileVid.captureStream || fileVid.mozCaptureStream).call(fileVid);
+      const turn=generation;
+      fileUrl=URL.createObjectURL(localFiles[i]);
+      fileVid.src=fileUrl;
+      let timeout;
+      try{
+        await Promise.race([fileVid.play(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("Video timeout")),18000)})]);
+      }finally{clearTimeout(timeout)}
+      if(!isAdmin||turn!==generation)return;
+      if(!fileVid.videoWidth)throw Error("No video track");
+      rawStream=captureFile();
+      if(!rawStream.getVideoTracks().length)throw Error("No video capture");
+      fileVid.onerror=()=>{if(turn===generation){stopAll();fileNote(formatHint);toggleStudio(true)}};
+      fileNote("");
       if (!fileVid._n) fileVid._n = actx.createMediaElementSource(fileVid); // reliable file audio
       routeAudio(fileVid._n, true);
     } else {
@@ -350,7 +413,14 @@ async function openSource(i) {
     }
     if (rawStream) liveStream = new MediaStream([...rawStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
     if (liveStream && (it.type === "camera" || it.type === "screen")) { player.muted = true; player.srcObject = liveStream; player.play().catch(() => {}); }
-  } catch (e) { toast("Could not start this source: " + e.message); stopAll(); return; }
+  } catch (e) {
+    if(!isAdmin||generation>before+1)return;
+    stopAll();
+    if(it.type==="file"){toggleStudio(true);fileNote(formatHint)}
+    else toast("Could not start this source: " + e.message);
+    return;
+  }
+  if(!isAdmin||generation!==before+1){stopLive();return}
   curType = it.type; state.current = i; bumpSeq();
   applyMirror(state); broadcast();
   if (liveStream) { let k = 0; conns.forEach((_, id) => setTimeout(() => callViewer(id), 120 * k++)); } // staggered so hundreds of viewers do not stall the host
@@ -425,6 +495,7 @@ function applyGains() { if (sendGain) sendGain.gain.value = $("muteBtn").dataset
 function ctl(a, v) { applyCtl(a, v); conns.forEach((c) => c.open && c.send({ t: "ctl", a, v })); }
 const skipBy = (d) => { const el = mediaEl(); if (el && isFinite(el.duration)) ctl("seek", Math.min(el.duration, Math.max(0, el.currentTime + d))); };
 window.addEventListener('pagehide',()=>{
+ stopLive();
  if(hnet)hnet.stop()
  if(vnet)vnet.stop()
  document.querySelectorAll('video,audio').forEach(v=>v.srcObject?.getTracks?.().forEach(t=>t.stop()))
@@ -452,7 +523,9 @@ function bindStudio() {
     const b = e.target.closest("button"); if (!b) return;
     const i = +b.dataset.i, a = b.dataset.a;
     if (a === "url") { const u = document.querySelector(`[data-url="${i}"]`).value.trim(); if (u) setSlot(i, { type: "url", url: u, title: parseLink(u).label }); }
-    else if (a === "file") { pickIdx = i; $("filePick").click(); }
+    else if (a === "file") { e.preventDefault();pickIdx=i;
+      const picker=$("filePick");picker.value="";
+      window.renewStudio?.();picker.click(); }
     else if (a === "camera") setSlot(i, { type: "camera", title: "Live camera", facing: "user" });
     else if (a === "screen") setSlot(i, { type: "screen", title: "Screen share" });
     else if (a === "facing") {
@@ -471,7 +544,15 @@ function bindStudio() {
   on("addQueue", "click", () => { state.slots.push({}); localFiles.push(null); save(); broadcast(); renderSlots(); toast("Queue " + state.slots.length + " added"); });
   on("filePick", "change", (e) => {
     const f = e.target.files[0]; if (!f) return;
-    setSlot(pickIdx, { type: "file", title: f.name }); localFiles[pickIdx] = f; e.target.value = "";
+    e.target.value="";
+    if(!isAdmin||!state.slots[pickIdx])return;
+    window.renewStudio?.();
+    if(!f.size||(!/^video\//i.test(f.type)&&!/[.](mp4|m4v|webm|mov|mkv)$/i.test(f.name)))return fileNote("Choose a non-empty video file.");
+    // Keep pending files in this document only. Never publish or persist on selection.
+    if(pickIdx===state.current)stopAll();
+    localFiles[pickIdx]=f;
+    state.slots[pickIdx]={type:"file",title:f.name};
+    renderSlots();fileNote("Selected "+f.name+" — press Go live to broadcast.");
   });
   on("autoNext", "change", (e) => (autoNext = e.target.checked));
   on("mirrorCk", "change", (e) => { state.mirror = e.target.checked; applyMirror(state); broadcast(); });

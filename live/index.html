@@ -42,14 +42,14 @@
 <!-- Admin popup (tabs): the stream keeps playing behind it -->
 <div id="drawer" class="modal" hidden>
   <section class="dlg" role="dialog" aria-label="Admin panel">
-    <header><h2>Live studio · R22.2</h2><button id="closeDrawer" aria-label="Close">✕</button></header>
+    <header><h2>Live studio · R24.1</h2><button id="closeDrawer" aria-label="Close">✕</button></header>
     <nav class="tabs"><button data-tab="tabQueue" class="on">Queue</button><button data-tab="tabCtrl">Live controls</button><button data-tab="tabShare">Share</button></nav>
     <div id="tabQueue" class="tab">
       <label class="auto"><input type="checkbox" id="autoNext" checked> Auto-play next when a video ends</label>
-      <div id="slots"></div>
+      <p id="fileNotice" role="status" class="hint" style="overflow-wrap:anywhere" hidden></p><div id="slots"></div>
       <button id="addQueue">＋ Add new queue</button>
       <button id="stopAll" class="danger">Stop broadcast</button>
-      <input type="file" id="filePick" accept="video/*" hidden>
+      <input type="file" id="filePick" accept="video/*,.mkv,.mp4,.mov,.webm,.m4v" hidden>
     </div>
     <div id="tabCtrl" class="tab" hidden>
       <p id="noLive" class="hint">Nothing is live yet. Press “Go live” on a slot in the Queue tab.</p>
@@ -82,13 +82,13 @@
 <script>
 /* Old WebViews expose WebRTC with a vendor prefix; show script errors on screen (useful on TVs) */
 window.RTCPeerConnection = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
-window.onerror = function (m,src,line) { var i = document.getElementById("idle"); if (i) { i.hidden = false; i.firstElementChild.textContent = "R22.2 • " + (src||"").split(/[?#]/)[0].split("/").pop() + " line " + line + " • " + m; } };
+window.onerror = function (m,src,line) { var i = document.getElementById("idle"); if (i) { i.hidden = false; i.firstElementChild.textContent = "R24.1 • " + (src||"").split(/[?#]/)[0].split("/").pop() + " line " + line + " • " + m; } };
 </script>
 <!-- defer = page paints first, scripts run in order afterwards. HLS.js is loaded only when an .m3u8 is played. -->
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script defer src="./config.js?v=r22live2"></script>
 <script defer src="./net.js?v=r22live2"></script>
 <script defer src="./links.js?v=r22live2"></script>
-<script defer src="./studio-r222.js" onerror="document.getElementById('status').textContent='Missing live/studio-r222.js. Upload the R22.2 live files together.'"></script>
+<script defer src="./studio-r222.js?v=241" onerror="document.getElementById('status').textContent='Missing live/studio-r222.js. Upload the R24.1 live files together.'"></script>
 </body>
 </html>

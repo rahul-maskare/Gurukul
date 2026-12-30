@@ -74,7 +74,13 @@ addEventListener('popstate',e=>{
  if(portal.open&&!e.state?.staffShell)closeLogin()
  else if(!portal.open&&e.state?.staffShell)openLogin()
 })
-addEventListener('pageshow',e=>{if(e.persisted&&portal.open)closeLogin()})
+addEventListener('pageshow',e=>{if(!e.persisted||!portal.open)return
+ // Restore via the normal authenticated boot path, retaining the authorized Live route.
+ if(history.state?.staffShell&&location.hash==='#staff/live'){
+  const frame=portal.querySelector('iframe')
+  if(frame){frame.srcdoc=document.getElementById('staffDocument').content.textContent;return}
+ }
+ closeLogin()})
 portal.oncancel=e=>{
  e.preventDefault()
  if(portal.querySelector('iframe')?.contentDocument?.getElementById('landing')?.getClientRects().length)closeLogin()
