@@ -1,6 +1,13 @@
 import {request} from '../js/connection.js'
 const status=document.querySelector('p'),stage=document.querySelector('#screen'),refresh=document.querySelector('main>button')
 const shell=document.getElementById('stage'),tools=shell.querySelector('nav'),full=document.getElementById('full'),turn=document.getElementById('rotate')
+const tv=window.parent!==window&&new URLSearchParams(location.search).get('tv')==='1'
+if(tv){
+ document.querySelector('header a').remove()
+ document.querySelector('main').style.cssText='padding-top:12vh;text-align:center'
+ document.querySelector('header').style.justifyContent='center'
+ full.hidden=turn.hidden=true
+}
 function fit(active){
  shell.classList.toggle('active',active)
  if(!active)shell.classList.remove('rotated')
@@ -24,7 +31,7 @@ turn.onclick=async()=>{
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){screen.orientation?.unlock?.();fit(false)}else fit(true)})
 window.addEventListener('orientationchange',()=>shell.classList.remove('rotated'))
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement)fit(false)})
+document.addEventListener('keydown',e=>{if(!tv&&e.key==='Escape'&&!document.fullscreenElement)fit(false)})
 let timer,busy=false,current=''
 async function check(){
  if(busy||document.hidden)return
@@ -33,7 +40,7 @@ async function check(){
   const {room}=await request('watch23')
   if(room&&!/^[a-f0-9-]{36}$/.test(room))throw Error()
   if(current!==room){
-   stage.replaceChildren();current=room;tools.hidden=!room
+   stage.replaceChildren();current=room;tools.hidden=tv||!room
    fit(!!room)
    if(!room&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})
    if(room){
@@ -44,6 +51,6 @@ async function check(){
   }
   status.textContent=room?'Live now · Tap the video for sound.':'No public broadcast yet. This page will check automatically.'
  }catch{status.textContent='Connection unavailable. Retrying automatically.'}
- finally{busy=refresh.disabled=false;timer=setTimeout(check,current?30000:18000)}
+ finally{busy=refresh.disabled=false;timer=setTimeout(check,current?30000:tv?8000:18000)}
 }
-refresh.onclick=check;document.addEventListener('visibilitychange',check);check()
+window.addEventListener('online',check);refresh.onclick=check;document.addEventListener('visibilitychange',check);check()

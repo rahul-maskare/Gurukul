@@ -128,7 +128,7 @@ async function holdScreen(){
 function stop(){
  active=false;epoch++;clearInterval(refreshTimer);clearInterval(clockTimer);clearData();document.documentElement.classList.remove('tv-mode');
  if(wake){wake.release().catch(()=>{});wake=null;}
- if(document.fullscreenElement===panel)document.exitFullscreen?.().catch(()=>{});
+ closeViewer();leaveFull();
 }
 function start(){if(active)return;active=true;epoch++;document.documentElement.classList.add('tv-mode');clock();holdScreen();refresh();
  clockTimer=setInterval(clock,1000);refreshTimer=setInterval(refresh,60000);
@@ -143,7 +143,99 @@ document.addEventListener('visibilitychange',()=>{if(active&&!document.hidden){c
 window.addEventListener('resize',()=>{if(active&&data)fitClasses();},{passive:true});
 if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(active&&data)fitClasses();}).observe(grid);
 $('tvRefresh').onclick=refresh;
-$('tvFullscreen').hidden=!panel.requestFullscreen;
-$('tvFullscreen').onclick=async()=>{try{if(document.fullscreenElement===panel)await document.exitFullscreen();else await panel.requestFullscreen();}catch{state('Full screen is not supported. The display already fits the browser window.','warning');}};
+const fullButton=$('tvFullscreen');
+const hostFrame=window.frameElement;
+const outer=hostFrame?.ownerDocument;
+const fullElement=d=>d&&(d.fullscreenElement||d.webkitFullscreenElement||d.msFullscreenElement);
+const owner=()=>fullElement(document)===panel?document:
+ outer&&fullElement(outer)===hostFrame?outer:null;
+function updateFull(){
+ const label=owner()?'Exit full screen':panel.classList.contains('tv-fit')?'Exit fit':'Full screen';
+ text(fullButton,label);
+ fullButton.setAttribute('aria-pressed',String(!!owner()||panel.classList.contains('tv-fit')));
+ fullButton.title=label==='Exit fit'?'Using the full browser area. TV menus are controlled by the browser.':label;
+}
+async function leaveFull(){
+ panel.classList.remove('tv-fit');
+ const d=owner();
+ if(d)try{await (d.exitFullscreen||d.webkitExitFullscreen||d.msExitFullscreen).call(d);}catch{}
+ updateFull();
+}
+for(const d of [document,outer].filter(Boolean)){
+ for(const event of ['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'])
+  d.addEventListener(event,updateFull);
+ if(d===outer){
+  addEventListener('pagehide',()=>d.removeEventListener(event,updateFull));
+  addEventListener('pageshow',()=>d.addEventListener(event,updateFull));
+ }
+}
+fullButton.hidden=false;
+fullButton.onclick=async()=>{
+ if(owner()||panel.classList.contains('tv-fit'))return leaveFull();
+ // Ask the outer page to expand its own staff frame before trying the inner panel.
+ for(const target of [hostFrame,panel]){
+  if(!target)continue;
+  const d=target.ownerDocument,enter=target.requestFullscreen||target.webkitRequestFullscreen||target.msRequestFullscreen;
+  if(!enter||d.fullscreenEnabled===false)continue;
+  try{
+   await enter.call(target);
+   if(!active)return leaveFull();
+   updateFull();return;
+  }catch{}
+ }
+ panel.classList.add('tv-fit');
+ updateFull();
+};
+const liveButton=n('button','Live','ghost');
+liveButton.id='tvPublicLive';liveButton.type='button';
+liveButton.title='Watch public live stream';
+liveButton.setAttribute('aria-label',liveButton.title);
+fullButton.after(liveButton);
+const style=n('style');
+style.textContent=`
+html body #portal #ins-tv.tv-fit{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;padding:3px!important}
+html body #portal #ins-tv .tv-buttons{width:100%;display:flex!important;gap:4px;justify-content:center}
+html body #portal #ins-tv .tv-buttons button{min-width:0!important;min-height:32px!important;width:auto!important;height:auto!important;padding:5px 7px!important;font-size:clamp(12px,1.45vh,22px)!important;white-space:nowrap}
+html body #portal #ins-tv .tv-buttons button svg,html body #portal #ins-tv .tv-buttons button::before{display:none!important}
+#ins-tv #tvViewer{position:absolute;inset:0;z-index:100;display:block;width:100%;height:100%;background:#101927}
+#ins-tv #tvViewer iframe{display:block;border:0;width:100%;height:100%}
+html body #portal #ins-tv #tvReturn{position:absolute;top:12px;left:12px;z-index:1;background:#12344d!important;color:#fff!important;border:1px solid #8cd4d4!important;padding:10px 16px!important;width:auto!important}
+#ins-tv #tvReturn:focus-visible{outline:3px solid #ffba63!important}
+`;
+document.head.append(style);
+let viewer;
+function closeViewer(){
+ if(!viewer)return;
+ viewer.remove();viewer=null;
+ for(const el of panel.children)if(el.hasAttribute('data-tv-inert')){
+  el.removeAttribute('inert');el.removeAttribute('data-tv-inert');
+ }
+ if(active)liveButton.focus();
+}
+liveButton.onclick=()=>{
+ if(viewer||!active)return;
+ viewer=n('div');viewer.id='tvViewer';
+ const back=n('button','← Dashboard'),frame=n('iframe');
+ back.id='tvReturn';back.type='button';back.onclick=closeViewer;
+ frame.title='Public school broadcast';frame.allow="autoplay; fullscreen 'none'";
+ frame.referrerPolicy='no-referrer';
+ frame.src=new URL('../watch/index.html?tv=1',import.meta.url).href;
+ for(const el of panel.children)if(!el.hasAttribute('inert')){
+  el.setAttribute('inert','');el.setAttribute('data-tv-inert','');
+ }
+ frame.onload=()=>{
+  const doc=frame.contentDocument;
+  if(!doc)return;
+  const onKey=e=>{if(e.key==='Escape'){e.preventDefault();closeViewer();}};
+  doc.addEventListener('keydown',onKey);
+  doc.addEventListener('load',e=>{
+   if(e.target.tagName==='IFRAME')e.target.contentDocument?.addEventListener('keydown',onKey);
+  },true);
+ };
+ viewer.append(back,frame);panel.append(viewer);back.focus();
+};
+document.addEventListener('keydown',e=>{
+ if(active&&viewer&&(e.key==='Escape'||e.key==='Backspace')){e.preventDefault();closeViewer();}
+});
 $('tvExit').onclick=()=>{if(access?.displayOnly!==true)dispatchEvent(new CustomEvent('portalnavigate',{detail:'home'}));};
 $('tvLogout').onclick=()=>{stop();logout();};
