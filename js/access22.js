@@ -37,6 +37,10 @@ function panel(title){
  return {d,box,status}
 }
 const css=make('style',`
+#staff25{max-width:100%;min-width:0}#staff25 .access22[hidden]{display:none!important}
+#staff25 form{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:14px;margin-top:12px}
+#staff25 :is(input,select,label,button){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
+#staff25 img{max-height:160px;object-fit:contain}
 dialog.access22{box-sizing:border-box;inline-size:min(96vw,680px);max-inline-size:96vw;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:18px;border-radius:22px}
 .access22 header,.access22 section,.access22 form,.join22{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .access22 header{position:static}.access22 form{width:100%;align-items:flex-start}
@@ -61,10 +65,11 @@ export function join22(api){
  if(!login||document.querySelector('.join22'))return
  login.elements.userId.placeholder='Staff ID, email or mobile'
  const row=make('div');row.className='join22'
- row.append(button('Staff registration',()=>apply(false)),button('Forgot password?',()=>apply(true)))
+ row.append(button('Staff registration',()=>apply22(api,false)),button('Forgot password?',()=>apply22(api,true)))
  login.append(row)
- function apply(reset){
-  const {d,box,status}=panel(reset?'Reset password':'Staff registration')
+}
+function apply22(api,reset,host){
+  const {d,box,status}=host||panel(reset?'Reset password':'Staff registration')
   const f=make('form');box.append(f)
   const controls={}
   function field(k,title,type='text',max=70){
@@ -158,15 +163,47 @@ export function join22(api){
      if(!reset){data.photo=preparedPhoto;data.documents=await documents()}
     }
     const r=await api('enroll22',data,{silent:true})
+    if(!f.isConnected)return
     status.textContent=r.message
     if(op==='finish'){f.reset();f.remove();if(r.pdf)receipt23(box,r.pdf);return}
     until=Date.now()+60000;code.disabled=false;code.focus()
-   }catch(e){status.textContent=e.message}
-   finally{busy=false;countdown();submit.disabled=code.disabled=!until;status.scrollIntoView({block:'nearest'})}
+   }catch(e){if(f.isConnected)status.textContent=e.message}
+   finally{busy=false;countdown();submit.disabled=code.disabled=!until;if(f.isConnected)status.scrollIntoView({block:'nearest'})}
   }
+}
+function registration25(api,u){
+ const original=document.querySelector('#m-user #user'),d=original?.closest('dialog')
+ if(!d)return
+ d.querySelector('#staff25')?.remove()
+ if(d.cleanup25)d.removeEventListener('close',d.cleanup25)
+ original.hidden=false
+ original.style.removeProperty('display')
+ if(!u.perms?.institution?.capabilities?.users?.includes('create'))return
+ const wrap=make('div'),area=make('div'),box=make('section'),status=make('p')
+ wrap.id='staff25';area.className='access22'
+ status.setAttribute('role','status')
+ const toggle=button('',()=>select(area.hidden))
+ function select(shared){
+  original.hidden=shared
+  if(shared)original.style.setProperty('display','none','important')
+  else original.style.removeProperty('display')
+  area.hidden=!shared
+  toggle.textContent=shared?'Direct account setup':'Staff registration'
+  toggle.setAttribute('aria-expanded',String(!shared))
  }
+ function start(){
+  box.querySelector('form')?.reset()
+  box.replaceChildren();status.textContent=''
+  apply22(api,false,{d,box,status})
+  select(true)
+ }
+ area.append(box,status);wrap.append(toggle,area);original.before(wrap)
+ d.cleanup25=()=>{original.reset();start()}
+ d.addEventListener('close',d.cleanup25)
+ start()
 }
 export function reviews22(api,u){
+ registration25(api,u)
  const select=document.getElementById('manageSelect')
  document.getElementById('review22')?.remove()
  if(!select||u.role!=='ADMIN'||!u.perms?.institution?.capabilities?.users?.includes('create')||document.getElementById('review22'))return
