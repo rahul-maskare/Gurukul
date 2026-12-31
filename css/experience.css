@@ -193,7 +193,9 @@ html body #portal .home-welcome #waCenter:not([hidden]){order:99!important;margi
  html body input::-webkit-datetime-edit{min-width:0;padding:0}
  html body input::-webkit-calendar-picker-indicator{margin:0;flex:none}
  html body input[type=file]::file-selector-button{max-width:62%;white-space:normal}
- html body dialog[open]:not(.fullscreen){max-width:calc(100vw - 12px)!important}
+ html body dialog[open]:not(.fullscreen):not(:where(#staffPortal.workspace)){max-width:calc(100vw - 12px)!important}
+ /* After sign-in the staff dialog is the full viewport, not a popup. */
+ html body dialog#staffPortal.workspace[open]{width:100%!important;max-width:100%!important;box-sizing:border-box!important}
  html body dialog :is(button:not(.nav-icon),.btn){box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
  html body :is(.home-welcome,.toolbar,.form-row,.report-controls,.form-actions,.modal-actions){flex-wrap:wrap!important;row-gap:10px}
  html body :is(.ins-fields,.admission-grid,.exam-form,.form-grid,.exam-grid){grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))!important}
