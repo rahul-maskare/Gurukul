@@ -35,7 +35,7 @@ function wire(form,path,read){
    const value=await sendRequest('pledge',{data:{revision:settings.revision,request,...data}})
    if(!value)throw Error()
    form.replaceChildren(el('p',L.pledged+' · '+value.id))
-  }catch{info.textContent=L.retry}finally{done?.();form.inert=false}
+  }catch(e){info.textContent=e?.message||L.retry}finally{done?.();form.inert=false}
  }
 }
 for(const slot of document.querySelectorAll('[data-slot=admissions]')){

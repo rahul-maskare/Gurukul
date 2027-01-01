@@ -5,7 +5,7 @@ const node=(tag,text='')=>{const e=document.createElement(tag);e.textContent=tex
 function button(title,fn){
  const b=node('button',title);b.type='button';b.onclick=async()=>{
   if(b.disabled)return;b.disabled=true;b.textContent='Please wait…';
-  try{await fn();}catch(e){const host=b.closest('dialog')||board;let msg=host.querySelector('[role=alert]');if(!msg){msg=node('p');msg.role='alert';host.append(msg);}msg.textContent=e.message;}
+  try{await fn();}catch(e){const host=b.closest('dialog')||board;let msg=host.querySelector('[role=alert]');if(!msg){msg=node('p');msg.role='alert';host.append(msg);}msg.textContent=e?.message||'Submission unconfirmed. Check with the school before retrying.';msg.tabIndex=-1;msg.focus();msg.scrollIntoView({block:'center'});}
   finally{b.disabled=false;b.textContent=title;}
  };return b;
 }
@@ -105,7 +105,7 @@ function application(d,n,o,request){
 
  f.oninput=()=>d.dataset.dirty='1';
  const save=button('Submit application',async()=>{
-  check();if(!f.reportValidity())return;
+  d.querySelector('[role=alert]')?.remove();check();if(!f.reportValidity())return;
   const values=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,v.value.trim()]));
   const student=values(s);for(const [key,el] of Object.entries(flags))if(el.checked)student[key]=true;student.whatsappNo=student.mobile;for(const k in groups)if(k)student[k]=values(groups[k]);
   const data={registration28:!!o.wa,schoolOpt:!!o.wa,waConsent:!!o.wa,student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};

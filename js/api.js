@@ -52,7 +52,7 @@ async function measured(action,fn){
 async function request(action,body={},silent=false){
  let selected;try{selected=globalThis.sessionStorage?.getItem('supportView323')}catch{}
  if(selected&&action!=='login')body={...body,supportView323:selected}
- const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='session'?45000:65000);
+ const call=()=>platformCall('request',[action,JSON.stringify(body)],action==='enroll22'&&body.op==='finish'?120000:action==='session'?45000:65000);
  return silent?measured(action,call):withBusy(()=>measured(action,call));
 }
 // All data is in memory, scoped to the current validated session. Never persist snapshots.
