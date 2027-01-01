@@ -48,7 +48,7 @@ function openLogin(){
  lastFocus=document.activeElement
  const frame=document.createElement('iframe')
  frame.title='Staff / Institute Login'
- frame.allow="microphone 'self'; geolocation 'self'; camera 'self'"
+ frame.allow="microphone 'self'; geolocation 'self'; camera 'self'; local-network-access 'self'"
  frame.style.cssText='display:block;width:100%;height:100%;border:0'
  frame.onload=()=>{
   if(!frame.contentDocument?.getElementById('login')&&!frame.contentDocument?.getElementById('portal')){

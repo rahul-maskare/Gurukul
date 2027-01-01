@@ -4,12 +4,14 @@ import {applyBrand,getBrand} from './branding.js?v=2026.12.22';
 import {secureRequest,warmSecureTransport} from './secure-transport.js?v=2026.12.22';
 // Only the certificate-protected local copy supplies this marker. It never
 // relaxes the public route. A forged marker has no credentials or backend access.
+// The direct website also sets the marker to select transport. Only the server authorizes the PC.
+import {pcMode,pcFetch} from './pc-verification.js'
 const station=document.documentElement.hasAttribute('data-registered-pc')
 let stationTimer,idleTimer
 async function desk(body,timeout=55000){
  const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout)
  try{
-  const response=await fetch('/desk',{method:'POST',mode:'same-origin',referrerPolicy:'same-origin',headers:{'Content-Type':'application/json','X-Gurukul-Station':'26'},cache:'no-store',body:JSON.stringify(body),signal:c.signal})
+  const response=pcMode?await pcFetch(body,c.signal):await fetch('/desk',{method:'POST',mode:'same-origin',referrerPolicy:'same-origin',headers:{'Content-Type':'application/json','X-Gurukul-Station':'26'},cache:'no-store',body:JSON.stringify(body),signal:c.signal})
   const result=await response.json()
   if(!response.ok||!result.ok){
     if(result.error?.startsWith('Session expired'))logout()
@@ -56,20 +58,24 @@ export function logout(){
  if(station){
   clearTimeout(stationTimer);clearTimeout(idleTimer)
   document.documentElement.hidden=true
-  fetch('/desk',{method:'POST',mode:'same-origin',referrerPolicy:'same-origin',headers:{'Content-Type':'application/json','X-Gurukul-Station':'26'},body:'{"action":"logout"}',keepalive:true}).catch(()=>{})
-  location.replace('/')
+  if(pcMode)pcFetch({action:'logout'}).catch(()=>{})
+  else fetch('/desk',{method:'POST',mode:'same-origin',referrerPolicy:'same-origin',headers:{'Content-Type':'application/json','X-Gurukul-Station':'26'},body:'{"action":"logout"}',keepalive:true}).catch(()=>{})
+  if(pcMode)window.top.location.reload()
+  else location.replace('/')
  }else location.reload()
 }
+if(pcMode)addEventListener('pagehide',()=>{if(validated)pcFetch({action:'logout'}).catch(()=>{})})
 if(station)addEventListener('pageshow',event=>{if(event.persisted)logout()})
 const identity=t=>String(t||'').split('.')[1];
 addEventListener('storage',e=>{
+ if(pcMode)return
  if(e.key!=='token'||!remember)return;
  if(!e.newValue||identity(e.newValue)!==identity(token)){validated=false;closed=true;epoch++;token='';for(const c of active)c.abort();location.reload();}
  else if(!closed)token=e.newValue;
 });
 async function request(action,raw,timeout){
  const body=JSON.parse(raw||'{}');
- if(station)return desk({...body,action},timeout)
+ if(station&&(!pcMode||action!=='enroll22'))return desk({...body,action},timeout)
  if(action==='login'){
    if(!device){device=crypto.randomUUID();write('deviceId',device);}
    remember=body.rememberDevice!==false;delete body.rememberDevice;

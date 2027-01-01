@@ -1,3 +1,4 @@
+import {pcMode,requirePcSession} from './pc-verification.js'
 import {matchesText} from './organization.js?v=2026.12.22';
 import {receipt} from './feedback.js?v=2026.12.22';
 import { api,withBusy } from './api.js?v=2026.12.27r5';
@@ -57,7 +58,7 @@ $('roll').onsubmit = async e => {
   const marks = [...$('list').children].map(r => ({ id: r.dataset.id, status: r.querySelector('select').value, remarks: r.querySelector('input').value,...r.querySelector('.arrival-time:enabled')?{arrival:r.querySelector('.arrival-time').value}:{} }));
   say('');
   if(marks.some(m=>!m.status)){say('Mark all pending students before submitting.');return;}
-  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await withBusy(async()=>{const proof=document.documentElement.hasAttribute('data-registered-pc')?{}:await attendanceBody(actorRole,actorPerms,$('rollRemote').checked,()=>platformCall('location',[],120000));return api('mark',{cls,marks:changed,...proof});});$('rollRemote').checked=false;receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); if(changed.some(m=>m.arrival))await $('load').onsubmit({preventDefault(){}}); } catch (err) { say(err.message); }
+  try { const changed=marks.filter((m,i)=>JSON.stringify([m.status,m.remarks])!==$('list').children[i].dataset.original);if(!changed.length){receipt($('roll'),'Attendance is already up to date.');return;} const result=await withBusy(async()=>{const proof=pcMode?requirePcSession():document.documentElement.hasAttribute('data-registered-pc')?{}:await attendanceBody(actorRole,actorPerms,$('rollRemote').checked,()=>platformCall('location',[],120000));return api('mark',{cls,marks:changed,...proof});});$('rollRemote').checked=false;receipt($('roll'),String(result||'Student attendance saved successfully')); for(const r of $('list').children)r.dataset.original=JSON.stringify([r.querySelector('select').value,r.querySelector('input').value]);updateRoll(); if(changed.some(m=>m.arrival))await $('load').onsubmit({preventDefault(){}}); } catch (err) { say(err.message); }
 };
 
 

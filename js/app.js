@@ -55,7 +55,9 @@ const form = f => { const o = {}; for (const [k, v] of new FormData(f)) o[k] = k
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const gps = () => platformCall('location',[],120000);
 let loginInFlight=false,brandTimer;
+import {pcMode,pcLoginChoice,requirePcSession} from './pc-verification.js'
 const schoolPc=document.documentElement.hasAttribute('data-registered-pc')
+if(pcMode||!schoolPc)pcLoginChoice($('login'))
 if(schoolPc){
  $('rememberDevice').checked=false
  $('rememberDevice').closest('label').hidden=true
@@ -66,7 +68,7 @@ if(schoolPc){
 }
 function showLogin(){
  $('sessionStart').dataset.phase='done';$('sessionStart').hidden=true;$('portal').hidden=true;$('landing').hidden=false;$('login').hidden=false;
- $('login').elements.userId.value=rememberedId();
+ $('login').elements.userId.value=pcMode?'':rememberedId();
  if(schoolPc)return
  join22(api)
  warmLogin().catch(()=>{});
@@ -215,7 +217,7 @@ $('smartAction').onclick=()=>{
 function renderAttendance(r){if(!r)return;latestAttendance=r;renderNextAction();const checked=!!r['In Time'], ended=!!r['Out Time'], leave=!checked&&['Absent','Comp-off','Half-Day','Leave'].includes(r.Mode); $('in').hidden=checked||ended||leave||!allowed('checkin'); $('out').hidden=!checked||ended||leave||!allowed('checkout'); $('leaveTile').hidden=checked||ended||leave||!allowed('leave'); $('staffRemoteOption').hidden=!canRemote(role,signedInUser?.perms||{})||($('in').hidden&&$('out').hidden);if($('staffRemoteOption').hidden)$('staffRemote').checked=false;uiText($('attendanceState'),(checked&&r.Mode==='Half-Day'?'Half-Day · ':'')+(ended?'Attendance completed':checked?'Checked in at '+r['In Time']:leave?'Leave recorded: '+r.Mode:'Attendance not marked today')); const next=ended||leave?'No further action today.':checked?(!$('out').hidden?'Next: check out when your work is finished.':'Check-out is restricted; contact admin.'):!$('in').hidden?'Next: check in when you arrive.':!$('leaveTile').hidden?'Leave recording is available.':'No attendance actions permitted; contact admin.'; const hint=document.createElement('small');hint.className='smart-next';uiText(hint,r.shiftSummary?r.shiftSummary+' · '+next:next);$('attendanceState').append(hint);if($('leaveTile').hidden&&$('m-leave').open)$('m-leave').close();}
 async function refreshAttendance(){if(['ADMIN','STUDENT','PARENT'].includes(role))return; try{renderAttendance(await api('status'));}catch(e){for(const id of ['in','out','leaveTile'])$(id).hidden=true;$('attendanceState').textContent='Attendance status unavailable. Refresh to retry.';throw e;}}
 
-const staffProof=()=>schoolPc?{}:attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
+const staffProof=()=>pcMode?requirePcSession():schoolPc?{}:attendanceBody(role,signedInUser?.perms||{},$('staffRemote').checked,gps);
 $('in').onclick = run(()=>withBusy(async()=>{const result=await api('checkin',await staffProof());$('staffRemote').checked=false;renderAttendance(result.attendance);return result.message;}));
 $('out').onclick = run(async()=>{if(!await ask('Check out now?'))return '';return withBusy(async()=>{const result=await api('checkout',await staffProof());$('staffRemote').checked=false;renderAttendance(result.attendance);return result.message;});});
 $('leave').onsubmit = run(async()=>{const result=await api('leave',form($('leave')));$('m-leave').close();$('leave').reset();renderAttendance(result.attendance);return result.message;});
