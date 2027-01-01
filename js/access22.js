@@ -65,6 +65,7 @@ export function join22(api){
  login.append(row)
  function apply(reset){
   const {d,box,status}=panel(reset?'Reset password':'Staff registration')
+  d.classList.add('registration25')
   const f=make('form');box.append(f,status)
   status.tabIndex=-1
   status.style.cssText='display:block;white-space:normal;overflow-wrap:anywhere;padding:10px;font-weight:600'
@@ -271,6 +272,17 @@ function reviewLayout23(){
  html body dialog.access22 form{width:100%;display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-content:start;gap:14px}
  html body dialog.access22 :is(label,input,select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;white-space:normal!important}
  html body dialog.access22 [role=status]{margin:0;max-height:20vh;overflow:auto}
+
+ html body dialog.access22.registration25[open]{height:auto!important;max-height:92dvh!important;max-width:96vw!important;padding:clamp(8px,2vw,16px)!important}
+ html body dialog.access22.registration25>section{display:block!important;flex:1 1 auto!important;min-height:0!important;overflow:auto!important;padding:6px 6px 20px!important}
+ html body dialog.access22.registration25 section form{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:max-content!important;align-items:start!important;gap:16px!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important}
+ html body dialog.access22.registration25 form>label{display:flex!important;flex-flow:column nowrap!important;gap:6px!important;align-items:stretch!important;justify-content:start!important;line-height:1.45!important;overflow-wrap:anywhere!important}
+ html body dialog.access22.registration25 form :is(label,input,select,button,small,img){position:static!important;inset:auto!important;transform:none!important;float:none!important;box-sizing:border-box!important;height:auto!important;max-height:none!important;min-width:0!important;margin:0!important;grid-area:auto!important}
+ html body dialog.access22.registration25 form :is(input,select){display:block!important;min-height:46px!important;padding:10px!important;line-height:1.4!important;font-size:16px!important}
+ html body dialog.access22.registration25 form :is(button,label:has(input[type=file]),label:has(input[name=code])){grid-column:1/-1!important;width:100%!important}
+ html body dialog.access22.registration25 form img{max-height:180px!important;object-fit:contain!important}
+ html body dialog.access22.registration25 form :is([hidden],small:empty){display:none!important}
+ @media(max-width:680px){html body dialog.access22.registration25 section form{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}}
  html body dialog.access22 .receipt23{display:block;padding:14px;border:1px solid currentColor;border-radius:16px;text-align:center}
  `
  document.head.append(css)
