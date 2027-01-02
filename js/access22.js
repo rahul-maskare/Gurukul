@@ -163,11 +163,11 @@ export function join22(api){
     if(op==='finish'){
      Object.assign(data,Object.fromEntries(new FormData(f)))
      data.phone=phone.value?'+91'+phone.value:''
-     if(!reset){data.photo=preparedPhoto;data.documents=await documents()}
+     if(!reset){data.photo=preparedPhoto;Object.assign(data,await documents())}
     }
     const r=await api('enroll22',data,{silent:true})
     if(!r?.message)throw Error('No confirmation received. Check with the school before retrying.')
-    status.textContent=r.message
+    status.textContent=r.message+(data.retainPapers?(r.retainedCount===data.privatePapers.length?' Private files saved.':' Document storage unconfirmed. Contact the school. Do not resubmit.'):'')
     if(op==='finish'){
      f.reset();f.remove()
      if(r.pdf)try{receipt23(box,r.pdf)}catch{status.textContent+=' PDF preview unavailable.'}
@@ -195,6 +195,7 @@ export function reviews22(api,u){
   }
   const list=await call('list')
   if(!list)return
+  gdPanel(box,call)
   const archive=make('details'),out=make('div')
   archive.append(make('summary','Approved staff documents'),out);box.append(archive)
   archive.ontoggle=async()=>{
@@ -291,7 +292,7 @@ reviewLayout23()
 function files23(form){
  const inputs=[]
  for(const label of ['Aadhaar']){
-  const group=make('label',label+' · JPG, JPEG or PNG · Checked during submission. Image not retained.'),input=make('input')
+  const group=make('label',label+' · JPG, JPEG or PNG · Mask the first 8 digits before upload. Checked only unless you opt in below.'),input=make('input')
   input.required=true;input.type='file';input.accept='.jpg,.jpeg,.png,image/jpeg,image/png'
   const preview=make('img');preview.hidden=true;preview.alt=label+' preview'
   let url=''
@@ -300,10 +301,21 @@ function files23(form){
   form.addEventListener('reset',clear);form.closest('dialog')?.addEventListener('close',clear,{once:true})
   group.append(input,preview);form.append(group);inputs.push({label,input})
  }
+ const keep=make('input'),caption=make('label','Allow private school storage and admin review until removed · वैकल्पिक निजी संग्रह')
+ keep.type='checkbox';keep.style.setProperty('width','auto','important');caption.prepend(keep)
+ const more=make('input'),extra=make('label','Optional qualification certificate · JPG / PNG')
+ more.type='file';more.accept='image/jpeg,image/png';extra.append(more);extra.hidden=true
+ keep.onchange=()=>{extra.hidden=!keep.checked;if(!keep.checked)more.value=''}
+ form.append(caption,extra)
  return async()=>{
   const docs=[]
   for(const {label,input} of inputs)if(input.files[0])docs.push({label,data:await prepareStaffPhoto(input.files[0])})
-  return docs
+  if(!keep.checked)return {documents:docs}
+  const {maskRegistrationImage}=await import('./mask-registration.js')
+  docs[0].data=await maskRegistrationImage(docs[0].data)
+  const privatePapers=[{label:'Masked Aadhaar',data:docs[0].data}]
+  if(more.files.length)privatePapers.push({label:'Qualification',data:await prepareStaffPhoto(more.files[0])})
+  return {documents:docs,privatePapers,retainPapers:true}
  }
 }
 function receipt23(box,pdf){
@@ -311,4 +323,58 @@ function receipt23(box,pdf){
  const a=make('a','Open registration PDF · Print / Save')
  a.className='receipt23';a.href=url;a.target='_blank';a.rel='noopener noreferrer'
  box.append(a);box.closest('dialog').addEventListener('close',()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true})
+}
+
+function gdPanel(box,call){
+ const panel=make('details'),kind=make('select'),term=make('input'),results=make('div')
+ panel.append(make('summary','Private registration documents · निजी दस्तावेज़'))
+ kind.append(new Option('Staff / Teacher','STAFF'),new Option('Student','STUDENT'))
+ kind.setAttribute('aria-label','Registration type')
+ term.placeholder='User ID or student application number'
+ term.setAttribute('aria-label',term.placeholder)
+ let busy=false
+ const search=button('Find documents',()=>load())
+ async function load(){
+  if(busy||!term.value.trim())return
+  const query={term:term.value.trim(),kind:kind.value}
+  results.replaceChildren()
+  busy=panel.inert=true
+  try{
+   const r=await call('gdList',query)
+   for(const doc of r?.items||[]){
+    const item=make('article'),preview=make('div')
+    item.append(make('h3',doc.label+' · '+doc.state),
+     make('p',new Date(doc.at).toLocaleDateString()+(doc.by?' · '+doc.by:'')+(doc.reviewDue?' · Retention review due':'')))
+    for(const [op,title] of [['gdView','Preview'],['gdDownload','Download'],['gdVerify','Verify'],['gdReject','Reject'],['gdTrash','Move to trash']]){
+     item.append(button(title,async()=>{
+      if(busy)return
+      const body={...query,uid:doc.uid,version:doc.version}
+      const change=!['gdView','gdDownload'].includes(op)
+      if(change){
+       const reason=prompt(title+' — enter a reason (3–120 characters, no identity numbers)')
+       if(!reason||reason.trim().length<3||reason.length>120)return
+       if(!confirm(title+' · '+doc.label+' · '+query.term+'? '+(op==='gdTrash'?'The file will move to Drive trash. ':'')+'Registration status stays unchanged.'))return
+       Object.assign(body,{reason,confirmed:true})
+      }
+      if(op==='gdDownload'&&!confirm('Save a private copy on this device?'))return
+      busy=panel.inert=true
+      let r
+      try{r=await call(op,body)}finally{busy=panel.inert=false}
+      if(!r)return
+      if(change)return load()
+      if(op==='gdView'){
+       const img=make('img');img.src=r.src;img.alt=doc.label
+       preview.replaceChildren(img,button('Hide image',()=>preview.replaceChildren()))
+      }else{
+       const link=make('a');link.href=r.src;link.download=doc.label+'.jpg';link.click()
+      }
+     }))
+    }
+    item.append(preview);results.append(item)
+   }
+  }finally{busy=panel.inert=false}
+ }
+ term.oninput=kind.onchange=()=>results.replaceChildren()
+ panel.ontoggle=()=>{if(!panel.open)results.replaceChildren()}
+ panel.append(kind,term,search,results);box.append(panel)
 }

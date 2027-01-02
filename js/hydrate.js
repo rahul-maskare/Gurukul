@@ -53,7 +53,7 @@ for(const slot of document.querySelectorAll('[data-slot=admissions]')){
    application(d,{id:'website'},{wa:site.wa,waNumber:site.waNumber,choices:settings.choices,session:settings.session,date:site.today,schoolInfo:site.schoolInfo,fields:settings.fields,consent:L.consent,locale:document.documentElement.lang},async(_,payload)=>{
     const s=payload.student
     if(payload.op==='receipt28')return sendRequest('receipt28',payload)
-    return sendRequest('apply',{registration28:payload.registration28,waConsent:payload.waConsent,schoolOpt:payload.schoolOpt,waLang:document.documentElement.lang,details:s,data:{revision:settings.revision,request:payload.request,cls:payload.cls,session:payload.session,consent:payload.consent,photo:payload.photo,student:{name:s.name,fatherName:s.fatherName,motherName:s.motherName,dob:s.dob,mobile:s.mobile,childId:s.childId,villageCity:s.currentAddress.villageCity,schoolName:s.previousExam.schoolName}}})
+    return sendRequest('apply',{privatePapers:payload.privatePapers,retainPapers:payload.retainPapers,registration28:payload.registration28,waConsent:payload.waConsent,schoolOpt:payload.schoolOpt,waLang:document.documentElement.lang,details:s,data:{revision:settings.revision,request:payload.request,cls:payload.cls,session:payload.session,consent:payload.consent,photo:payload.photo,student:{name:s.name,fatherName:s.fatherName,motherName:s.motherName,dob:s.dob,mobile:s.mobile,childId:s.childId,villageCity:s.currentAddress.villageCity,schoolName:s.previousExam.schoolName}}})
    })
   }catch{show(el('p',L.retry))}finally{stop?.();apply.disabled=false}
  }

@@ -102,6 +102,12 @@ function application(d,n,o,request){
  f.addEventListener('click',()=>queueMicrotask(check))
  const ref=crypto.randomUUID()
  if(o.wa)f.append(node('p',o.locale==='hi'?'प्रवेश फ़ॉर्म, निर्णय और स्कूल दस्तावेज़ आपके मोबाइल पर WhatsApp से भेजे जाएँगे। नंबर सही भरें।':'Your form, admission updates and school documents will go to the mobile number above on WhatsApp. Use your own number.'))
+ const kind=input(f,'Optional private document · वैकल्पिक दस्तावेज़','select',false,['Masked Aadhaar','Birth certificate','Transfer certificate'])
+ const attachment=input(f,'JPG / PNG · Mask the first 8 Aadhaar digits before uploading. आधार के पहले 8 अंक छिपाएँ।','file')
+ attachment.accept=photo.accept
+ const keep=input(f,'I have guardian authorisation for private school storage and review until removed. निजी संग्रह और जाँच की अनुमति है।','checkbox')
+ keep.style.width='auto'
+ attachment.onchange=()=>{keep.required=kind.required=!!attachment.files.length}
  const consent=input(f,o.consent||'I am authorized to submit this information for admission.','checkbox',true)
 
  f.oninput=()=>d.dataset.dirty='1';
@@ -112,11 +118,21 @@ function application(d,n,o,request){
   const data={registration28:!!o.wa,schoolOpt:!!o.wa,waConsent:!!o.wa,student,cls:cls.value,session:o.session,request:ref,id:n.id,samagra:student.childId,consent:consent.checked};
   const stop=globalThis.gActivity?.();f.inert=true;d.dataset.saving='1';
   try{
+   if(attachment.files.length){
+    if(!kind.value||!keep.checked)throw Error('Choose a category and confirm permission.')
+    data.privatePapers=[{label:kind.value,data:await gdImage(attachment.files[0])}]
+    if(kind.value==='Masked Aadhaar'){
+     const {maskRegistrationImage}=await import('./mask-registration.js')
+     data.privatePapers[0].data=await maskRegistrationImage(data.privatePapers[0].data)
+    }
+    data.retainPapers=true
+   }
    data.photo=await photoData(photo.files[0]);
    if(data.photo.length>395000)throw Error('Choose a smaller photograph.')
    const receipt=await request('apply',data);
    if(!receipt?.applicationNo)throw Error('Application was not confirmed. Please check with the school.')
    delete d.dataset.dirty;f.remove();d.append(node('h3','Application received · '+receipt.applicationNo),node('p','Awaiting school review. Print a copy before closing this window.'));
+   if(data.retainPapers)d.append(node('p',receipt.retainedCount===1?'Private document saved.':'Document storage unconfirmed. Contact the school. Do not resubmit.'))
    if(receipt.ticket){
     const status=node('span');status.role='status'
     const get=button(o.locale==='hi'?'WhatsApp पर प्राप्त करें':'Get on WhatsApp',async()=>{
@@ -158,3 +174,28 @@ function application(d,n,o,request){
 }
 
 export {node,button,sheet,input,preview,application};
+
+async function gdImage(file){
+ const invalid=()=>Error('Select a valid JPG, JPEG or PNG photo.')
+ if(!file||!/[.](jpe?g|png)$/i.test(file.name))throw invalid()
+ const h=new Uint8Array(await file.slice(0,8).arrayBuffer())
+ const png=/[.]png$/i.test(file.name)
+ if(!(png?[137,80,78,71,13,10,26,10]:[255,216,255]).every((n,i)=>h[i]===n))throw invalid()
+ const url=URL.createObjectURL(file)
+ try{
+  const img=new Image()
+  await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(invalid());img.src=url})
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+  if(!ctx)throw Error('This device could not prepare the photo.')
+  const size=Math.max(img.naturalWidth,img.naturalHeight)
+  for(let side=Math.min(1400,size);side>=1;side=Math.floor(side*.75)){
+   canvas.width=Math.max(1,Math.round(img.naturalWidth*side/size))
+   canvas.height=Math.max(1,Math.round(img.naturalHeight*side/size))
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(img,0,0,canvas.width,canvas.height)
+   const result=canvas.toDataURL('image/jpeg',.88)
+   if(result.startsWith('data:image/jpeg;base64,')&&result.length<350000)return result
+  }
+  throw invalid()
+ }finally{URL.revokeObjectURL(url)}
+}
