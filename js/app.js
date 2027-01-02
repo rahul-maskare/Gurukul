@@ -532,10 +532,10 @@ $('admissionTile').addEventListener('click',async e=>{
  e.preventDefault();e.stopImmediatePropagation();
  const b=$('admissionTile');if(b.disabled)return;b.disabled=true;
  try{
-  const [ui,o]=await Promise.all([import('./admission-form.js?v=2026.12.22'),api('institution',{op:'staffOptions'})]);
+  const [ui,o]=await Promise.all([import('./admission-form.js?v=pending1'),api('institution',{op:'staffOptions'})]);
   if(!o.choices.length)throw Error('No eligible class. Check the class assignment.');
   const d=ui.sheet('Student Admission Form');
-  ui.application(d,{id:'staff'},o,async(_,data)=>{
+  ui.application(d,{id:'staff'},{...o,allowPendingSamagra:role==='ADMIN'&&signedInUser.accountRole!=='DEVELOPER'&&!signedInUser.supportView323},async(_,data)=>{
    const response=await api('admitStudent',{sssm:data.samagra,classes:data.cls,form319:data});
    dispatchEvent(new CustomEvent('applicationreceived'));return response;
   });

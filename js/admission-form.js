@@ -80,6 +80,7 @@ function application(d,n,o,request){
  }
  for(const [key,label] of [['aadhaarNo','Aadhaar'],['apaarId','APAAR'],['studentPenId','PEN']])
   exception(key+'Pending',label+' '+(o.locale==='hi'?'अभी जारी नहीं हुआ':'not issued yet'),[s[key]])
+ if(n.id==='staff'&&o.allowPendingSamagra===true)exception('childIdPending',o.locale==='hi'?'बच्चे की समग्र आईडी अभी जारी नहीं हुई है':'Individual Samagra ID not issued yet',[s.childId])
  const prior=group('Previous examination','previousExam',previous)
  exception('firstSchool',o.locale==='hi'?'यह पहला स्कूल है':'This is my first school',Object.values(prior))
  const pf=o.fields?.find(x=>x.key==='photo'),photo=input(f,pf?.label||'Student photograph','file',true)
