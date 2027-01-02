@@ -108,6 +108,15 @@ async function enter(u) {
   if(!u?.role||u.role==='STUDENT')throw Error('This account is not eligible to use the app.');
   role = u.role;
   signedInUser = u;
+  document.getElementById('lcTile')?.remove();
+  document.getElementById('lcDialog')?.remove();
+  if(role==='ADMIN'&&u.lifecycleReady&&!u.supportView323){
+    const tile=document.createElement('button');
+    tile.type='button';tile.id='lcTile';tile.className='tile action-row';
+    tile.textContent='Student Lifecycle & Academic Session Management · विद्यार्थी जीवनचक्र';
+    tile.onclick=run(async()=>{const m=await import('./lifecycle.js?v=1');await m.openLifecycle(api)});
+    $('promotionTile').after(tile)
+  }
   reviews22(api,u);
   if(u.snapshot)seedSnapshot(u.snapshot);
   const session=u.academicSession||'';const y=new Date().getFullYear();const sessions=[...new Set([session,...Array.from({length:5},(_,i)=>{const a=y-2+i;return a+'-'+String(a+1).slice(-2);})])].filter(Boolean);$('sessionChoice').replaceChildren(...sessions.map(v=>new Option(v,v)));$('sessionChoice').value=session;
